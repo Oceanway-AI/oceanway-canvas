@@ -1,0 +1,284 @@
+{
+  "revision": "8369ba1f151f388b28a376cb2d4060537890c978",
+  "tree": "d5a151c5be1950d684943dc3b1b0f0171a546cad",
+  "source_sha256": "af093b211e1dc8221c9f417378df10e636e19c5e321314109f7497eef9a1dafe",
+  "backend_sha256": "82228f3fde087eeac97761f3716781d2a74a440782cbd75f5d802ebfa01722c8",
+  "web_archive_sha256": "abc54023573cc7f73f99e1641cd484b0441856c1451b7c7a8bb5e830c5eff926",
+  "web_index_sha256": "31cf100201d29e4b49bbf5771749ab37e1688cd0cdfa1bdc07c507a4af14491e",
+  "backend_health": {
+    "status": "ok",
+    "ready": true,
+    "started": true,
+    "draining": false,
+    "activeWorkerTasks": 0,
+    "build": {
+      "version": "v2.0.23-test",
+      "commit": "8369ba1f151f388b28a376cb2d4060537890c978",
+      "buildTime": "2026-11-29T07:52:54Z",
+      "goVersion": "go1.25.14"
+    },
+    "schema": {
+      "current": 102,
+      "expected": 102,
+      "ready": true
+    },
+    "checks": {
+      "database": true,
+      "runtime": true,
+      "schema": true
+    }
+  },
+  "agent": {
+    "ok": true,
+    "active": 0,
+    "limit": 8,
+    "sessionCap": 64,
+    "queued": 0,
+    "queueLimit": 64
+  },
+  "agent_container_preserved": true,
+  "configuration_only_two_services_changed": true,
+  "persistent_mounts_preserved": true,
+  "environment_preserved": true,
+  "schema_migrations_run": false,
+  "paid_generation_posts": 0,
+  "http_checks": [
+    {
+      "path": "/studio/",
+      "http_status": 200,
+      "bytes": 4943,
+      "sha256": "31cf100201d29e4b49bbf5771749ab37e1688cd0cdfa1bdc07c507a4af14491e",
+      "content_type": "text/html"
+    },
+    {
+      "path": "/studio/assets/app-path-Bmg536mr.js",
+      "http_status": 200,
+      "bytes": 446,
+      "sha256": "7effa31c0bf63dca695478e0fa8d420f555d3b62267ac6f6227ecef0140b3080",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/es-pRR06lVX.js",
+      "http_status": 200,
+      "bytes": 67389,
+      "sha256": "1bc11298e0f2b39776f1560839289c251a95f503369b52da3f9f49a5aaee181f",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/i18n-jcIi44Qe.js",
+      "http_status": 200,
+      "bytes": 1010762,
+      "sha256": "2ba935cdafb2423967d417feb8fb50dc4eb0b56425f7f673bb4840d286029f03",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/index-BV_UzRHT.js",
+      "http_status": 200,
+      "bytes": 32849,
+      "sha256": "b2ad4414d596ba5e2759828ecc8361b313f61b7cd836849d4c234b95e4572bba",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/index-KuM6WOyj.css",
+      "http_status": 200,
+      "bytes": 6549,
+      "sha256": "b8e98ceef0103079099e9fba00fadc09a5cba92b95046fa3bc6d86bc2ed1e845",
+      "content_type": "text/css"
+    },
+    {
+      "path": "/studio/assets/preload-helper-CwJ3m9iE.js",
+      "http_status": 200,
+      "bytes": 1288,
+      "sha256": "770e30314b2ba7870f37388d53bb78139356afd971acf1b560914277954babc2",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/request-GASnlSmA.js",
+      "http_status": 200,
+      "bytes": 49762,
+      "sha256": "4e4e0599d067a10566f691b6d3e743b17d3d9374d0f4a894ffbe59ac31449def",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/rolldown-runtime-DAXXjFlN.js",
+      "http_status": 200,
+      "bytes": 1269,
+      "sha256": "152d561ebfda45259b1bd8a6ea69fdfd98bb2ea4f7a1bf1e0eba68b2d08cca41",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/user-scope-16l4sJEy.js",
+      "http_status": 200,
+      "bytes": 733,
+      "sha256": "7a8cfd6b6111952a85442ab79e8504cc083d48e4b09f79d2eb45771d352deeca",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/assets/vendor-react-CjIKn5j3.js",
+      "http_status": 200,
+      "bytes": 518804,
+      "sha256": "80da1c2ae76f96d1042c6063c279b65d2e6b302ea3aa88f1a79f6af6082c2bd8",
+      "content_type": "application/javascript"
+    },
+    {
+      "path": "/studio/tasks",
+      "http_status": 200,
+      "bytes": 4943,
+      "sha256": "31cf100201d29e4b49bbf5771749ab37e1688cd0cdfa1bdc07c507a4af14491e",
+      "content_type": "text/html"
+    },
+    {
+      "path": "/studio/api/health/ready",
+      "http_status": 200,
+      "bytes": 366,
+      "sha256": "0557718067121e809899a4e04732eccb5bf409761400d49b033d5fdffcee88cc",
+      "content_type": "application/json; charset=utf-8"
+    },
+    {
+      "path": "/studio/api/auth/profile",
+      "http_status": 200,
+      "bytes": 228,
+      "sha256": "fc01e83f8925e70d879ef19593afbe112647c697659f2e949baff3b305cbafac"
+    },
+    {
+      "path": "/studio/api/tasks?limit=10",
+      "http_status": 200,
+      "bytes": 31,
+      "sha256": "8fdd5109d77d3cd4629716231e229e5c72b0f3fa986c8ee61c30e72ae87d2ba8"
+    }
+  ],
+  "original_tasks": {
+    "text": {
+      "source": "PostgreSQL read-only snapshot; not owner HTTP validation",
+      "same_original_id": true,
+      "task_id_sha256": "ba5308365ff9908cfc9fcf2f63eb4fb3b437a1319350e95f93e175bb5d01c4d4",
+      "row_sha256": "56f9a0741693a508891eacf2fdea0ad08993323fdefb74a1085e336d3da8a8cd",
+      "status": "succeeded"
+    },
+    "image": {
+      "source": "PostgreSQL read-only snapshot; not owner HTTP validation",
+      "same_original_id": true,
+      "task_id_sha256": "e1de5bf3ff8cea6565f516199b24c33a02f4142e8812301e7d024ee242a04471",
+      "row_sha256": "7896b563ed6c72903d2780797bba0535db7f7d5cc7518092df9605e422d67e29",
+      "status": "succeeded"
+    },
+    "video": {
+      "source": "PostgreSQL read-only snapshot; not owner HTTP validation",
+      "same_original_id": true,
+      "task_id_sha256": "445725956f2d5916ad7946a6fd93d3231409e287fd3f7a69332bc9e2d8d71819",
+      "row_sha256": "ea56563030ef1d1d0c57c76cccba32320d1c3671ac55ae9e4eb9a3ba768146d3",
+      "status": "succeeded"
+    }
+  },
+  "original_task_rows_unchanged": true,
+  "fixture_tasks_empty": true,
+  "free_bytes": 34417364992,
+  "other_owner_task_denials": {
+    "text": {
+      "http_status": 404,
+      "reason": "not_found"
+    },
+    "image": {
+      "http_status": 404,
+      "reason": "not_found"
+    },
+    "video": {
+      "http_status": 404,
+      "reason": "not_found"
+    }
+  },
+  "services": {
+    "oceanway-studio-preview-backend-1": {
+      "container_id": "d196b76c268ecf9dc53193587112d1bdfe7b2ceed181edbe75b78fd973852e95",
+      "image_id": "sha256:a1e0be43f6ddf55934547a9970b019bea167521df23a0e275450a2b6e3b9f497",
+      "image_tag": "oceanway-test/studio-backend:8369ba1f151f",
+      "revision": "8369ba1f151f388b28a376cb2d4060537890c978",
+      "health": "healthy",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/data",
+          "read_write": true,
+          "source_sha256": "11085aca3328de907c57437c2cad8b35ddf448cc4c723e60a1b0540c28250a44"
+        }
+      ]
+    },
+    "oceanway-studio-preview-web-1": {
+      "container_id": "bfe55f8a474cb06c2e02756034bf897979e26428457178562a92e2281d76c41c",
+      "image_id": "sha256:80f92bb4d1939391cd4cbacab9cf64592783e6e2dfed8f82db331a97a539a994",
+      "image_tag": "oceanway-test/studio-web:8369ba1f151f",
+      "revision": "8369ba1f151f388b28a376cb2d4060537890c978",
+      "health": "healthy",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/usr/share/nginx/html",
+          "read_write": true,
+          "source_sha256": "5599b2e95275ce917812f8575e0511ead507708e451d75a2afb5cf31be68a6cb"
+        }
+      ]
+    },
+    "oceanway-studio-preview-yingce-agent-1": {
+      "container_id": "faaaa87c7eacca199175347463742464381bc5065b29b3d43438aa7190036931",
+      "image_id": "sha256:f86230a3f090d5c2fc9d1d93159cae515600c6d4f69a91648a0d3f533444bc7b",
+      "image_tag": "oceanway-test/studio-yingce-agent:0240dab794ba-test2",
+      "revision": "0240dab794ba7fb66f6177e5de99fdf7344214d3",
+      "health": "healthy",
+      "mounts": []
+    },
+    "oceanway-w7-test-platform-1": {
+      "container_id": "e56af10edef2f3475eb2ca6b02e951b4a0123645bdaffc9fed2053fd42685dd0",
+      "image_id": "sha256:20f9d52f4ffa89a1ce0fdad7836f0f1ea38d0b54155138885bc1fc8dbaca553e",
+      "image_tag": "oceanway-test/new-api:da71903f0136",
+      "revision": "da71903f01364830044e0696dd5ff1fee3d4a522",
+      "health": "healthy",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/data",
+          "read_write": true,
+          "source_sha256": "7be75742a6156619d599ad79b3761bcf157824ff0f86e1dfa986aaf9c81baa4e"
+        },
+        {
+          "type": "bind",
+          "destination": "/run/w7-identity",
+          "read_write": false,
+          "source_sha256": "0c42c1ab6e828d82f222b0c0b3afa24f9dbe067b7991fdf1dd156fcd91b8fc69"
+        },
+        {
+          "type": "bind",
+          "destination": "/run/w7-secrets/platform.env",
+          "read_write": false,
+          "source_sha256": "cf89ce36391ba0ab730da4d081c0bb0e08b4e8d746ead9c132bb5846c36c0127"
+        }
+      ]
+    },
+    "oceanway-shared-drama-drama-1": {
+      "container_id": "2f514954985b077722044662e20e71a5a554eb95dc9faaa19037e94cf42507f4",
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "image_tag": "oceanway-test-migration:65645c7bb6a06618",
+      "revision": "126720d542a5f02c2bb3e8d9f69bc4771556dab8",
+      "health": "healthy",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/data",
+          "read_write": true,
+          "source_sha256": "bf2787ad0b7e175d287e09db4d3ee154a66ca277607590d97e7b61b1c3da19f4"
+        },
+        {
+          "type": "bind",
+          "destination": "/drama",
+          "read_write": false,
+          "source_sha256": "d338e0f975803942627286f295e1aea1eab53c7500b85fdec49ade00df253e30"
+        },
+        {
+          "type": "bind",
+          "destination": "/web",
+          "read_write": false,
+          "source_sha256": "9707132c977d5459472be1c0b2976705c637019397a30fb8fe8ad01200802c7d"
+        }
+      ]
+    }
+  }
+}

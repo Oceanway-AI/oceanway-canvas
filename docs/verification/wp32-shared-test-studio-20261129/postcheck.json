@@ -1,0 +1,21 @@
+{
+  "observed_at": "2026-11-29T08:00:42Z",
+  "old_72d_hashed_asset_http_status": 200,
+  "old_asset_sha256": "4749449351dbf5924b5d056e738adde55b992ed58d6ccbe49611146a1247f446",
+  "old_asset_preserved": true,
+  "shared_lock_released": true,
+  "images": {
+    "backend": {
+      "id": "sha256:a1e0be43f6ddf55934547a9970b019bea167521df23a0e275450a2b6e3b9f497",
+      "architecture": "amd64",
+      "size": 1679096791,
+      "revision": "8369ba1f151f388b28a376cb2d4060537890c978"
+    },
+    "web": {
+      "id": "sha256:80f92bb4d1939391cd4cbacab9cf64592783e6e2dfed8f82db331a97a539a994",
+      "architecture": "amd64",
+      "size": 2124363594,
+      "revision": "8369ba1f151f388b28a376cb2d4060537890c978"
+    }
+  }
+}
