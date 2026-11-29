@@ -3,7 +3,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { App, Button } from "antd";
 import { appQueryClient } from "@/lib/query-client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { EyeOff, FileText, ImagePlus, MoveDiagonal2, SquareDashedMousePointer, X } from "lucide-react";
+import { EyeOff, FileText, ImagePlus, MoveDiagonal2, X } from "lucide-react";
 import { canvasNodeMentionToken } from "@/lib/canvas/canvas-resource-references";
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/lib/canvas/canvas-asset-dnd";
 import {
@@ -132,6 +132,7 @@ import { useAgentPanelDock } from "./use-agent-panel-dock";
 import "./canvas-cloud-agent.css";
 import { appendAgentError, appendUniqueMessage, applyAgentEvent, type ApprovalState } from "./canvas-cloud-agent-events";
 import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, ComposerControls } from "./canvas-cloud-agent-panel-parts";
+import { ModelPicker } from "@/components/model-picker";
 import { useGlobalAgentStore, type AgentInsertedNode, type AgentPrefillRequest } from "@/stores/use-global-agent-store";
 
 type AgentPanelView = "chat" | "history" | "settings";
@@ -576,7 +577,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         [busy, conversationScope, historyHydrated, installedSkillIds, pendingHydrated, running],
     );
     const status = submittingFromRunId === (run?.id || "") ? "submitting" : run?.status || "idle";
-    const statusLabel = { idle: "待命", submitting: "正在发送", queued: "等待启动", running: "运行中", waiting_approval: "等待审批", completed: "已完成", failed: "异常", cancelled: "已停止", rejected: "已拒绝" }[status];
+    const statusLabel =
+        pendingQuestion && status !== "submitting" && status !== "waiting_approval"
+            ? "等待回答"
+            : { idle: "待命", submitting: "正在发送", queued: "等待启动", running: "运行中", waiting_approval: "等待审批", completed: "已完成", failed: "异常", cancelled: "已停止", rejected: "已拒绝" }[status];
     // 状态色走语义 token（皮肤和明暗主题自动适配）；停止、拒绝、待命用次要文字色。
     const statusColor = status === "failed" ? "var(--status-error)" : status === "waiting_approval" ? "var(--status-warning)" : status === "running" || status === "queued" ? "var(--status-success)" : theme.node.muted;
 
@@ -2225,28 +2229,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const visionMissing = composerAttachments.some((item) => item.kind === "image") && Boolean(selectedModel) && !modelSupportsImageInspection(config, selectedModel);
     const visionCandidate = visionMissing ? selectImageInspectionModel(config, selectedModel) : "";
     const contextBar =
-        (canvasId && selectionCount > 0) || visionMissing || longTextVisible ? (
+        visionMissing || longTextVisible ? (
             <>
-                {canvasId && selectionCount > 0 ? (
-                    <AgentContextChip
-                        tone={selectionExcluded ? "off" : "default"}
-                        title="发送时会把选中的节点作为重点交给 Agent"
-                        icon={<SquareDashedMousePointer className="size-3.5 shrink-0" aria-hidden="true" />}
-                        actions={
-                            <button
-                                type="button"
-                                className="agent-context-chip-action"
-                                aria-pressed={selectionExcluded}
-                                aria-label={selectionExcluded ? "这条消息带上选中的节点" : "这条消息不带选中的节点"}
-                                onClick={() => setSelectionExcluded((value) => !value)}
-                            >
-                                {selectionExcluded ? "带上" : <X className="size-3" aria-hidden="true" />}
-                            </button>
-                        }
-                    >
-                        {selectionExcluded ? `这条不带选中的 ${selectionCount} 个节点` : selectionCount > AGENT_FOCUS_NODE_LIMIT ? `已选 ${selectionCount} 个节点，前 ${AGENT_FOCUS_NODE_LIMIT} 个作为重点` : `已选 ${selectionCount} 个节点`}
-                    </AgentContextChip>
-                ) : null}
                 {visionMissing ? (
                     <AgentContextChip
                         tone="warning"
@@ -2470,7 +2454,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 subtitle={outboxSubtitle}
                 primaryAction={outboxPrimaryAction}
                 itemMeta={outboxItemMeta}
-                pendingRetry={showPendingRetry ? { text: pendingRetryText, disabled: busy || !historyHydrated || !pendingHydrated, onRetry: () => void submit(pendingRetryText) } : null}
+                pendingRetry={showPendingRetry ? { text: pendingRetryText, disabled: !historyHydrated || !pendingHydrated, onRetry: () => void submit(pendingRetryText) } : null}
                 onPrimary={runOutboxPrimary}
                 onEdit={startOutboxEdit}
                 onRemove={removeOutboxItem}
@@ -2533,7 +2517,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                     aria-label="调整 Agent 面板大小"
                                     title="拖动调整宽高，也可用方向键调整"
                                     data-agent-resize="northwest"
-                                    className="agent-panel-resize-corner absolute left-2 top-2 z-10 hidden size-5 cursor-nw-resize touch-none place-items-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2 sm:grid"
+                                    className="agent-panel-resize-corner absolute left-1 top-2 z-10 hidden size-5 cursor-nw-resize touch-none place-items-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2 sm:grid"
                                     onKeyDown={panelLayout.onResizeKeyDown}
                                     style={{ color: theme.node.muted }}
                                 >
@@ -2585,7 +2569,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                     <AgentHistory
                                         conversations={conversations}
                                         activeConversationId={activeConversationId}
-                                        theme={theme}
+                                        disabledReason={canSwitchConversation() ? undefined : running || busy ? "本轮结束后可切换对话" : cloudOpeningId ? "正在打开对话…" : "当前对话尚未就绪，暂时无法切换"}
                                         onBack={() => setView("chat")}
                                         onNew={newConversation}
                                         onOpen={(conversation) => void openConversation(conversation)}
@@ -2598,14 +2582,21 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                     />
                                 </motion.div>
                             ) : (
-                                <motion.div key="chat" className="flex min-h-0 flex-1 flex-col" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
+                                <motion.div
+                                    key="chat"
+                                    className={`flex min-h-0 flex-1 flex-col${pendingQuestion ? " overflow-y-auto overscroll-contain" : ""}`}
+                                    initial={{ opacity: 0, x: -12 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -12 }}
+                                    transition={{ duration: reducedMotion ? 0 : 0.18 }}
+                                >
                                     <AgentHeader
                                         theme={theme}
                                         hasMessages={messages.length > 0}
                                         statusLabel={statusLabel}
                                         statusColor={statusColor}
                                         live={running}
-                                        nodeCount={canvasId ? nodeCount : null}
+                                        conversationTitle={conversations.find((conversation) => conversation.id === activeConversationId)?.title}
                                         onNew={newConversation}
                                         onHistory={() => setView("history")}
                                         exporting={exporting}
@@ -2658,20 +2649,19 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         key={activeConversationId}
                                         theme={theme}
                                         messages={messages}
+                                        nodeCount={canvasId ? nodeCount : null}
+                                        onChooseSkill={() => setSkillsOpen(true)}
+                                        onDraftPrompt={historyHydrated && pendingHydrated && !cloudOpeningId && (!canvasId || cloudHistoryReady) ? (draft) => setPrompt((current) => (current.trim() ? `${current}\n\n${draft}` : draft)) : undefined}
                                         onFocusNode={onFocusNode}
                                         onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
                                         undoStates={undoStates}
                                         references={conversationReferences}
                                         busy={busy || running}
+                                        activity={stopping ? "stopping" : busy ? "submitting" : status === "queued" ? "queued" : "running"}
                                         approval={approval}
                                         approvalTargetGenerating={approvalTargetGenerating}
-                                        nodeCount={canvasId ? nodeCount : null}
-                                        installedSkillCount={skillCatalogReady ? installedSkills.length : null}
                                         approvalSubmitting={approvalSubmitting}
                                         approvalBlockedReason={approvalBlockedReason}
-                                        onChooseSkill={() => setSkillsOpen(true)}
-                                        onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
-                                        onDraftPrompt={(draft) => setPrompt((current) => (current.trim() ? `${current}\n\n${draft}` : draft))}
                                         onApprovalReasonChange={(reason) => setApproval((current) => (current ? { ...current, reason } : current))}
                                         onApprove={(settings) => void submitApproval("approve", settings)}
                                         onReject={() => void submitApproval("reject")}
@@ -2722,16 +2712,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         />
                                     ) : null}
                                     {mediaBatch && mediaBatch.phase !== "approval" ? <AgentMediaBatchBar batch={mediaBatch} theme={theme} onFocusNode={onFocusNode} /> : null}
-                                    {historyHydrated && !messages.some((message) => message.role === "user" || message.role === "assistant") && !run ? (
-                                        <AgentSceneCapsules
-                                            buckets={sceneBuckets}
-                                            installedIds={installedSkillIds}
-                                            theme={theme}
-                                            disabled={otherAgentRunning || busy || running || !pendingHydrated || Boolean(presetApplyingId)}
-                                            onPick={(preset) => void applyScenePreset(preset)}
-                                            onPickSkill={(skill) => void applySingleSkill(skill)}
-                                        />
-                                    ) : null}
                                     {pendingQuestion ? (
                                         <AgentQuestionBar
                                             question={pendingQuestion}
@@ -2783,6 +2763,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                             onReferenceSelection: referenceSelection,
                                         }}
                                         contextBar={contextBar}
+                                        canvasSelection={canvasId ? { count: selectionCount, excluded: selectionExcluded, onToggle: () => setSelectionExcluded((value) => !value) } : undefined}
                                         charLimit={AGENT_PROMPT_MAX_CHARS}
                                         blockReason={attachmentBlockReason}
                                         onLongTextPaste={insertAgentText ? (text) => setLongTextOffer({ text }) : undefined}
@@ -2791,14 +2772,33 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         references={conversationReferences}
                                         slashSkills={installedSkills}
                                         includeAssetLibrary={false}
-                                        submitAccessory={<AgentContextRing view={presentAgentContextUsage(contextUsage)} theme={theme} />}
+                                        submitAccessory={
+                                            <>
+                                                <ModelPicker
+                                                    config={config}
+                                                    value={selectedModel}
+                                                    capability="text"
+                                                    onChange={setModel}
+                                                    variant="creation"
+                                                    fullWidth
+                                                    adaptiveTrigger
+                                                    // 不要加 !w-full / !max-w-full：它们编译成 max-width:100%!important，
+                                                    // 会盖掉图标档对 pill 的收口（图标被裁），也让宽度不可控。
+                                                    className="agent-composer-model-trigger !h-8 !min-w-0 !border-0 !shadow-none"
+                                                    popoverClassName="agent-model-picker-popover"
+                                                    showSelectedPrice={false}
+                                                    showOptionPrices
+                                                    placeholder="选择文本模型"
+                                                />
+                                                <AgentContextRing view={presentAgentContextUsage(contextUsage)} theme={theme} />
+                                            </>
+                                        }
                                         left={
                                             <ComposerControls
                                                 config={config}
                                                 selectedModel={selectedModel}
                                                 permissionMode={permissionMode}
                                                 theme={theme}
-                                                onModelChange={setModel}
                                                 onPermissionChange={changeExecutionMode}
                                                 reasoningMode={reasoningMode}
                                                 onReasoningModeChange={setReasoningMode}
@@ -2828,6 +2828,20 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 }}
                 open={skillsOpen}
                 theme={theme}
+                presets={
+                    skillsOpen && sceneBuckets.some((bucket) => bucket.presets.length || bucket.skills.length) ? (
+                        <div className="agent-skill-presets" style={{ "--agent-ink": theme.node.text, "--agent-caption": theme.node.muted, "--agent-focus-ring": theme.accent.primary } as CSSProperties}>
+                            <AgentSceneCapsules
+                                buckets={sceneBuckets}
+                                installedIds={installedSkillIds}
+                                theme={theme}
+                                disabled={otherAgentRunning || busy || running || !historyHydrated || !pendingHydrated || Boolean(presetApplyingId)}
+                                onPick={(preset) => void applyScenePreset(preset)}
+                                onPickSkill={(skill) => void applySingleSkill(skill)}
+                            />
+                        </div>
+                    ) : null
+                }
                 installedSkills={installedSkills}
                 marketSkills={marketSkills}
                 selectedSkillIds={selectedSkillIds}

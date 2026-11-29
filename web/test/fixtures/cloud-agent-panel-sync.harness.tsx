@@ -60,6 +60,7 @@ let header: Record<string, any>;
 let conversationUI: Record<string, any>;
 let historyUI: Record<string, any>;
 let controls: Record<string, any>;
+let modelPicker: { value: string; onChange: (model: string) => void };
 const silent = () => {};
 mock.module("file-saver", () => ({ saveAs: silent }));
 const MotionBox = ({ children, className, style }: any) => (
@@ -156,6 +157,12 @@ mock.module("@/services/api/skills", () => ({
 }));
 mock.module("@/services/user-data-sync", () => ({ prepareCanvasForCloudAction: async (id: string) => prepareDraft?.(id), applyAgentCanvasPatches: async () => {}, refreshCanvasAfterAgent: async () => {} }));
 mock.module("@/components/skills/skill-curation-browser", () => ({ useSkillCuration: () => ({ curation: null }), curationQuery: () => ({}) }));
+mock.module("@/components/model-picker", () => ({
+    ModelPicker: (props: typeof modelPicker) => {
+        modelPicker = props;
+        return null;
+    },
+}));
 mock.module("@/components/canvas/canvas-cloud-agent-chat-ui", () => ({
     AGENT_SCENE_DEFS: [],
     parseCloudAgentFormAnswer: () => undefined,
@@ -165,6 +172,7 @@ mock.module("@/components/canvas/canvas-cloud-agent-chat-ui", () => ({
             <>
                 {props.tray}
                 {props.left}
+                {props.submitAccessory}
                 <textarea aria-label="草稿" value={props.prompt} readOnly />
             </>
         );
@@ -910,7 +918,7 @@ test("同名多渠道不能自动换到默认收费模型，手动选择后才�
         });
         expect(sendInputs).toHaveLength(0);
         await act(async () => {
-            controls.onModelChange("another-test::local-agent-test");
+            modelPicker.onChange("another-test::local-agent-test");
         });
         expect(controls.selectedModel).toBe("another-test::local-agent-test");
         expect(composer.submitDisabled).toBe(false);
