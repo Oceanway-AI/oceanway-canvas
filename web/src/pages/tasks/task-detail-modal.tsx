@@ -98,7 +98,7 @@ function TaskDetailContent({
     const { message } = App.useApp();
     const [confirming, setConfirming] = useState(false);
     const [confirmedTotal, setConfirmedTotal] = useState("");
-    const bill = task.platformBilling?.fundsState === "reserved" ? task.platformBilling.finalWalletConsent : undefined;
+    const bill = task.platformBilling?.finalWalletConsent;
     async function confirmFinalBill() {
         if (confirming || bill?.state !== "required") return;
         setConfirming(true);
@@ -187,8 +187,8 @@ function TaskDetailContent({
 
                     {bill ? (
                         <section className="task-detail-section">
-                            <h3>原单结算</h3>
-                            <p>本次视频实际总额为 {bill.totalPoints} 积分，已包含原先预留的金额。</p>
+                            <h3>确认实际费用</h3>
+                            <p>本次视频实际总额为 {bill.totalPoints} 积分。</p>
                             {bill.state === "recorded" || confirmedTotal === bill.totalPoints ? (
                                 <p role="status">已确认，等待平台结算并交付视频。</p>
                             ) : (

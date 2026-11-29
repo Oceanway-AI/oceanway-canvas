@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
@@ -12,19 +11,21 @@ import (
 func studioFinalBill(task *model.Task, receipt platformclient.MediaGeneration) *model.StudioFinalWalletConsent {
 	if task.Type != "canvas_video" || task.Provider != "platform" || task.PlatformWorkspaceID != "" ||
 		task.PlatformGenerationRequest != receipt.RequestID || receipt.TaskID == "" || task.ProviderRequestID != receipt.TaskID ||
-		receipt.OperationID == "" || receipt.ExecutionState != "succeeded" || receipt.FundsState != "reserved" || receipt.Response == nil {
+		receipt.ExecutionState != "succeeded" {
 		return nil
 	}
-	var body struct {
-		Bill struct {
-			State string `json:"state"`
-			Total string `json:"total_points"`
-		} `json:"final_wallet_consent"`
-	}
-	if json.Unmarshal(receipt.Response.Body, &body) != nil || (body.Bill.State != "required" && body.Bill.State != "recorded") || !studioValidDecimal(body.Bill.Total) {
+	if receipt.OperationID != "" {
+		if receipt.FundsState != "reserved" {
+			return nil
+		}
+	} else if receipt.FundsState != "" && receipt.FundsState != "reserved" {
 		return nil
 	}
-	return &model.StudioFinalWalletConsent{State: body.Bill.State, TotalPoints: body.Bill.Total}
+	bill := receipt.FinalWalletConsent
+	if bill == nil || (bill.State != "required" && bill.State != "recorded") || !studioValidDecimal(bill.TotalPoints) || receipt.OperationID == "" && bill.PriceVersion == "" {
+		return nil
+	}
+	return &model.StudioFinalWalletConsent{State: bill.State, TotalPoints: bill.TotalPoints}
 }
 
 func (s *Service) StudioConfirmFinalWalletBill(ctx context.Context, userID, id, total string, session platformclient.SessionContext) (*platformclient.Response, error) {
@@ -51,7 +52,12 @@ func (s *Service) StudioConfirmFinalWalletBill(ctx context.Context, userID, id, 
 	if bill.State == "recorded" {
 		return response, nil
 	}
-	receipt, err := s.studioPlatform.Client.ConfirmMediaGenerationFinalBill(ctx, session, g.RequestID, g.TaskID, g.OperationID, total)
+	var receipt *platformclient.Response
+	if g.OperationID == "" {
+		receipt, err = s.studioPlatform.Client.ConfirmMediaTaskFinalBill(ctx, session, g.RequestID, g.TaskID, *g.FinalWalletConsent)
+	} else {
+		receipt, err = s.studioPlatform.Client.ConfirmMediaGenerationFinalBill(ctx, session, g.RequestID, g.TaskID, g.OperationID, total)
+	}
 	receipt.AppendCookies(response.Header)
 	if err != nil {
 		if receipt != nil && receipt.StatusCode == http.StatusConflict {
