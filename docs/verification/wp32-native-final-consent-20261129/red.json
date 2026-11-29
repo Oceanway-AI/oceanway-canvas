@@ -1,0 +1,64 @@
+{
+  "exit_code": 1,
+  "nodes": [
+    {
+      "test": "TestStudioHistoricalWalletConsent",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope",
+      "result": "fail"
+    },
+    {
+      "test": "TestStudioAgentGenerationDeclaresTaskFundingReceipt",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeTextDoesNotInventUnknownFundingReceipt",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent/confirmed",
+      "result": "fail"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent/lost-ack",
+      "result": "fail"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent",
+      "result": "fail"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead/received",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead/lost",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationSlotsAndEarlyBrowser",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationSynchronous",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalBindingLostAck",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationBrowserAdoptsFromOriginalReceipt",
+      "result": "pass"
+    }
+  ],
+  "sdk": "v1.0.0-rc.8",
+  "private_postgres": true,
+  "redis": "per-test private socket"
+}

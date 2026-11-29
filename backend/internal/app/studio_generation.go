@@ -319,8 +319,14 @@ func (s *Service) StudioReadGeneration(ctx context.Context, task *model.Task, se
 		return nil, response, err
 	}
 	out, err := s.Task(task.UserID, task.ID)
-	if err == nil && out.PlatformBilling != nil && out.PlatformBilling.FundsState == "reserved" && out.PlatformRevision == g.Revision {
+	if err == nil && out.PlatformBilling != nil && out.PlatformRevision == g.Revision {
 		out.PlatformBilling.FinalWalletConsent = studioFinalBill(out, g)
+		if bill := out.PlatformBilling.FinalWalletConsent; bill != nil {
+			out.PlatformBilling.Summary = "本次视频实际费用等待确认"
+			if bill.State == "recorded" {
+				out.PlatformBilling.Summary = "已确认，等待平台完成结算"
+			}
+		}
 	}
 	return out, response, err
 }

@@ -1,0 +1,96 @@
+{
+  "exit_code": 0,
+  "nodes": [
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/team",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/other-task",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/other-request",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/image",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/failed",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/settled",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/missing-price",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope/zero-count-gift",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeFinalWalletBillScope",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioAgentGenerationDeclaresTaskFundingReceipt",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeTextDoesNotInventUnknownFundingReceipt",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioHistoricalWalletConsent",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent/confirmed",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent/lost-ack",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioNativeWalletConsent",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead/received",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead/lost",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalAdmissionAndRead",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationSlotsAndEarlyBrowser",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationSynchronous",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationOriginalBindingLostAck",
+      "result": "pass"
+    },
+    {
+      "test": "TestStudioMediaGenerationBrowserAdoptsFromOriginalReceipt",
+      "result": "pass"
+    }
+  ],
+  "sdk": "v1.0.0-rc.8",
+  "private_postgres": true,
+  "redis": "per-test private socket"
+}
