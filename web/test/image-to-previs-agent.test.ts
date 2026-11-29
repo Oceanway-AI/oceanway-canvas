@@ -1,9 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildImageToPrevisAgentPrompt, buildImageToPrevisDisplayText, modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
+import { buildImageToPrevisAgentPrompt, buildImageToPrevisDisplayText, imageInspectionUnavailableReason, modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
 import type { AiConfig } from "@/stores/use-config-store";
 
 describe("image to previs Agent prompt", () => {
+    test("Platform vision requires a published detail declaration, not a model name or tag", () => {
+        const detail = {
+            model: "gpt-vision",
+            capability: "text",
+            platform: { state: "detail", content: { tags: ["多模态"] } },
+            capabilityConfig: { version: 1, text: { references: { maxImages: 4, maxImageBytes: 1024 } } },
+        };
+        const config = { channels: [{ id: "platform", scope: "system", models: ["gpt-vision"], modelDetails: [detail] }] } as unknown as AiConfig;
+        expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("平台尚未发布");
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).not.toContain("模型能力设置");
+        Object.assign(detail.platform.content, { text_capability: { max_images: 4, max_image_bytes: 1024 } });
+        expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(true);
+        detail.platform.state = "summary";
+        expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("正在读取");
+        detail.platform.state = "detail";
+        detail.capabilityConfig.text.references.maxImages = 0;
+        expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("未开放");
+    });
     test("requires visual inspection and editable semantic objects", () => {
         const prompt = buildImageToPrevisAgentPrompt({
             id: "image-ref",

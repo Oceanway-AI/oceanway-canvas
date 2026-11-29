@@ -1,6 +1,6 @@
 import { canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
+import { modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 
 export const IMAGE_TO_PREVIS_AGENT_INSTRUCTION = [
     "请把这张画布图片复现为可编辑的 3D 预演台，而不是把图片放进预演台。",
@@ -22,7 +22,20 @@ export function buildImageToPrevisDisplayText() {
 }
 
 export function modelSupportsImageInspection(config: AiConfig, model: string) {
-    return (modelCapabilityConfigFor(config, model).text?.references.maxImages || 0) > 0;
+    const detail = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model));
+    if (detail?.platform && (detail.platform.state === "summary" || !detail.platform.content?.text_capability)) return false;
+    const references = modelCapabilityConfigFor(config, model).text?.references;
+    return (references?.maxImages || 0) > 0 && (!detail?.platform || (references?.maxImageBytes || 0) > 0);
+}
+
+export function imageInspectionUnavailableReason(config: AiConfig, model: string) {
+    const detail = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model));
+    if (detail?.platform) {
+        if (detail.platform.state === "summary") return "正在读取当前模型的图片输入能力";
+        if (!detail.platform.content?.text_capability) return "平台尚未发布当前模型的图片输入能力，暂时无法读取图片；请联系平台管理员完善模型能力";
+        return "当前平台模型未开放图片输入，请选择支持图片输入的文本模型";
+    }
+    return "当前模型未配置图片输入，请选择支持图片输入的文本模型";
 }
 
 /** 图片复现必须在真正支持图片输入的文本模型上运行。 */
