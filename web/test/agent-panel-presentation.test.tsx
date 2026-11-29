@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentWelcome } from "@/components/canvas/canvas-agent-welcome";
 import { AgentChatComposer } from "@/components/canvas/canvas-cloud-agent-chat-ui";
@@ -7,6 +8,14 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { DEFAULT_CANVAS_APPEARANCE, agentCopy } from "@/lib/canvas/agent-appearance";
 
 const noop = () => {};
+
+test("Agent model trigger stays logo-only at every panel width", () => {
+    const css = readFileSync(new URL("../src/components/canvas/canvas-cloud-agent.css", import.meta.url), "utf8");
+    expect(css).toContain(".agent-composer-model-trigger .canvas-model-picker-label > :not(.canvas-model-picker-trigger-icon),");
+    expect(css).toContain(".agent-composer-model-trigger .canvas-model-picker-chevron {\n    display: none;");
+    expect(css).toContain(".agent-composer-submit > .w-full {\n    width: 32px;\n    min-width: 32px;\n    max-width: 32px;\n    flex: 0 0 32px;");
+    expect(css).not.toContain(".agent-composer-model-trigger .canvas-model-picker-trigger-secondary");
+});
 
 test("welcome uses the independent assistant name and escapes it as text", () => {
     const html = renderToStaticMarkup(<AgentWelcome appearance={{ ...DEFAULT_CANVAS_APPEARANCE, agentName: "我的<工作室>" }} nodeCount={2} onChooseSkill={noop} onDraftPrompt={noop} />);
