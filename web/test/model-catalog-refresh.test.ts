@@ -296,6 +296,34 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         expect(useModelCatalogStore.getState().status).toBe("idle");
     });
 
+    test("adaptive Agent trigger preserves selected model, accessible name and catalog reads", async () => {
+        loadCatalog = async () => textCatalog("fixture-text", "detail");
+        await refreshSystemChannels();
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        try {
+            const config = useConfigStore.getState().config;
+            const props = { config, value: "platform::fixture-text", capability: "text" as const, onChange: () => {}, variant: "creation" as const, placeholder: "选择文本模型" };
+            await act(async () => root.render(createElement(ModelPicker, props)));
+            const before = host.querySelector("button")!;
+            const title = before.title;
+            const label = before.querySelector(".canvas-model-picker-trigger-text")?.textContent;
+            const reads = requests;
+            await act(async () => root.render(createElement(ModelPicker, { ...props, adaptiveTrigger: true })));
+            const after = host.querySelector("button")!;
+            expect(after.title).toBe(title);
+            expect(after.getAttribute("aria-label")).toBe("选择文本模型");
+            expect(after.querySelector(".canvas-model-picker-trigger-primary")?.textContent).toBe("fixture-text");
+            expect(after.querySelector(".canvas-model-picker-trigger-text")?.textContent).toBe(label);
+            expect(requests).toBe(reads);
+            expect(host.querySelector('[role="alert"]')).toBeNull();
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+        }
+    });
+
     test.each(["text", "video"] as const)("the mounted %s picker loads its saved selection after each refresh", async (capability) => {
         const fixture = capability === "text" ? textCatalog : mediaCatalog;
         const name = `${capability}-model`;
