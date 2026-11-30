@@ -9,6 +9,7 @@ export type StudioWorkspaceContext = {
     workspaceName: string;
     membershipGeneration: number;
     supported: boolean;
+    completeMediaPicker?: boolean;
     pickerSession?: string;
 };
 

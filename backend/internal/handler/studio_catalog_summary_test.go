@@ -1,9 +1,39 @@
 package handler
 
 import (
+	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
+
+func TestStudioPersonalPickerUsesOnlyAuthenticatedProduct(t *testing.T) {
+	f := newStudioFixture(t)
+	studioWorkspaceFixture(f, "unset")
+	calls := 0
+	base := strings.Repeat("a", 64)
+	f.picker = func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != "GET" || r.Header.Get("X-Platform-Product-Key") != "fixture.secret" || r.Header.Get("Cookie") == "" || r.URL.Query().Get("base_revision") != base {
+			t.Error("lost signed caller, session or version")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Add("Set-Cookie", "picker_nonce=next; Secure; HttpOnly")
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"version": "picker-media.v2", "revision": base, "scope_revision": base, "base": base, "unchanged": true, "item_count": 0, "form_count": 0}})
+	}
+	const path = "/api/model-catalog/media-snapshot"
+	f.request(t, "GET", path, "", "", 401)
+	f.request(t, "GET", path+"?workspace_id=team_alpha", "platform_session=alice", "", 400)
+	got := f.request(t, "GET", path+"?base_revision="+base, "platform_session=alice", "", 200)
+	if calls != 1 || !strings.Contains(got.Body.String(), `"unchanged":true`) || got.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(strings.Join(got.Header().Values("Set-Cookie"), ";"), "picker_nonce=") {
+		t.Fatal("lost private scoped snapshot response")
+	}
+	studioWorkspaceFixture(f, "available")
+	f.request(t, "GET", path, "platform_session=alice", "", 403)
+	if calls != 1 {
+		t.Fatal("unsupported workspace reached picker")
+	}
+}
 
 func TestStudioSummaryAndDetailUseAuthenticatedHTTP(t *testing.T) {
 	f := newStudioFixture(t)

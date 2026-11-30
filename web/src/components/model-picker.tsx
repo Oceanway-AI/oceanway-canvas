@@ -73,6 +73,7 @@ export function ModelPicker({
     adaptiveTrigger = false,
 }: ModelPickerProps) {
     const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const completeMedia = useUserStore((state) => state.workspaceContext?.completeMediaPicker) && (capability === "image" || capability === "video");
     const catalogStatus = useModelCatalogStore((state) => state.status);
     const catalogError = useModelCatalogStore((state) => state.error);
     const hasMore = useModelCatalogStore((state) => state.hasMore);
@@ -148,6 +149,18 @@ export function ModelPicker({
         const request = ++detailRequest.current;
         const userId = useUserStore.getState().user?.id || "";
         setDetailError("");
+        if (completeMedia) {
+            const row = resolveModelChannel(config, model).modelDetails?.find((r) => r.model === modelOptionName(model))?.platform;
+            if (row?.state !== "detail") return;
+            const reason = modelDisabledReason?.(model) || modelCompatibilityError(config, model, selectionRequirements);
+            if (reason) {
+                setDetailError(reason);
+                return;
+            }
+            onChange(model);
+            setOpen(false);
+            return;
+        }
         setSelectionLoading(true);
         try {
             await ensurePlatformModelDetail(model);
@@ -259,6 +272,7 @@ export function ModelPicker({
                 key={modelGroup.key}
                 type="button"
                 data-model-picker-item
+                data-model-id={modelOptionName(displayModel)}
                 role="option"
                 aria-selected={selected}
                 aria-disabled={Boolean(disabledReason)}
@@ -307,6 +321,7 @@ export function ModelPicker({
                     series={pickerSeries}
                     optionRole="listbox"
                     isSelected={({ item }) => item.models.includes(current)}
+                    exactID={({ item }) => modelOptionName(item.models[0] || "")}
                     keywords={(option) => option.keywords}
                     labels={{
                         search: "搜索模型",
@@ -341,7 +356,7 @@ export function ModelPicker({
                                     正在加载模型参数…
                                 </div>
                             )}
-                            {platformIdentity && catalogStatus === "ready" && hasMore && (
+                            {platformIdentity && !completeMedia && catalogStatus === "ready" && hasMore && (
                                 <div className={catalogError ? "canvas-model-picker-catalog-error" : "canvas-model-picker-empty"}>
                                     {catalogError && <span role="alert">{catalogError}</span>}
                                     {loadingMore || !catalogError ? (
@@ -361,7 +376,7 @@ export function ModelPicker({
                                     </button>
                                 </div>
                             )}
-                            {platformIdentity && catalogStatus === "loading" && (
+                            {platformIdentity && !completeMedia && catalogStatus === "loading" && (
                                 <div role="status" className="canvas-model-picker-empty">
                                     正在获取模型目录…
                                     {!modelFilter && options.length === 0 && (
@@ -417,6 +432,7 @@ export function ModelPicker({
                     aria-haspopup="dialog"
                     aria-expanded={open}
                     aria-busy={selectionLoading}
+                    data-model-id={current ? modelOptionName(current) : undefined}
                     aria-label={placeholder}
                     title={current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder}
                     onKeyDown={handleTriggerKeyDown}

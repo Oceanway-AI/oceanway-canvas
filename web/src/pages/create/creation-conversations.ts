@@ -15,6 +15,12 @@ export function newConversation(): CreationConversation {
     return { id: createClientId(), title: translate("create.conversation.untitled"), updatedAt: new Date().toISOString(), messages: [] };
 }
 
+// The route records the specific task, not a global "most recent" pointer.
+export function creationEntry<T extends { id: string }>(rows: T[], requested: string | null, fresh: T) {
+    const active = (requested && rows.find((r) => r.id === requested)) || rows.find((r) => r.id === fresh.id) || fresh;
+    return { active, rows: rows.some((r) => r.id === active.id) ? rows : [active, ...rows] };
+}
+
 export function newMessage(role: CreationMessage["role"], content: string, extra: Partial<CreationMessage> = {}): CreationMessage {
     return { id: createClientId(), role, content, createdAt: new Date().toISOString(), ...extra };
 }
