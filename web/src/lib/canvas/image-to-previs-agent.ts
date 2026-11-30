@@ -32,7 +32,7 @@ export function imageInspectionUnavailableReason(config: AiConfig, model: string
     const detail = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model));
     if (detail?.platform) {
         if (detail.platform.state === "summary") return "正在读取当前模型的图片输入能力";
-        if (!detail.platform.content?.text_capability) return "平台尚未发布当前模型的图片输入能力，暂时无法读取图片；请联系平台管理员完善模型能力";
+        if (!detail.platform.content?.text_capability) return "当前模型支持图片输入，平台尚未配置输入限额，配置完成后可读取图片";
         return "当前平台模型未开放图片输入，请选择支持图片输入的文本模型";
     }
     return "当前模型未配置图片输入，请选择支持图片输入的文本模型";

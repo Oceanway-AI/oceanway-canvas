@@ -13,7 +13,7 @@ describe("image to previs Agent prompt", () => {
         };
         const config = { channels: [{ id: "platform", scope: "system", models: ["gpt-vision"], modelDetails: [detail] }] } as unknown as AiConfig;
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
-        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("平台尚未发布");
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("支持图片输入，平台尚未配置输入限额");
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).not.toContain("模型能力设置");
         Object.assign(detail.platform.content, { text_capability: { max_images: 4, max_image_bytes: 1024 } });
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(true);
