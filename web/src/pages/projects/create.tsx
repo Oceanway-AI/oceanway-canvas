@@ -344,7 +344,7 @@ export default function DramaCreatePage() {
     // 刚保存的新草稿换成草稿地址时表单已在页面上，不再显示读取状态。
     if (draftId && !draftQuery.data && hydratedRef.current !== draftId) {
         return (
-            <WorkspacePage fluid scroll={false}>
+            <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
                 {draftQuery.isError ? (
                     <WorkspaceErrorState title="草稿不可用" description={draftQuery.error instanceof Error ? draftQuery.error.message : "草稿不存在或已开始制作"} actionLabel="返回作品列表" onRetry={() => navigate("/projects")} />
                 ) : (
@@ -356,7 +356,7 @@ export default function DramaCreatePage() {
 
     if (!analysis) {
         return (
-            <WorkspacePage fluid scroll={false}>
+            <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
                 <div className="drama-root drama-compose-empty">
                     <header className="drama-compose-head">
                         <Link to="/projects">
@@ -437,7 +437,7 @@ export default function DramaCreatePage() {
     }
 
     return (
-        <WorkspacePage fluid scroll={false}>
+        <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
             <div className="drama-root drama-compose">
                 {/* 左：小说目录 */}
                 <aside className="drama-compose-novel">

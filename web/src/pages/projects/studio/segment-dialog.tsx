@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { App, Button, Input, InputNumber, Popover, Select } from "antd";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { AlertTriangle, Brush, Check, ChevronLeft, ChevronRight, Copy, Info, Loader2, Pencil, Play, Plus, RotateCcw, Trash2, X, PenLine } from "lucide-react";
+import { AlertTriangle, Brush, Check, ChevronLeft, ChevronRight, Clock3, Copy, Info, Link2, Loader2, Maximize2, Minimize2, Pencil, Play, Plus, RotateCcw, Trash2, WandSparkles, X, PenLine } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
@@ -242,6 +242,7 @@ export function SegmentToolbar({
     videoResolution,
     onGenerate,
     onWritePrompt,
+    onMatch,
     compact = false,
 }: {
     segment: DramaSegment;
@@ -253,6 +254,7 @@ export function SegmentToolbar({
     videoResolution?: string;
     onGenerate: (model?: DramaModelChoice) => void;
     onWritePrompt: () => void;
+    onMatch?: () => void;
     compact?: boolean;
 }) {
     const { message } = App.useApp();
@@ -278,39 +280,61 @@ export function SegmentToolbar({
           : "生成本段视频";
     return (
         <section className={`drama-sdx-toolbar ${compact ? "is-compact-toolbar" : ""}`} aria-label="生成设置">
-            <div className="drama-sdx-toolbar-row">
+            <div className="drama-sdx-toolbar-row drama-generation-specs" role="group" aria-label="视频生成规格">
                 <DramaModelPicker capability="video" size="sm" value={choice} onChange={setChoice} placeholder="视频模型" className="drama-sdx-model" aspectRatio={aspectRatio} videoResolution={videoResolution} />
+                {compact && (videoResolution || segment.request.resolution) ? <span className="drama-sdx-chip">{(videoResolution || segment.request.resolution)?.toUpperCase()}</span> : null}
                 <Tooltip title={segment.request.maxVideoSeconds ? `按本段镜头时长生成；模型单次最长 ${segment.request.maxVideoSeconds} 秒` : "按本段镜头时长生成"}>
-                    <span className="drama-sdx-chip">{segment.request.seconds ? `${segment.request.seconds}s` : secondsLabel(segment.durationMs)}</span>
+                    <span className="drama-sdx-chip">
+                        {compact ? <Clock3 className="size-3.5" /> : null}
+                        {segment.request.seconds ? `${segment.request.seconds}s` : secondsLabel(segment.durationMs)}
+                    </span>
                 </Tooltip>
                 <Tooltip title="画幅随作品设置，开工后不能修改">
                     <span className="drama-sdx-chip">{aspectRatio}</span>
                 </Tooltip>
                 {changed ? <span className="drama-sdx-chip is-accent">本段换模型</span> : null}
             </div>
-            <div className="drama-sdx-toolbar-row">
-                <Button size="small" type={compact ? "text" : "default"} icon={<PenLine className="size-3.5" />} loading={writing} disabled={busy || writingNow} onClick={onWritePrompt}>
-                    {segment.promptStatus === "none" ? "撰写提示词" : compact ? "AI 改写" : "重新撰写提示词"}
-                </Button>
+            <div className="drama-sdx-toolbar-row drama-generation-actions">
+                {compact && onMatch ? (
+                    <Button type="text" size="small" className="drama-generation-match" icon={<Link2 className="size-3.5" />} disabled={busy || writingNow || !segment.videoPrompt} onClick={onMatch}>
+                        匹配素材
+                    </Button>
+                ) : null}
                 <Button
                     size="small"
                     type={compact ? "text" : "default"}
-                    aria-label="复制提示词"
-                    title="复制提示词"
-                    icon={<Copy className="size-3.5" />}
-                    disabled={!segment.videoPrompt}
-                    onClick={() =>
-                        void navigator.clipboard.writeText(sent).then(
-                            () => message.success("已复制提示词"),
-                            () => message.error("复制失败"),
-                        )
-                    }
+                    className={compact ? "drama-ai-rewrite" : undefined}
+                    aria-label={segment.promptStatus === "none" ? "撰写提示词" : "AI 改写"}
+                    title={segment.promptStatus === "none" ? "撰写提示词" : "AI 改写提示词"}
+                    icon={compact ? <WandSparkles className="size-4" /> : <PenLine className="size-3.5" />}
+                    loading={writing}
+                    disabled={busy || writingNow}
+                    onClick={onWritePrompt}
                 >
-                    {compact ? null : "复制提示词"}
+                    {compact ? "AI" : segment.promptStatus === "none" ? "撰写提示词" : "重新撰写提示词"}
                 </Button>
-                <span className="drama-sdx-spacer" />
+                {!compact ? (
+                    <Button
+                        size="small"
+                        type={compact ? "text" : "default"}
+                        aria-label="复制提示词"
+                        title="复制提示词"
+                        icon={<Copy className="size-3.5" />}
+                        disabled={!segment.videoPrompt}
+                        onClick={() =>
+                            void navigator.clipboard.writeText(sent).then(
+                                () => message.success("已复制提示词"),
+                                () => message.error("复制失败"),
+                            )
+                        }
+                    >
+                        {compact ? null : "复制提示词"}
+                    </Button>
+                ) : null}
+                {!compact ? <span className="drama-sdx-spacer" /> : null}
                 <Button
                     type="primary"
+                    className={compact ? "drama-generate-video" : undefined}
                     size="small"
                     icon={running ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="size-3.5" />}
                     disabled={busy || running}
@@ -528,9 +552,11 @@ const PROMPT_EDITOR_MAX = 560;
  * 提交时系统在正文前追加参考图对应说明（上方列出），视频模型靠同一个“参考图N”把名称与图片对上。
  */
 export function SegmentPrompt({ segment, castById, writing, onSave, onWrite, compact = false }: { segment: DramaSegment; castById: Map<string, DramaCast>; writing: boolean; onSave: (override: string) => void; onWrite: () => void; compact?: boolean }) {
+    const { message } = App.useApp();
     const [draft, setDraft] = useState(segment.videoPrompt);
     const [editorHeight, setEditorHeight] = useState(PROMPT_EDITOR_MIN);
     const [showHeader, setShowHeader] = useState(false);
+    const [expanded, setExpanded] = useState(false);
     const previousPrompt = useRef(segment.videoPrompt);
     useEffect(() => {
         const previous = previousPrompt.current;
@@ -572,15 +598,50 @@ export function SegmentPrompt({ segment, castById, writing, onSave, onWrite, com
         onSave(next === segment.generated.trim() ? "" : next);
     };
     return (
-        <section className={`drama-sdx-section drama-sdx-prompt ${compact ? "is-compact-prompt" : ""}`} aria-label="视频提示词">
+        <section
+            className={`drama-sdx-section drama-sdx-prompt ${compact ? "is-compact-prompt" : ""} ${expanded ? "is-prompt-expanded" : ""}`}
+            aria-label="视频提示词"
+            onKeyDown={(event) => {
+                if (expanded && event.key === "Escape") {
+                    event.stopPropagation();
+                    setExpanded(false);
+                }
+            }}
+        >
             <div className="drama-sdx-section-head">
                 {compact ? null : <strong>视频提示词</strong>}
                 {!compact && segment.custom ? <span className="drama-sdx-chip is-accent">已编辑</span> : null}
                 <small>{compact ? "输入 @ 引用资产" : "输入 @ 引用资产，双击引用查看图片"}</small>
+                {compact ? (
+                    <Button
+                        type="text"
+                        size="small"
+                        aria-label="复制提示词"
+                        title="复制提示词"
+                        icon={<Copy className="size-3.5" />}
+                        disabled={!draft.trim()}
+                        onClick={() =>
+                            void navigator.clipboard.writeText([request.header, draft.trim()].filter(Boolean).join("\n\n")).then(
+                                () => message.success("已复制提示词"),
+                                () => message.error("复制失败"),
+                            )
+                        }
+                    />
+                ) : null}
                 {segment.custom ? (
                     <Button size="small" type="text" icon={<RotateCcw className="size-3.5" />} onClick={() => onSave("")}>
                         {compact ? "恢复原文" : "恢复生成内容"}
                     </Button>
+                ) : null}
+                {compact ? (
+                    <Button
+                        type="text"
+                        size="small"
+                        aria-label={expanded ? "还原提示词编辑" : "放大提示词编辑"}
+                        aria-pressed={expanded}
+                        icon={expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                        onClick={() => setExpanded(!expanded)}
+                    />
                 ) : null}
             </div>
             {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}
@@ -667,7 +728,7 @@ export function SegmentPrompt({ segment, castById, writing, onSave, onWrite, com
                         placeholder="描述画面、人物动作和运镜，输入 @ 引用资产。"
                         onBlur={commit}
                         onKeyDown={(event) => {
-                            if (event.key === "Escape" && dirty) {
+                            if (event.key === "Escape" && dirty && !expanded) {
                                 event.stopPropagation();
                                 setDraft(segment.videoPrompt);
                             }

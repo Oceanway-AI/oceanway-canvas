@@ -1,14 +1,18 @@
-import { useMemo, useState } from "react";
-import { Button, Dropdown, Input } from "antd";
-import { ArrowUpRight, Check, Clapperboard, Clock3, MoreHorizontal, Plus, Search, WandSparkles } from "lucide-react";
-import type { DramaEpisodeRow, DramaSummary } from "@/services/api/drama";
+import { useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Dropdown, Input } from "antd";
+import { ArrowUpRight, Check, Clapperboard, Clock3, MoreHorizontal, Pencil, Play, Plus, Search, WandSparkles } from "lucide-react";
+import { renameDramaEpisode, type DramaEpisodeRow, type DramaSummary } from "@/services/api/drama";
+import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { formatDuration, MediaThumb, STAGE_LABEL } from "../drama-shared";
 import { progressFillStyle } from "@/lib/progress-fill";
+import { EpisodeCardPreview } from "./episode-card-preview";
 
 type Filter = "all" | "ready" | "done" | "attention";
 export function EpisodeOverview({
     summary,
     onSelect,
+    onPreview,
     onAdd,
     onDelete,
     onInsert,
@@ -17,6 +21,7 @@ export function EpisodeOverview({
 }: {
     summary: DramaSummary;
     onSelect: (id: string) => void;
+    onPreview: (id: string) => void;
     onAdd: () => void;
     onDelete: (episode: DramaEpisodeRow) => void;
     onInsert: (episode: DramaEpisodeRow, position: "before" | "after") => void;
@@ -74,7 +79,7 @@ export function EpisodeOverview({
             </div>
             <div className="drama-episode-cards">
                 {episodes.map((episode) => (
-                    <article className="drama-episode-card" key={episode.id}>
+                    <EpisodeCardPreview key={episode.id} projectId={summary.project.id} episode={episode} onSelect={() => onSelect(episode.id)} onPreview={() => onPreview(episode.id)} onDelete={() => onDelete(episode)}>
                         <button className="drama-episode-poster" onClick={() => onSelect(episode.id)} aria-label={`进入第 ${episode.number} 集 ${episode.title}`}>
                             {episode.finalResourceId ? (
                                 <MediaThumb resourceId={episode.finalResourceId} alt={episode.title} />
@@ -93,7 +98,7 @@ export function EpisodeOverview({
                                     {attention(episode) ? "需要处理" : done(episode) ? "成片已完成" : episode.awaitingMedia ? "待生成视频" : STAGE_LABEL[episode.stage]}
                                 </span>
                             </div>
-                            <h3 title={episode.title}>{episode.title}</h3>
+                            <EpisodeTitle projectId={summary.project.id} episode={episode} />
                             <p title={episode.synopsis}>{episode.synopsis || "剧集内容准备中，完成后会自动更新。"}</p>
                             <div className="drama-episode-meta">
                                 <span>
@@ -124,9 +129,12 @@ export function EpisodeOverview({
                                         `提示词 ${episode.stats.promptReady}/${episode.stats.segments}`
                                     )}
                                 </span>
-                                <Button onClick={() => onSelect(episode.id)}>
-                                    进入创作 <ArrowUpRight className="size-3.5" />
-                                </Button>
+                                <div className="drama-episode-card-actions">
+                                    {episode.finalResourceId ? <Button type="text" aria-label={`预览第 ${episode.number} 集成片`} icon={<Play className="size-3.5" />} onClick={() => onPreview(episode.id)} /> : null}
+                                    <Button onClick={() => onSelect(episode.id)}>
+                                        进入创作 <ArrowUpRight className="size-3.5" />
+                                    </Button>
+                                </div>
                             </footer>
                             {episode.error ? (
                                 <div className="drama-episode-error" role="alert">
@@ -148,7 +156,7 @@ export function EpisodeOverview({
                                 <MoreHorizontal className="size-4" />
                             </button>
                         </Dropdown>
-                    </article>
+                    </EpisodeCardPreview>
                 ))}
             </div>
             {!episodes.length ? (
@@ -166,5 +174,61 @@ export function EpisodeOverview({
                 </div>
             ) : null}
         </main>
+    );
+}
+
+function EpisodeTitle({ projectId, episode }: { projectId: string; episode: DramaEpisodeRow }) {
+    const [editing, setEditing] = useState(false);
+    const [title, setTitle] = useState(episode.title);
+    const canceled = useRef(false);
+    const queryClient = useQueryClient();
+    const { message } = App.useApp();
+    const rename = useMutation({
+        mutationFn: (value: string) => renameDramaEpisode(projectId, episode.id, value),
+        onSuccess: () => {
+            setEditing(false);
+            void queryClient.invalidateQueries({ queryKey: dramaKeys.summary(projectId), exact: true });
+            void queryClient.invalidateQueries({ queryKey: dramaKeys.episode(projectId, episode.id) });
+        },
+        onError: (error) => message.error(error instanceof Error ? error.message : "改名失败，请重试"),
+    });
+    return editing ? (
+        <Input
+            autoFocus
+            aria-label={`第 ${episode.number} 集标题`}
+            value={title}
+            maxLength={60}
+            disabled={rename.isPending}
+            onChange={(event) => setTitle(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            onBlur={() => {
+                if (canceled.current || rename.isPending) return;
+                const value = title.trim();
+                if (value && value !== episode.title) rename.mutate(value);
+                else setEditing(false);
+            }}
+            onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") {
+                    canceled.current = true;
+                    setEditing(false);
+                }
+            }}
+        />
+    ) : (
+        <h3 className="drama-episode-editable-title" title={episode.title}>
+            <span>{episode.title}</span>
+            <button
+                type="button"
+                aria-label={`编辑第 ${episode.number} 集名称`}
+                onClick={() => {
+                    canceled.current = false;
+                    setTitle(episode.title);
+                    setEditing(true);
+                }}
+            >
+                <Pencil className="size-3" />
+            </button>
+        </h3>
     );
 }

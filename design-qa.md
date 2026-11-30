@@ -1,14 +1,58 @@
 # 原生短剧工作台 UI 对照验收
 
-2026-11-30 · Product Design · FS-STUDIO-002 v1.3 / WP-STUDIO-021 v1.3
+2026-12-01 · Product Design · FS-STUDIO-002 v1.4 / WP-STUDIO-021 v1.4
 
 final result: passed
+
+## 当前 v1.4：补齐原版交互与整套 UI
+
+用户指出分集卡片悬停展开、资产分类展示、生成工具条遗漏，确认“能做到和原来一样的尽量一样，canvas原生功能的就可以用类似ui做好”。旧通过结论重新打开，本节是补齐后的当前结论，后文只作历史。范围为真实 React 页面与隔离 HTTP 夹具的视觉和已执行交互，不含真实模型/后端/生产验收。
+
+来源视觉：Drama `73f7d7ecaf770a9680e874d6e997943bc139e8c9`，本机 `/creative/drama/video?projectId=film-fixture&episodeId=ep-1`、`/creative/drama/steps/3?projectId=film-fixture`、`/creative/drama/home-b`。目标：Canvas 原功能分支29dbfbad上的本轮呈现层改动，`/projects`、`/projects/new`、`/projects/drama-preview`、`/projects/drama-preview/e/ep-1`。不重置用户state.json。
+
+全部证据位于 `docs/verification/drama-ui-20261130/screenshots/`。工作台来源 `source-console-current.jpg`、实现 `all-target-console-final.jpg` 均为1098×955、深色、第一集第一片段、资产展开、播放器暂停。分集来源 `hover-source.jpg`、实现 `all-target-hover-final.jpg` 均为932×955、第一集悬停展开；首页来源 `all-source-home.jpg`、实现 `all-target-home-final.jpg` 为932px宽，组合统一裁取首屏955px。CSS与截图像素1:1，无缩放、补绘或重置示例内容。来源媒体是占位图、目标是既有真实视频帧，资产/镜头/文字数量不同；来源有独立壳导航和示例账号，目标保留Canvas壳边界。
+
+全图 `all-compare-console.jpg`、`all-compare-hover.jpg`、`all-compare-home.jpg`；局部 `all-focus-assets.jpg`、`all-focus-toolbar.jpg`、`all-focus-preview.jpg`、`all-focus-timeline.jpg`。均将两边放在同一张图内打开审查。悬停面板初次比较发现932px仍为半宽，修单列断点及表面色后重拍重拼；首页比较发现导入结构仍偏离，补原版导入标题行、图标/文案、白色上传按钮并重新比较。
+
+| 级别与位置 | 已修正差异 | 复验依据 |
+| --- | --- | --- |
+| P1 分集卡 | 漏掉双箭头hover展开、当集剧本/资产、大图预览；补标题铅笔与成片直达 | `all-compare-hover.jpg`；hover进入/离开、第二集资产范围、Esc还焦、改名Esc取消实测 |
+| P1 资产栏 | 原简化列表丢失分类/缩略图/控件；还原分类标题与计数、紫色细边、搜索/范围/列表网格、分类折叠和hover编辑/移除 | `all-focus-assets.jpg`；筛选/空态/清空、详情及图片预览实测 |
+| P1 提示词及生成 | 工具条、编辑圆角、放大、复制与AI按钮不同；调整20px编辑面、参数胶囊、渐变AI和白色生成按钮 | `all-focus-toolbar.jpg`；放大/Esc保留草稿与@，复制取当前草稿+原生引用说明 |
+| P2 剧本/历史 | 模态抽屉挡底层；改可拖动、resize、折叠的剧本参考浮窗；历史保留原TakeList补空态 | 浮窗中可点击下一片段；移动/恢复/关闭、版本历史空态已验 |
+| P2 播放与分栏 | 原生浏览器控制条与固定布局；复刻独立播放控制、连续播放、可拖动三栏及时间线 | `all-focus-preview.jpg`、`all-focus-timeline.jpg`；实际播放/暂停/进度/静音/全屏回退/连续切段及鼠标键盘调尺寸 |
+| P2 原生页/弹层 | 造型音色横排挤压，成片横版宽度误用竖版，分镜卡密度高，弹层旧蓝灰底 | `all-target-look-form-after.jpg`、`all-target-final-empty.jpg`、`all-target-storyboards.jpg`、`all-target-asset-picker-after.jpg`、`all-target-model-picker.jpg` |
+| P1 创建响应布局 | 932px章节仍占列导致设置串列，页脚覆盖内容；390px风格grid溢出 | `all-target-create-desktop.jpg`、`all-target-create-mobile.jpg`、`all-target-create-mobile-actions.jpg`；真实DOM宽度和滚动可达已验 |
+| P2 首页 | 外层旧底色、导入结构不同、重复上传入口 | `all-compare-home.jpg`，保留原生上传/粘贴；手机版页面宽390px |
+
+五项保真表面：
+
+| 表面 | 当前结论 |
+| --- | --- |
+| 字体 | 两边中文系统字体回退；资产标题/操作12–14px、提示词14px保持可读。修手机片段标题两行，字段说明不挤碎。Canvas模型和数据文案长度不同，不作逐像素文本等同比较。 |
+| 间距与布局 | 按原版三栏、轻标题、悬停面板和底部片段条组织。资产栏230/300px、预览240/277px可调整；片段缩略图160×90，提示词20px圆角。Canvas独有分镜/成片入口保留单顶栏，不叠加rail。 |
+| 颜色与token | 中性深灰底、深灰面板，hover预览#24282e，引用#ae57f2，AI为来源紫橙渐变、主要视频命令白色。颜色作用域仅drama，模型弹层恢复可读文字；浅色沿语义token。 |
+| 图片 | 全部沿原生资源URL、poster和既有媒体；按比例contain或真实缩略图显示，未替换成仿图。原版fixture占位图不作为应复制的资产。首页使用项目已有图标库，无自绘插图。 |
+| 文案 | 保留创作操作，原生模型、画幅、时长、状态来自原数据。无暂停墙/阶段锁/内部实施横幅；参考设置按需展开，真实错误不伪装成功。 |
+
+TC-DU-15 v1.0覆盖悬停与键盘、资产筛选/折叠/网格、添加弹层、剧本非模态浮窗、提示词放大、播放器、连续播放、分栏和时间线调尺寸、设置/创建/分镜/成片。复制当前草稿及切集重置连续播放为源码核对；新建与导出没有提交，造型/音色表单只打开检查。实际资源视频14.608696秒，浏览器不支持原生全屏时页面全屏可用并已退出。1098深浅、932常规、390×844移动检查通过；手机工作台生成/播放、新建提交区域滚动可达。最后正常视口恢复为932px，warn/error读取为空，见 `logs/browser-console-interactions.json`。
+
+可接受差异：来源的导演级/专业级再次生成、多轨编辑、费用估算、作品广场和账户壳不移入；Canvas模型兼容/视频段时长沿原生规则，匹配素材使用显式命令而非假开关；原生创建/设置/分镜/成片采用相同视觉系统。其真实后端行为没有在夹具上冒充通过。
+
+当前没有待处理的P0/P1/P2视觉或已执行交互问题；完整屏幕阅读器、真实任务历史/生成/上传、PG/Redis及生产集成未覆盖。最终工程检查由本批次交付记录单独报告，不与设计QA混为全业务通过。
+
+- [x] 修改原生页面，生成与资产数据协议保持。
+- [x] 全图及局部组合对照并修正发现项。
+- [x] 桌面/手机、深浅色与新增交互有真实浏览器证据。
+- [x] 保留用户本机编辑，交付正常视口与可打开预览。
+
+## 历史 v1.3 结论
 
 本轮根据用户标出的顶部导航、整个视频工作台及“按原参考、不要自己加太多层级”重新审查。旧通过结论已重新打开。重新捕获并并排比较四页，修正下列问题后复查通过。用户随后回复“可以了，你给我上传到 GitHub 吧”，确认本轮 UI 并授权上传功能分支。
 
 本结论限于本机真实 React 页面、示例数据的视觉适配与已执行交互。真实身份、后端任务及模型生成未联验，正式 short-drama 门禁保持关闭。用户 UI 确认与实际服务启用分别记录。
 
-## 当前 v1.3 比较与修复
+## 历史 v1.3 比较与修复
 
 来源仍是用户指定的 Drama 本地真实页面，源码 HEAD `73f7d7ecaf770a9680e874d6e997943bc139e8c9`。实现是 Canvas 原生 React 页面与隔离 HTTP 夹具。此次未更改原生后端、应用注册入口、生成协议、数据结构或资产匹配算法。
 

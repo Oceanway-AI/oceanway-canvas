@@ -520,6 +520,7 @@ export default function DramaStudioPage() {
                     <EpisodeOverview
                         summary={summary}
                         onSelect={(id) => navigate(`/projects/${projectId}/e/${id}`)}
+                        onPreview={(id) => navigate(`/projects/${projectId}/e/${id}?tab=final`)}
                         onAdd={() => {
                             setPlacement(undefined);
                             setAdding(true);
@@ -533,7 +534,7 @@ export default function DramaStudioPage() {
                         onMatch={() => setMatchScope("project")}
                     />
                 ) : (
-                    <div className={`drama-body is-inspector-hidden ${tab === "board" && detail?.segments.length ? "is-console" : ""} ${tab === "script" ? "is-script" : ""}`} data-mobile-pane={mobilePane}>
+                    <div className={`drama-body is-inspector-hidden ${episodeWorkspace ? "is-episode-view" : ""} ${tab === "board" && detail?.segments.length ? "is-console" : ""} ${tab === "script" ? "is-script" : ""}`} data-mobile-pane={mobilePane}>
                         <div className="drama-mobile-tabs">
                             <SegmentedControl<"episodes" | "production">
                                 block
@@ -547,7 +548,7 @@ export default function DramaStudioPage() {
                                 ]}
                             />
                         </div>
-                        {tab !== "board" || !detail?.segments.length ? (
+                        {!episodeWorkspace ? (
                             <EpisodeRail
                                 episodes={episodes}
                                 currentId={episodeId}
@@ -635,6 +636,7 @@ export default function DramaStudioPage() {
                                     <WorkspaceLoadingState label="正在读取本集" rows={2} />
                                 ) : tab === "board" && detail.segments.length ? (
                                     <EpisodeConsole
+                                        key={detail.episode.id}
                                         detail={detail}
                                         segmentIndex={openSegmentIndex ?? detail.segments[0].index}
                                         shotId={currentShot?.id}

@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState, type DragEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Dropdown, Input } from "antd";
-import { BookOpenText, ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpenText, ClipboardPaste, Clapperboard, ExternalLink, FileText, FileUp, MoreHorizontal, Search, Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
@@ -16,7 +16,6 @@ import "./drama.css";
 import "./drama-workbench.css";
 
 const PAGE_SIZES = [24, 48, 96];
-const PIPELINE = ["解析章节", "建立角色、道具与场景", "分集改编与段提示词", "按剧情段生成视频", "合成成片"];
 const STATUS_FILTERS: Array<{ value: DramaStatus | "all"; label: string }> = [
     { value: "all", label: "全部" },
     { value: "running", label: "制作中" },
@@ -68,7 +67,7 @@ export default function DramaListPage() {
             onOk: () => remove.mutateAsync(item.project.id),
         });
     };
-    // 整页都能拖入小说：列表页不再单独放一块上传区占位置。
+    // Both the import panel and the surrounding library accept native text files.
     const dragProps = {
         onDragOver: (event: DragEvent) => {
             if (event.dataTransfer.types.includes("Files")) {
@@ -89,33 +88,22 @@ export default function DramaListPage() {
 
     if (query.isLoading)
         return (
-            <WorkspacePage className="studio-collection-page">
+            <WorkspacePage className="studio-collection-page drama-root drama-library">
                 <WorkspaceLoadingState label="正在读取作品" />
             </WorkspacePage>
         );
     if (query.isError && !data)
         return (
-            <WorkspacePage className="studio-collection-page">
+            <WorkspacePage className="studio-collection-page drama-root drama-library">
                 <WorkspaceErrorState description="作品列表暂时无法读取。" onRetry={() => void query.refetch()} />
             </WorkspacePage>
         );
 
-    const actions = (
-        <div className="collection-header-actions">
-            <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
-                粘贴正文
-            </Button>
-            <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
-                上传小说
-            </Button>
-        </div>
-    );
-
     return (
-        <WorkspacePage className="studio-collection-page drama-library">
+        <WorkspacePage className="studio-collection-page drama-root drama-library">
             <div className="drama-root" {...dragProps}>
                 <div className="studio-band">
-                    <PageHeader title="漫剧工作台" description="从故事到画面，在这里开始你的下一部作品。" meta={<span className="app-projects-header-meta">{total} 部作品</span>} actions={total ? actions : undefined} />
+                    <PageHeader title="漫剧工作台" description="写下故事，构建角色，让每一幕想象成为镜头。" meta={<span className="app-projects-header-meta">{total} 部作品</span>} />
                     <div className="drama-home-start">
                         <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
                         <aside className="drama-home-flow" aria-label="创作流程">
@@ -233,29 +221,36 @@ export default function DramaListPage() {
 /** Reuse the native import actions in the workbench's creation entry. */
 function UploadHero({ onPick, onPaste }: { onPick: () => void; onPaste: () => void }) {
     return (
-        <div className="drama-drop drama-library-hero">
-            <span className="drama-drop-icon">
-                <BookOpenText className="size-7" />
-            </span>
-            <h2>把故事交给镜头</h2>
-            <p>上传小说、剧本或分镜文本，确认风格与制作范围。支持 TXT / Markdown。</p>
-            <div className="flex flex-wrap justify-center gap-2">
-                <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={onPick}>
-                    选择小说文件
-                </Button>
-                <Button size="large" icon={<ClipboardPaste className="size-4" />} onClick={onPaste}>
-                    粘贴正文
-                </Button>
-            </div>
-            <div className="drama-drop-steps">
-                {PIPELINE.map((step, index) => (
-                    <span key={step}>
-                        <b>{index + 1}</b>
-                        {step}
+        <section className="drama-library-hero" aria-label="开始新作品">
+            <header className="drama-home-import-head">
+                <span>
+                    <FileUp className="size-4" />
+                    开始新作品
+                </span>
+                <small>01 / SCRIPT</small>
+            </header>
+            <div className="drama-drop">
+                <div className="drama-home-import-title">
+                    <span className="drama-drop-icon">
+                        <FileText className="size-7" />
                     </span>
-                ))}
+                    <div>
+                        <h2>把故事交给镜头</h2>
+                        <p>一份剧本，就是一部作品的起点</p>
+                    </div>
+                </div>
+                <p>拖拽文本到这里，或选择上传方式</p>
+                <p className="drama-home-import-note">支持 TXT / Markdown 格式的小说、剧本和分镜文本</p>
+                <div className="drama-home-import-actions">
+                    <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={onPick}>
+                        上传文本
+                    </Button>
+                    <Button size="large" icon={<ClipboardPaste className="size-4" />} onClick={onPaste}>
+                        粘贴文本
+                    </Button>
+                </div>
             </div>
-        </div>
+        </section>
     );
 }
 

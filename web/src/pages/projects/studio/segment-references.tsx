@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
-import { App, Button, Input, Popover } from "antd";
-import { ArrowDown, ArrowUp, Check, Library, Plus, RotateCcw, Search, Trash2, Upload, ZoomIn } from "lucide-react";
+import { App, Button, Dropdown, Input, Popover } from "antd";
+import { ArrowDown, ArrowUp, Box, Check, ChevronDown, ImageIcon, Layers, LayoutGrid, Library, List, ListFilter, PanelLeftClose, Pencil, Plus, RotateCcw, Search, Settings2, Trash2, Upload, Users, ZoomIn } from "lucide-react";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import type { DramaCast, DramaSegment, DramaSegmentReferencePatch, DramaShot } from "@/services/api/drama";
@@ -12,6 +12,8 @@ import { referenceMissingReason } from "./segment-parts";
 
 const ASSET_KINDS = ["character", "scene", "prop"] as const;
 const KIND_LABEL = { character: "人物", scene: "场景", prop: "道具", image: "附加图片" };
+const COMPACT_KIND_LABEL = { character: "角色", scene: "场景", prop: "道具", image: "素材" };
+const KIND_ICON = { character: Users, scene: Layers, prop: Box, image: ImageIcon };
 type AssetKind = keyof typeof KIND_LABEL;
 type Reference = DramaSegment["request"]["references"][number];
 
@@ -35,6 +37,7 @@ export function ReferenceBoard({
     onSave,
     onOpenCast,
     compact = false,
+    onCollapse,
 }: {
     segment: DramaSegment;
     shots: DramaShot[];
@@ -43,10 +46,17 @@ export function ReferenceBoard({
     onSave: (patch: DramaSegmentReferencePatch) => Promise<unknown>;
     onOpenCast: (id: string) => void;
     compact?: boolean;
+    onCollapse?: () => void;
 }) {
     const { message } = App.useApp();
     const [menuOpen, setMenuOpen] = useState(false);
     const [advanced, setAdvanced] = useState(false);
+    const [kindFilter, setKindFilter] = useState<AssetKind | "all">("all");
+    const [scope, setScope] = useState<"current" | "all">("current");
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const [grid, setGrid] = useState(false);
+    const [closedGroups, setClosedGroups] = useState<Set<AssetKind>>(() => new Set());
     const [libraryOpen, setLibraryOpen] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [voiceDraft, setVoiceDraft] = useState<string[] | null>(null);
@@ -219,12 +229,99 @@ export function ReferenceBoard({
             ) : null}
         </>
     );
+    const needle = query.trim().toLocaleLowerCase();
+    const matches = (value: string) => !compact || value.toLocaleLowerCase().includes(needle);
+    const toggleGroup = (kind: AssetKind) =>
+        setClosedGroups((previous) => {
+            const next = new Set(previous);
+            if (next.has(kind)) next.delete(kind);
+            else next.add(kind);
+            return next;
+        });
+    const compactGroupHead = (kind: AssetKind, count: number) => {
+        const Icon = KIND_ICON[kind];
+        return (
+            <button type="button" className="drama-asset-group-toggle" aria-expanded={!closedGroups.has(kind)} onClick={() => toggleGroup(kind)}>
+                <ChevronDown className="size-3" />
+                <Icon className="size-3.5" />
+                <strong>{COMPACT_KIND_LABEL[kind]}</strong>
+                <span>({count})</span>
+            </button>
+        );
+    };
     return (
-        <section className={`drama-sdx-section ${compact && !advanced ? "is-simple-references" : ""}`} aria-label="本段参考资产">
+        <section className={`drama-sdx-section ${compact ? "is-compact-references" : ""} ${compact && !advanced ? "is-simple-references" : ""} ${compact && grid ? "is-reference-grid" : ""}`} aria-label="本段参考资产">
             {compact ? (
-                <button className="drama-reference-settings" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-                    {advanced ? "收起参考设置" : "更多参考设置"}
-                </button>
+                <>
+                    <header className="drama-reference-heading">
+                        <strong>资产库</strong>
+                        <button type="button" aria-label="收起资产栏" aria-expanded onClick={onCollapse}>
+                            <PanelLeftClose className="size-4" />
+                        </button>
+                    </header>
+                    <div className="drama-reference-filters">
+                        <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                                selectable: true,
+                                selectedKeys: [kindFilter],
+                                items: (["all", ...ASSET_KINDS, "image"] as const).map((kind) => ({ key: kind, label: kind === "all" ? "全部" : COMPACT_KIND_LABEL[kind], onClick: () => setKindFilter(kind) })),
+                            }}
+                        >
+                            <button type="button" aria-label="资产类型">
+                                {kindFilter === "all" ? "全部" : COMPACT_KIND_LABEL[kindFilter]}
+                                <ChevronDown className="size-3" />
+                            </button>
+                        </Dropdown>
+                        <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                                selectable: true,
+                                selectedKeys: [scope],
+                                items: [
+                                    { key: "current", label: "当前片段", onClick: () => setScope("current") },
+                                    { key: "all", label: "全部资产", onClick: () => setScope("all") },
+                                ],
+                            }}
+                        >
+                            <button type="button" aria-label={`资产范围：${scope === "current" ? "当前片段" : "全部资产"}`} title={scope === "current" ? "当前片段" : "全部资产"}>
+                                <ListFilter className="size-3.5" />
+                                <ChevronDown className="size-3" />
+                            </button>
+                        </Dropdown>
+                        <button
+                            type="button"
+                            aria-label="搜索资产"
+                            aria-expanded={searchOpen}
+                            onClick={() => {
+                                setSearchOpen(!searchOpen);
+                                if (searchOpen) setQuery("");
+                            }}
+                        >
+                            <Search className="size-3.5" />
+                        </button>
+                        <button type="button" aria-label={grid ? "切换资产列表" : "切换资产网格"} aria-pressed={grid} onClick={() => setGrid(!grid)}>
+                            {grid ? <LayoutGrid className="size-3.5" /> : <List className="size-3.5" />}
+                        </button>
+                    </div>
+                    {searchOpen ? (
+                        <Input
+                            autoFocus
+                            allowClear
+                            className="drama-reference-search"
+                            aria-label="搜索本栏资产"
+                            placeholder="搜索名称、别名…"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                    setQuery("");
+                                    setSearchOpen(false);
+                                }
+                            }}
+                        />
+                    ) : null}
+                </>
             ) : null}
             <div className="drama-sdx-section-head">
                 <span className="drama-sdx-count">
@@ -241,6 +338,7 @@ export function ReferenceBoard({
             </div>
             <div className="drama-sdx-assets-foot">
                 <Popover
+                    classNames={{ root: `drama-root drama-asset-popover ${compact ? "is-compact-asset-popover" : ""}` }}
                     trigger="click"
                     placement="bottomLeft"
                     destroyOnHidden
@@ -292,40 +390,65 @@ export function ReferenceBoard({
                 ) : null}
                 <span>{first ? "开场段：无首帧，按提示词与参考图生成" : request.firstFrameResourceId ? `首帧：第 ${segment.index} 段尾帧` : `首帧：等待第 ${segment.index} 段视频生成`}</span>
             </div>
-            {groupOrder.map((kind) => {
-                const group = [...ids.map((id) => castById.get(id)).filter((cast): cast is DramaCast => Boolean(cast)), ...[...castById.values()].filter((cast) => visible.has(cast.id) && !ids.includes(cast.id))].filter((cast) => cast.kind === kind);
-                const index = activeKinds.indexOf(kind);
-                return (
-                    <section className="drama-sdx-asset-group" aria-label={`${KIND_LABEL[kind]}参考`} key={kind}>
-                        <div className="drama-sdx-group-head">
-                            <strong>{KIND_LABEL[kind]}</strong>
-                            <small>{groupedIDs(kind).length} 个参考</small>
-                            <Button size="small" type="text" disabled={busy || index <= 0} aria-label={`提前${KIND_LABEL[kind]}分组`} icon={<ArrowUp className="size-3.5" />} onClick={() => moveGroup(kind, -1)} />
-                            <Button size="small" type="text" disabled={busy || index < 0 || index === activeKinds.length - 1} aria-label={`后移${KIND_LABEL[kind]}分组`} icon={<ArrowDown className="size-3.5" />} onClick={() => moveGroup(kind, 1)} />
-                        </div>
-                        {kind === "character" ? (
-                            <div className="drama-sdx-assets-foot">
-                                <small>
-                                    音色 {selectedVoices.length}/{audioLimit} · {segment.audioReferenceMode === "custom" ? "手动选择" : "按对白自动开启"} · {audioLimit ? `当前模型音色不可多于 ${audioLimit} 个` : "当前模型不支持参考音色"}
-                                </small>
-                                {voiceActions}
+            {(compact ? ASSET_KINDS : groupOrder)
+                .filter((kind) => !compact || kindFilter === "all" || kindFilter === kind)
+                .map((kind) => {
+                    const group = [
+                        ...ids.map((id) => castById.get(id)).filter((cast): cast is DramaCast => Boolean(cast)),
+                        ...[...castById.values()].filter((cast) => ((compact && scope === "all") || visible.has(cast.id)) && !ids.includes(cast.id)),
+                    ].filter((cast) => cast.kind === kind && matches(`${castName(cast)} ${parseList(cast.aliasesJson).join(" ")}`));
+                    const index = activeKinds.indexOf(kind);
+                    return (
+                        <section className="drama-sdx-asset-group" aria-label={`${KIND_LABEL[kind]}参考`} key={kind}>
+                            {compact ? compactGroupHead(kind, group.length) : null}
+                            <div className="drama-sdx-group-head" hidden={compact && !advanced}>
+                                <strong>{KIND_LABEL[kind]}</strong>
+                                <small>{groupedIDs(kind).length} 个参考</small>
+                                <Button size="small" type="text" disabled={busy || index <= 0} aria-label={`提前${KIND_LABEL[kind]}分组`} icon={<ArrowUp className="size-3.5" />} onClick={() => moveGroup(kind, -1)} />
+                                <Button size="small" type="text" disabled={busy || index < 0 || index === activeKinds.length - 1} aria-label={`后移${KIND_LABEL[kind]}分组`} icon={<ArrowDown className="size-3.5" />} onClick={() => moveGroup(kind, 1)} />
                             </div>
-                        ) : null}
-                        {kind === "character" && selectedVoices.length > audioLimit ? <p className="drama-sdx-hint is-error">已选音色超过模型上限，请在人物卡片下关闭部分音色后保存。</p> : null}
-                        {group.length ? <div className="drama-sdx-assets">{group.map(renderCast)}</div> : <p className="drama-sdx-hint">暂无{KIND_LABEL[kind]}参考</p>}
-                    </section>
-                );
-            })}
-            {images.length ? (
+                            {kind === "character" && (!compact || !closedGroups.has(kind)) ? (
+                                <div className="drama-sdx-assets-foot">
+                                    <small>
+                                        音色 {selectedVoices.length}/{audioLimit} · {segment.audioReferenceMode === "custom" ? "手动选择" : "按对白自动开启"} · {audioLimit ? `当前模型音色不可多于 ${audioLimit} 个` : "当前模型不支持参考音色"}
+                                    </small>
+                                    {voiceActions}
+                                </div>
+                            ) : null}
+                            {kind === "character" && selectedVoices.length > audioLimit ? <p className="drama-sdx-hint is-error">已选音色超过模型上限，请在人物卡片下关闭部分音色后保存。</p> : null}
+                            {!compact || !closedGroups.has(kind) ? (
+                                group.length ? (
+                                    <div className="drama-sdx-assets">{group.map(renderCast)}</div>
+                                ) : (
+                                    <p className="drama-sdx-hint">{needle ? "没有匹配的资产" : `暂无${compact ? COMPACT_KIND_LABEL[kind] : KIND_LABEL[kind]}`}</p>
+                                )
+                            ) : null}
+                        </section>
+                    );
+                })}
+            {(compact && (kindFilter === "all" || kindFilter === "image")) || (!compact && images.length) ? (
                 <section className="drama-sdx-asset-group" aria-label="附加图片参考">
-                    <div className="drama-sdx-group-head">
+                    {compact ? compactGroupHead("image", images.filter((image) => matches(image.name)).length) : null}
+                    <div className="drama-sdx-group-head" hidden={compact && !advanced}>
                         <strong>附加图片</strong>
                         <small>排在设定参考之后</small>
                     </div>
-                    <div className="drama-sdx-assets">{request.references.filter((ref) => !ref.castId).map(renderImage)}</div>
+                    {!compact || !closedGroups.has("image") ? (
+                        images.some((image) => matches(image.name)) ? (
+                            <div className="drama-sdx-assets">{request.references.filter((ref) => !ref.castId && matches(ref.name)).map(renderImage)}</div>
+                        ) : (
+                            <p className="drama-sdx-hint">{needle ? "没有匹配的素材" : "暂无素材"}</p>
+                        )
+                    ) : null}
                 </section>
             ) : null}
             <small className="drama-sdx-hint">调整顺序后，请同步更新提示词中的参考图。</small>
+            {compact ? (
+                <button type="button" className="drama-reference-settings" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+                    <Settings2 className="size-3.5" />
+                    {advanced ? "收起参考设置" : "更多参考设置"}
+                </button>
+            ) : null}
             <input
                 ref={fileRef}
                 type="file"
@@ -453,13 +576,14 @@ function AssetCard({
             )}
             <small className={`drama-sdx-asset-note ${note === "已选用" ? "is-selected" : ""}`}>{note}</small>
             <div className="drama-sdx-asset-actions">
+                {onOpen ? <Button size="small" type="text" className="drama-asset-edit" icon={<Pencil className="size-3.5" />} aria-label={`编辑${name}`} onClick={onOpen} /> : null}
                 <Button size="small" type="text" icon={checked ? <Trash2 className="size-3.5" /> : <Plus className="size-3.5" />} disabled={disabled} aria-label={checked ? `移除参考图${name}` : `添加参考图${name}`} onClick={onToggle}>
                     {checked ? "移除" : "添加"}
                 </Button>
                 {checked ? (
                     <>
-                        <Button size="small" type="text" disabled={disabled || !onRaise} icon={<ArrowUp className="size-3.5" />} aria-label={`提前${name}`} onClick={onRaise} />
-                        <Button size="small" type="text" disabled={disabled || !onLower} icon={<ArrowDown className="size-3.5" />} aria-label={`后移${name}`} onClick={onLower} />
+                        <Button size="small" type="text" className="drama-asset-reorder" disabled={disabled || !onRaise} icon={<ArrowUp className="size-3.5" />} aria-label={`提前${name}`} onClick={onRaise} />
+                        <Button size="small" type="text" className="drama-asset-reorder" disabled={disabled || !onLower} icon={<ArrowDown className="size-3.5" />} aria-label={`后移${name}`} onClick={onLower} />
                     </>
                 ) : null}
             </div>

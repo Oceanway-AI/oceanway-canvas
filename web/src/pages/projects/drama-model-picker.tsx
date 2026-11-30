@@ -78,6 +78,7 @@ export function DramaModelPicker({
             showOptionPrices
             modelDisabledReason={modelDisabledReason}
             className={cn("drama-model-picker", size === "sm" && "is-sm", className)}
+            popoverClassName="drama-root drama-model-popover"
             placeholder={current ? placeholder || "选择模型" : value?.label || placeholder || "选择模型"}
             onChange={(model) => {
                 const choice = modelToDramaChoice(config, model);

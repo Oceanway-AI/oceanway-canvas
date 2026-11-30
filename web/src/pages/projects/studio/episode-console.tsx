@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Dropdown } from "antd";
-import { Brush, ChevronLeft, ChevronRight, History, MoreHorizontal, PanelLeftClose, PanelLeftOpen, RotateCcw, WandSparkles, ScrollText, Settings2 } from "lucide-react";
+import { Brush, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pause, Play, RotateCcw, ScrollText, Settings2 } from "lucide-react";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { SegmentPrompt, SegmentReceipt, SegmentToolbar, ShotCard, type SegmentDialogProps } from "./segment-dialog";
 import { ReferenceBoard } from "./segment-references";
-import { SegmentStatus, SegmentVideo, secondsLabel } from "./segment-parts";
+import { SegmentStatus, secondsLabel } from "./segment-parts";
 import { DramaTakeList } from "./take-list";
 import { MediaThumb } from "../drama-shared";
+import { ScriptWindow } from "./script-window";
+import { ConsoleLayout } from "./console-layout";
+import { ConsolePlayer, playbackTime } from "./console-player";
 
 /** Native segment editor arranged like the Drama workbench; commands stay on native callbacks. */
 export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void }) {
@@ -14,6 +17,9 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
     const [history, setHistory] = useState(false);
     const [tool, setTool] = useState<"shots" | "receipt">("shots");
     const [toolOpen, setToolOpen] = useState(false);
+    const [previewExpanded, setPreviewExpanded] = useState(false);
+    const [continuous, setContinuous] = useState(false);
+    const videoRef = useRef<HTMLVideoElement>(null);
     const activeTool = props.shotId ? "shots" : tool;
     const { detail, castById, busy, onNavigate } = props;
     if (!detail?.segments.length) return null;
@@ -21,31 +27,45 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
     const segment = segments.find((item) => item.index === props.segmentIndex) || segments[0];
     const position = segments.indexOf(segment);
     const shots = detail.shots.filter((item) => item.segmentIndex === segment.index);
+    const playable = segments.filter((item) => item.videoResourceId);
+    const stopPlayback = () => {
+        setContinuous(false);
+        videoRef.current?.pause();
+    };
+    const navigate = (index: number) => {
+        stopPlayback();
+        onNavigate(index);
+    };
     return (
-        <div className={`drama-console ${collapsed ? "is-assets-collapsed" : ""}`}>
+        <ConsoleLayout collapsed={collapsed}>
             <aside className="drama-console-assets thin-scrollbar" aria-label="片段资产">
-                <header>
-                    <strong>{collapsed ? "" : "本段资产"}</strong>
-                    <button aria-label={collapsed ? "展开资产栏" : "收起资产栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
-                        {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-                    </button>
-                </header>
+                {collapsed ? (
+                    <header>
+                        <strong>{collapsed ? "" : "本段资产"}</strong>
+                        <button aria-label={collapsed ? "展开资产栏" : "收起资产栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+                            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+                        </button>
+                    </header>
+                ) : null}
                 {!collapsed ? (
-                    <>
-                        <Button type="text" block icon={<WandSparkles className="size-3.5" />} disabled={busy || props.writing || !segment.videoPrompt} onClick={props.onMatch}>
-                            匹配资产引用
-                        </Button>
-                        <ReferenceBoard compact key={segment.id} segment={segment} shots={shots} castById={castById} busy={busy} onSave={(patch) => props.onSaveReferences(segment, patch)} onOpenCast={props.onOpenCast} />
-                    </>
+                    <ReferenceBoard compact onCollapse={() => setCollapsed(true)} key={segment.id} segment={segment} shots={shots} castById={castById} busy={busy} onSave={(patch) => props.onSaveReferences(segment, patch)} onOpenCast={props.onOpenCast} />
                 ) : null}
             </aside>
-            <main className="drama-console-editor thin-scrollbar">
+            <main
+                className="drama-console-editor thin-scrollbar"
+                onFocusCapture={(event) => {
+                    if (continuous && (event.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) stopPlayback();
+                }}
+            >
                 <header className="drama-console-heading">
                     <div>
                         <h3>片段 {segment.index + 1}</h3>
                         <span className="drama-console-segment-title">{segment.title}</span>
                     </div>
                     <div className="drama-console-tools">
+                        <Button type="text" size="small" icon={<History className="size-3.5" />} onClick={() => setHistory(true)}>
+                            版本历史
+                        </Button>
                         <Button
                             type="text"
                             size="small"
@@ -55,7 +75,7 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
                                 setToolOpen(true);
                             }}
                         >
-                            镜头脚本
+                            剧本预览
                         </Button>
                         <Button
                             type="text"
@@ -77,18 +97,15 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
                         </p>
                     ) : null}
                 </div>
-                <AppDrawer
-                    open={toolOpen || Boolean(props.shotId)}
-                    onClose={() => {
-                        setToolOpen(false);
-                        if (props.shotId) onNavigate(segment.index);
-                    }}
-                    title={activeTool === "receipt" ? "生成详情" : "镜头脚本"}
-                    size={600}
-                    destroyOnHidden={false}
-                >
-                    <div className="drama-root drama-console-details">
-                        <div hidden={activeTool === "receipt"}>
+                {(toolOpen || Boolean(props.shotId)) && activeTool === "shots" ? (
+                    <ScriptWindow
+                        title={`片段 ${segment.index + 1} · 镜头脚本`}
+                        onClose={() => {
+                            setToolOpen(false);
+                            if (props.shotId) onNavigate(segment.index);
+                        }}
+                    >
+                        <div className="drama-console-details">
                             <ol className="drama-sdx-shots">
                                 {shots.map((shot, index) => (
                                     <ShotCard
@@ -108,9 +125,11 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
                                 ))}
                             </ol>
                         </div>
-                        <div hidden={activeTool !== "receipt"}>
-                            <SegmentReceipt segment={segment} />
-                        </div>
+                    </ScriptWindow>
+                ) : null}
+                <AppDrawer open={toolOpen && activeTool === "receipt"} onClose={() => setToolOpen(false)} title="生成详情" size={600}>
+                    <div className="drama-root drama-console-details">
+                        <SegmentReceipt segment={segment} />
                     </div>
                 </AppDrawer>
                 <SegmentToolbar
@@ -125,21 +144,48 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
                     videoResolution={props.videoResolution}
                     onGenerate={(model) => props.onGenerate(segment, model)}
                     onWritePrompt={() => props.onWritePrompt(segment)}
+                    onMatch={props.onMatch}
                 />
             </main>
-            <aside className="drama-console-preview thin-scrollbar" aria-label="视频预览">
+            <aside
+                className={`drama-console-preview thin-scrollbar ${previewExpanded ? "is-preview-expanded" : ""}`}
+                aria-label="视频预览"
+                onKeyDown={(event) => {
+                    if (previewExpanded && event.key === "Escape") {
+                        event.stopPropagation();
+                        setPreviewExpanded(false);
+                    }
+                }}
+            >
                 <header>
                     <div>
                         <strong>画面预览</strong>
                     </div>
-                    <Dropdown trigger={["click"]} menu={{ items: [{ key: "canvas", icon: <Brush className="size-4" />, label: "在画布中精修", disabled: props.canvasOpening, onClick: () => props.onOpenCanvas(segment) }] }}>
-                        <button aria-label="预览更多工具">
-                            <MoreHorizontal className="size-4" />
+                    <div className="drama-console-preview-tools">
+                        <button type="button" aria-label={previewExpanded ? "还原视频预览" : "放大视频预览"} aria-pressed={previewExpanded} onClick={() => setPreviewExpanded(!previewExpanded)}>
+                            {previewExpanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                         </button>
-                    </Dropdown>
+                        <Dropdown trigger={["click"]} menu={{ items: [{ key: "canvas", icon: <Brush className="size-4" />, label: "在画布中精修", disabled: props.canvasOpening, onClick: () => props.onOpenCanvas(segment) }] }}>
+                            <button aria-label="预览更多工具">
+                                <MoreHorizontal className="size-4" />
+                            </button>
+                        </Dropdown>
+                    </div>
                 </header>
                 <div className="drama-console-video-stage">
-                    <SegmentVideo segment={segment} aspectRatio={props.aspectRatio} showPoster />
+                    <ConsolePlayer
+                        segment={segment}
+                        aspectRatio={props.aspectRatio}
+                        videoRef={videoRef}
+                        continuous={continuous}
+                        onManual={() => setContinuous(false)}
+                        onEnded={() => {
+                            if (!continuous) return;
+                            const next = playable.find((item) => item.index > segment.index);
+                            if (next) onNavigate(next.index);
+                            else setContinuous(false);
+                        }}
+                    />
                 </div>
                 <div className="drama-console-preview-meta">
                     <span>{props.aspectRatio}</span>
@@ -162,38 +208,55 @@ export function EpisodeConsole(props: SegmentDialogProps & { onMatch: () => void
                         {segment.videoWait}
                     </p>
                 ) : null}
-                <button className="drama-console-history" aria-expanded={history} onClick={() => setHistory(!history)}>
-                    <History className="size-4" />
-                    版本记录
-                    <ChevronRight className="size-3.5" />
-                </button>
-                {history ? <DramaTakeList key={segment.id} projectId={detail.episode.projectId} ownerId={segment.id} kind="video" /> : null}
+                <AppDrawer open={history} onClose={() => setHistory(false)} title={`片段 ${segment.index + 1} · 版本历史`} size={480}>
+                    <div className="drama-root drama-console-details">
+                        <DramaTakeList key={segment.id} projectId={detail.episode.projectId} ownerId={segment.id} kind="video" showEmpty />
+                    </div>
+                </AppDrawer>
             </aside>
             <section className="drama-console-timeline" aria-label="本集片段">
                 <header>
                     <strong>
                         本集片段 <span>{segments.length}</span>
                     </strong>
+                    <button
+                        className="drama-continuous-play"
+                        hidden={!playable.length}
+                        aria-label={continuous ? "暂停连续播放" : "连续播放预览"}
+                        aria-pressed={continuous}
+                        onClick={() => {
+                            if (continuous) {
+                                stopPlayback();
+                                return;
+                            }
+                            if (!playable.length) return;
+                            if (!segment.videoResourceId) onNavigate(playable[0].index);
+                            setContinuous(true);
+                        }}
+                    >
+                        {continuous ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                        <span>{playbackTime(segments.reduce((sum, item) => sum + item.durationMs, 0) / 1000)}</span>
+                    </button>
                     <div>
-                        <Button aria-label="上一片段" icon={<ChevronLeft className="size-3.5" />} disabled={!position} onClick={() => onNavigate(segments[position - 1].index)} />
-                        <Button aria-label="下一片段" icon={<ChevronRight className="size-3.5" />} disabled={position === segments.length - 1} onClick={() => onNavigate(segments[position + 1].index)} />
+                        <Button aria-label="上一片段" icon={<ChevronLeft className="size-3.5" />} disabled={!position} onClick={() => navigate(segments[position - 1].index)} />
+                        <Button aria-label="下一片段" icon={<ChevronRight className="size-3.5" />} disabled={position === segments.length - 1} onClick={() => navigate(segments[position + 1].index)} />
                     </div>
                 </header>
                 <div className="drama-console-track thin-scrollbar">
                     {segments.map((item) => (
-                        <button key={item.id} className="drama-console-clip" aria-pressed={item.index === segment.index} onClick={() => onNavigate(item.index)}>
+                        <button key={item.id} className="drama-console-clip" aria-pressed={item.index === segment.index} onClick={() => navigate(item.index)}>
+                            <strong>{item.title}</strong>
                             <div className="drama-console-clip-image">
                                 {item.videoResourceId ? <MediaThumb resourceId={item.videoResourceId} alt={item.title} /> : null}
                                 <span>{String(item.index + 1).padStart(2, "0")}</span>
                                 <small>{secondsLabel(item.durationMs)}</small>
                             </div>
-                            <strong>{item.title}</strong>
                             <SegmentStatus segment={item} />
                             <i>{item.shotIds.length} 镜头</i>
                         </button>
                     ))}
                 </div>
             </section>
-        </div>
+        </ConsoleLayout>
     );
 }
