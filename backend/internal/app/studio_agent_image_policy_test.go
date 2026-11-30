@@ -96,6 +96,10 @@ func TestStudioAgentImagePolicyFinalNativeBody(t *testing.T) {
 			if err != nil || strings.Count(string(body), "aGVsbG8=") != 17 {
 				t.Fatalf("inspection limit leaked into historical wire image count: %v", err)
 			}
+			selected.ImageInputPolicy.MaxRequestBytes = int64(17*len("aGVsbG8=") - 1)
+			if _, err := studioTextBodyWithImages(studioPolicyBodyRequest(17), selected, images); err == nil || !strings.Contains(err.Error(), "图片内容超过") {
+				t.Fatal("repeated payloads should fail before JSON expansion")
+			}
 			selected.ImageInputPolicy.MaxRequestBytes = int64(len(body))
 			if _, err := studioTextBodyWithImages(studioPolicyBodyRequest(17), selected, images); err != nil {
 				t.Fatalf("exact final boundary rejected: %v", err)

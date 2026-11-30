@@ -282,6 +282,11 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 	// Image references are adapted separately; arbitrary external URLs never
 	// enter native bodies through canonical conversation content.
 	imageCount := 0
+	var imagePayloadBytes int64
+	requestLimit := int64(32 << 20)
+	if selected.ImageInputPolicy != nil {
+		requestLimit = min(requestLimit, selected.ImageInputPolicy.MaxRequestBytes)
+	}
 	for _, message := range canonical.Messages {
 		if content, ok := message["content"].([]any); ok {
 			for _, value := range content {
@@ -303,6 +308,14 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 					}
 					if selected.TextCapability != nil && imageCount > selected.TextCapability.MaxImages {
 						return nil, BadAuthRequest("图片数量超过平台模型声明的限制")
+					}
+					// Every protocol retains the base64 payload; reject this lower
+					// bound before expanding repeated historical images into JSON.
+					if _, payload, ok := strings.Cut(pixels, ","); ok {
+						imagePayloadBytes += int64(len(payload))
+						if imagePayloadBytes > requestLimit {
+							return nil, BadAuthRequest("图片内容超过本次模型请求大小限制")
+						}
 					}
 					image["url"] = pixels
 				default:
