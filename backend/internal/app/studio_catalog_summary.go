@@ -135,6 +135,12 @@ func (s *Service) StudioModelCatalogDetail(ctx context.Context, session platform
 	public["price_version"], _ = json.Marshal(result.Data.PriceVersion)
 	public["capability_revision"], _ = json.Marshal(result.Data.CapabilityRevision)
 	public["connection_revision"], _ = json.Marshal(result.Data.ConnectionRevision)
+	public["text_capability_revision"], _ = json.Marshal(result.Data.TextCapabilityRevision)
+	if policy := result.Data.AgentImagePolicy(); policy != nil {
+		public["image_input_policy"], _ = json.Marshal(policy)
+	} else {
+		delete(public, "image_input_policy")
+	}
 	wire.Data.Model, err = json.Marshal(public)
 	if err != nil {
 		return nil, result.Response, err
@@ -149,5 +155,5 @@ func (s *Service) StudioModelCatalogDetail(ctx context.Context, session platform
 }
 
 func studioSummaryDetailQuery(summary platformclient.ModelSummary, variant string) platformclient.ModelDetailQuery {
-	return platformclient.ModelDetailQuery{ModelName: summary.ModelName, VariantID: variant, ExpectedPriceVersion: summary.PriceVersion, ExpectedCapabilityRevision: summary.CapabilityRevision, ExpectedConnectionRevision: summary.ConnectionRevision}
+	return platformclient.ModelDetailQuery{ModelName: summary.ModelName, VariantID: variant, ExpectedPriceVersion: summary.PriceVersion, ExpectedTextCapabilityRevision: summary.TextCapabilityRevision, ExpectedCapabilityRevision: summary.CapabilityRevision, ExpectedConnectionRevision: summary.ConnectionRevision}
 }

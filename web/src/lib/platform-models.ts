@@ -10,6 +10,9 @@ export type PlatformModel = {
     is_default?: boolean;
     state?: "summary" | "detail";
     price_version?: string;
+    text_capability_revision?: string;
+    invocation_status?: string;
+    image_input_policy?: PlatformAgentImagePolicy;
     capability_revision?: string;
     connection_revision?: number;
     variants_complete?: boolean;
@@ -36,6 +39,36 @@ export type PlatformModel = {
     [key: string]: unknown;
 };
 
+export type PlatformAgentImagePolicy = {
+    max_images_per_inspection: number;
+    max_image_observations_per_run: number;
+    max_source_image_bytes: number;
+    max_encoded_images_bytes: number;
+    max_request_bytes: number;
+};
+
+/** Only a current authorized detail may enable vision; these are separate stages, not a total image count. */
+export function platformAgentImagePolicy(model: PlatformModel): PlatformAgentImagePolicy | undefined {
+    const policy = model.image_input_policy;
+    if (model.state !== "detail" || model.model_type !== "text" || model.invocation_status !== "published_text" || !model.text_capability_revision || !policy) return undefined;
+    const ceilings: PlatformAgentImagePolicy = {
+        max_images_per_inspection: 16,
+        max_image_observations_per_run: 16,
+        max_source_image_bytes: 32 * 1024 * 1024,
+        max_encoded_images_bytes: 32 * 1024 * 1024,
+        max_request_bytes: 32 * 1024 * 1024,
+    };
+    for (const key of Object.keys(ceilings) as (keyof PlatformAgentImagePolicy)[]) {
+        if (!Number.isSafeInteger(policy[key]) || policy[key] <= 0 || policy[key] > ceilings[key]) return undefined;
+    }
+    const legacy = model.content?.text_capability;
+    if (legacy) {
+        if (!Number.isSafeInteger(legacy.max_images) || legacy.max_images <= 0 || !Number.isSafeInteger(legacy.max_image_bytes) || legacy.max_image_bytes <= 0) return undefined;
+        return { ...policy, max_images_per_inspection: Math.min(policy.max_images_per_inspection, legacy.max_images) };
+    }
+    return { ...policy };
+}
+
 export type PlatformModelVariantSummary = {
     id: string;
     references_complete: boolean;
@@ -44,8 +77,8 @@ export type PlatformModelVariantSummary = {
 
 export function platformModelVersion(model: PlatformModel) {
     const identity = [model.model_name, model.model_type, model.price_version || model.price.version];
-    // Text detail reads only bind the price version; media also binds its profile and connection.
-    return JSON.stringify(model.model_type === "text" ? identity : [...identity, model.capability_revision, model.connection_revision]);
+    // Text limits have their own revision; changing them must invalidate cached details even at the same price.
+    return JSON.stringify(model.model_type === "text" ? [...identity, model.text_capability_revision] : [...identity, model.capability_revision, model.connection_revision]);
 }
 
 export type PlatformSeriesInfo = { name: string; icon?: string; description?: string; display_order?: number };

@@ -132,6 +132,8 @@ export class AgentStreamError extends Error {
 }
 
 export type CreateAgentRunInput = {
+    expectedPriceVersion?: string;
+    expectedTextCapabilityRevision?: string;
     reasoningMode?: AgentReasoningMode;
     profileRevision?: string;
     /** 空字符串 = 平台级对话（未进入画布），后端不开放画布工具。 */

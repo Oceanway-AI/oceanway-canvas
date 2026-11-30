@@ -26,6 +26,8 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req.PlatformTextCapability = nil
+	req.PlatformImageInputPolicy = nil
+	req.PlatformImagePolicyRequired = true
 	// Admission retries recover the original encrypted authority even when the
 	// current catalog is unavailable or has changed since the first request.
 	existing, lookupErr := s.repo.StudioExecution(userID, cloudAgentID(userID, req.IdempotencyKey))
@@ -35,6 +37,8 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 			return nil, response, err
 		}
 		req.PlatformTextCapability = frozen.Selection.TextCapability
+		req.PlatformImageInputPolicy = frozen.Selection.ImageInputPolicy
+		req.PlatformImagePolicyRequired = frozen.Selection.ImagePolicyRequired
 		if req.ChannelModelKey == "" {
 			req.ChannelModelKey = frozen.Selection.Name
 		}
@@ -46,7 +50,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	if !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
 		return nil, response, lookupErr
 	}
-	query := platformclient.ModelDetailQuery{ModelName: req.ChannelModelKey, ExpectedPriceVersion: req.ExpectedPriceVersion, ExpectedCapabilityRevision: req.ExpectedCapabilityRevision, ExpectedConnectionRevision: req.ExpectedConnectionRevision}
+	query := platformclient.ModelDetailQuery{ModelName: req.ChannelModelKey, ExpectedPriceVersion: req.ExpectedPriceVersion, ExpectedTextCapabilityRevision: req.ExpectedTextCapabilityRevision, ExpectedCapabilityRevision: req.ExpectedCapabilityRevision, ExpectedConnectionRevision: req.ExpectedConnectionRevision}
 	if query.ModelName == "" || query.ExpectedPriceVersion == "" {
 		summaries, _, err := studioReadCatalogSummaries(platformclient.ModelSummaryQuery{ModelType: "text", Query: query.ModelName, DefaultsOnly: query.ModelName == "", Limit: 50}, func(q platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error) {
 			result, err := s.studioPlatform.Client.ModelSummaries(ctx, session, q)
@@ -62,6 +66,9 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 			return nil, response, BadAuthRequest("未找到当前可用的平台文本模型，请重新选择")
 		}
 		query.ModelName = summaries[0].ModelName
+		if query.ExpectedTextCapabilityRevision == "" {
+			query.ExpectedTextCapabilityRevision = summaries[0].TextCapabilityRevision
+		}
 		if query.ExpectedPriceVersion == "" {
 			query.ExpectedPriceVersion = summaries[0].PriceVersion
 		}
@@ -85,6 +92,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	}
 	req.ChannelModelKey = query.ModelName
 	req.PlatformTextCapability = detail.Data.Model.TextCapability()
+	req.PlatformImageInputPolicy = detail.Data.AgentImagePolicy()
 	catalog := platformclient.Catalog{Items: []platformclient.Model{detail.Data.Model}}
 	view, err := s.createCloudAgentRun(userID, req, parentID, func(user string, root CreateTaskRequest) (*model.Task, error) {
 		return s.studioCreateAgentRoot(ctx, user, session, root, response, catalog, nil, detail.Data.CatalogRevision)
@@ -125,6 +133,8 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 		if selected.Kind != "text" {
 			return nil, BadAuthRequest("所选平台文本模型暂不可用")
 		}
+		selected.ImageInputPolicy = initial.Request.PlatformImageInputPolicy
+		selected.ImagePolicyRequired = initial.Request.PlatformImagePolicyRequired
 		// Validate the same canonical boundary that every later step will use.
 		if _, err := studioTextBody(req, selected); err != nil {
 			return nil, err

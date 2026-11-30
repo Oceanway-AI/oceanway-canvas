@@ -1501,9 +1501,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                     reasoningMode: settings.reasoningMode,
                     profileRevision: profile.revision,
                     model: modelOptionName(effectiveModel) || undefined,
-                    ...(platformModel?.model_type === "text"
-                        ? { expectedPriceVersion: platformModel.price_version || platformModel.price.version, expectedCapabilityRevision: platformModel.capability_revision, expectedConnectionRevision: platformModel.connection_revision }
-                        : {}),
+                    ...(platformModel?.model_type === "text" ? { expectedPriceVersion: platformModel.price_version || platformModel.price.version, expectedTextCapabilityRevision: platformModel.text_capability_revision } : {}),
                     ...(logicalModelId ? { logicalModelId } : requestConfig.channelId ? { channelId: requestConfig.channelId, channelModelKey: modelOptionName(effectiveModel) || undefined } : {}),
                     pinnedSkillIds: [...new Set([...usableSkillIds, ...resolveSkillMentions(value, installedSkills).map((skill) => skill.skillId)])].slice(0, 16),
                     focusNodeIds: canvasId ? focus.focusNodeIds : [],

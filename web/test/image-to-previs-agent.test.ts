@@ -2,28 +2,50 @@ import { describe, expect, test } from "bun:test";
 
 import { buildImageToPrevisAgentPrompt, buildImageToPrevisDisplayText, imageInspectionUnavailableReason, modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
 import type { AiConfig } from "@/stores/use-config-store";
+import { platformAgentImagePolicy, platformModelVersion, type PlatformModel } from "@/lib/platform-models";
+
+const policy = { max_images_per_inspection: 16, max_image_observations_per_run: 16, max_source_image_bytes: 33554432, max_encoded_images_bytes: 33554432, max_request_bytes: 33554432 };
 
 describe("image to previs Agent prompt", () => {
     test("Platform vision requires a published detail declaration, not a model name or tag", () => {
         const detail = {
             model: "gpt-vision",
             capability: "text",
-            platform: { state: "detail", content: { tags: ["多模态"] } },
+            platform: { state: "detail", model_type: "text", invocation_status: "published_text", text_capability_revision: "t1", content: { tags: ["多模态"] }, image_input_policy: undefined as typeof policy | undefined },
             capabilityConfig: { version: 1, text: { references: { maxImages: 4, maxImageBytes: 1024 } } },
         };
         const config = { channels: [{ id: "platform", scope: "system", models: ["gpt-vision"], modelDetails: [detail] }] } as unknown as AiConfig;
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("支持图片输入，平台尚未配置输入限额");
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).not.toContain("模型能力设置");
+        detail.platform.image_input_policy = policy;
+        expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(true);
         Object.assign(detail.platform.content, { text_capability: { max_images: 4, max_image_bytes: 1024 } });
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(true);
+        expect(platformAgentImagePolicy(detail.platform as unknown as PlatformModel)?.max_images_per_inspection).toBe(4);
         detail.platform.state = "summary";
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("正在读取");
         detail.platform.state = "detail";
-        detail.capabilityConfig.text.references.maxImages = 0;
+        Object.assign(detail.platform.content, { text_capability: { max_images: 0, max_image_bytes: 0 } });
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("未开放");
+        detail.platform.image_input_policy = undefined;
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("未开放");
+    });
+    test("invalid or incomplete policies never enable vision, and revisions invalidate equal-price detail", () => {
+        const model: PlatformModel = { model_name: "text", model_type: "text", invocation_status: "published_text", state: "detail", text_capability_revision: "t1", price: { status: "available", version: "p1", rates: {} }, image_input_policy: policy };
+        expect(platformAgentImagePolicy(model)).toEqual(policy);
+        expect(platformModelVersion(model)).not.toBe(platformModelVersion({ ...model, text_capability_revision: "t2" }));
+        for (const field of Object.keys(policy)) {
+            for (const value of [undefined, null, 0, -1, 1.5, "16", Number.POSITIVE_INFINITY, 1000000000]) {
+                expect(platformAgentImagePolicy({ ...model, image_input_policy: { ...policy, [field]: value } as typeof policy })).toBeUndefined();
+            }
+        }
+        expect(platformAgentImagePolicy({ ...model, state: "summary" })).toBeUndefined();
+        expect(platformAgentImagePolicy({ ...model, text_capability_revision: undefined })).toBeUndefined();
+        expect(platformAgentImagePolicy({ ...model, invocation_status: "unavailable" })).toBeUndefined();
+        expect(model.content).toBeUndefined();
     });
     test("requires visual inspection and editable semantic objects", () => {
         const prompt = buildImageToPrevisAgentPrompt({

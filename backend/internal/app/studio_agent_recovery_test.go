@@ -91,6 +91,14 @@ func TestStudioAgentTaskProjectionAndCleanup(t *testing.T) {
 }
 
 func TestStudioAgentVisionVerifiedPixels(t *testing.T) {
+	for _, policyOnly := range []bool{false, true} {
+		t.Run(fmt.Sprintf("policy-only=%t", policyOnly), func(t *testing.T) {
+			studioAgentVisionVerifiedPixels(t, policyOnly)
+		})
+	}
+}
+
+func studioAgentVisionVerifiedPixels(t *testing.T, policyOnly bool) {
 	s, db, _, _ := creationTestService(t)
 	if err := db.AutoMigrate(&model.StudioMaterialReference{}); err != nil {
 		t.Fatal(err)
@@ -157,6 +165,11 @@ func TestStudioAgentVisionVerifiedPixels(t *testing.T) {
 		}},
 	}}
 	selected := platformintegration.ModelSelection{Name: "vision", Kind: "text", TextCapability: &platformclient.TextCapability{ContextWindowTokens: 32000, MaxOutputTokens: 4096, MaxImages: 1, MaxImageBytes: 1048576}}
+	if policyOnly {
+		selected.TextCapability = nil
+		selected.ImageInputPolicy = studioTestImagePolicy()
+		selected.ImageInputPolicy.MaxSourceImageBytes = int64(len(pixels))
+	}
 	materials := s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: "exa_vision"})
 	for _, protocol := range []platformclient.TextProtocol{platformclient.ChatCompletions, platformclient.Responses, platformclient.Messages} {
 		selected.TextProtocol = protocol
@@ -188,6 +201,28 @@ func TestStudioAgentVisionVerifiedPixels(t *testing.T) {
 		t.Fatal("invalid authority fetched pixels")
 	}
 	expired = false
+	if policyOnly {
+		if selected.TextCapability != nil {
+			t.Fatal("policy-only pixels invented a token capability")
+		}
+		beforeAccess := accessCalls
+		selected.ImageInputPolicy.MaxSourceImageBytes--
+		if _, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected); err == nil || accessCalls != beforeAccess {
+			t.Fatal("source size boundary must reject before access ticket")
+		}
+		selected.ImageInputPolicy = studioTestImagePolicy()
+		selected.ImageInputPolicy.MaxEncodedImagesBytes = int64(len(dataURL("image/png", pixels)) - 1)
+		if _, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected); err == nil {
+			t.Fatal("verified encoded pixel boundary ignored")
+		}
+		selected.ImageInputPolicy = studioTestImagePolicy()
+		selected.ImageInputPolicy.MaxRequestBytes = 1
+		if _, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected); err == nil {
+			t.Fatal("final request boundary ignored")
+		}
+		selected.ImageInputPolicy = studioTestImagePolicy()
+		selected.TextCapability = &platformclient.TextCapability{MaxOutputTokens: 4096}
+	}
 	selected.TextCapability.MaxImages = 0
 	if _, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected); err == nil {
 		t.Fatal("text-only model accepted image input")

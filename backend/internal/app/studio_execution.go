@@ -282,6 +282,11 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 	// Image references are adapted separately; arbitrary external URLs never
 	// enter native bodies through canonical conversation content.
 	imageCount := 0
+	var imagePayloadBytes int64
+	requestLimit := int64(32 << 20)
+	if selected.ImageInputPolicy != nil {
+		requestLimit = min(requestLimit, selected.ImageInputPolicy.MaxRequestBytes)
+	}
 	for _, message := range canonical.Messages {
 		if content, ok := message["content"].([]any); ok {
 			for _, value := range content {
@@ -289,14 +294,29 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 				switch stringValue(part["type"]) {
 				case "text":
 				case "image_url":
+					if selected.ImagePolicyRequired && selected.ImageInputPolicy == nil {
+						return nil, BadAuthRequest("平台图片输入限额缺失或无效，请重新读取模型详情")
+					}
 					image, _ := part["image_url"].(map[string]any)
 					pixels := images[stringValue(image["url"])]
 					if pixels == "" || stringValue(message["role"]) != "user" {
 						return nil, BadAuthRequest("模型图片必须来自本次获准的账号资源")
 					}
 					imageCount++
-					if selected.TextCapability == nil || imageCount > selected.TextCapability.MaxImages {
+					if _, err := studioImageReferences(selected.ImageInputPolicy, selected.TextCapability); err != nil {
+						return nil, err
+					}
+					if selected.TextCapability != nil && imageCount > selected.TextCapability.MaxImages {
 						return nil, BadAuthRequest("图片数量超过平台模型声明的限制")
+					}
+					// Every protocol retains the base64 payload; reject this lower
+					// bound before expanding repeated historical images into JSON.
+					if _, payload, ok := canonicalAgentDataURL(pixels); ok {
+						chunkBytes := int64(len(payload))
+						if chunkBytes > requestLimit-imagePayloadBytes {
+							return nil, BadAuthRequest("图片内容超过本次模型请求大小限制")
+						}
+						imagePayloadBytes += chunkBytes
 					}
 					image["url"] = pixels
 				default:
@@ -331,7 +351,17 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 		return nil, BadAuthRequest("文本输出上限无效")
 	}
 	body["model"], body["stream"], body[limitField] = selected.Name, false, limit
-	return json.Marshal(body)
+	encoded, err := json.Marshal(body)
+	if err == nil && imageCount > 0 {
+		var imageBytes int64
+		for _, pixels := range images {
+			imageBytes += int64(len(pixels))
+		}
+		if err := studioImageRequestLimit(selected.ImageInputPolicy, imageBytes, int64(len(encoded))); err != nil {
+			return nil, err
+		}
+	}
+	return encoded, err
 }
 
 func (s *Service) encryptStudioValue(value any) (string, error) {

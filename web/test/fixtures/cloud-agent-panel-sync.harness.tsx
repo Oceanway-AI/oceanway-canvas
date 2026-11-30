@@ -306,7 +306,7 @@ test.each(["completed", "running"] as const)("Platform default does not overwrit
                         model,
                         capability: "text",
                         channelModelId: model,
-                        platform: { model_name: model, model_type: "text", state: "detail", is_default: model === "default-text", price: { status: "available", version: "p1", rates: {} } },
+                        platform: { model_name: model, model_type: "text", state: "detail", text_capability_revision: "text-v1", is_default: model === "default-text", price: { status: "available", version: "p1", rates: {} } },
                     })),
                 }),
             ];
@@ -328,7 +328,9 @@ test.each(["completed", "running"] as const)("Platform default does not overwrit
             composer.onSubmit();
             await settle();
         });
-        expect(sendInputs[0]).toMatchObject({ channelId: "oceanway-platform", channelModelKey: "chosen-text" });
+        expect(sendInputs[0]).toMatchObject({ channelId: "oceanway-platform", channelModelKey: "chosen-text", expectedPriceVersion: "p1", expectedTextCapabilityRevision: "text-v1" });
+        expect(sendInputs[0]).not.toHaveProperty("expectedCapabilityRevision");
+        expect(sendInputs[0]).not.toHaveProperty("expectedConnectionRevision");
     } finally {
         await mounted.close();
         useUserStore.setState({ platformIdentity: false });
@@ -686,6 +688,21 @@ test("网络失败后显示待确认操作，点击重试沿用原请求并收�
     const result = { run: { ...makeRun("accepted", "running"), parentId: "first" } };
     let accept: ((value: { run: AgentRun }) => void) | undefined;
     try {
+        await act(async () => {
+            const config = useConfigStore.getState().config;
+            useConfigStore.setState({
+                config: {
+                    ...config,
+                    channels: config.channels.map((channel) => ({
+                        ...channel,
+                        modelDetails: channel.modelDetails?.map((detail) => ({
+                            ...detail,
+                            platform: { model_name: detail.model, model_type: "text", state: "detail", text_capability_revision: "frozen-t1", price: { status: "available", version: "p1", rates: {} } },
+                        })),
+                    })),
+                },
+            });
+        });
         sendFailure = new Error("网络连接中断");
         await act(async () => composer.onPromptChange("原请求内容"));
         await act(async () => {
@@ -694,6 +711,13 @@ test("网络失败后显示待确认操作，点击重试沿用原请求并收�
         });
         const original = pending;
         expect(original?.request).toEqual(sendInputs[0]);
+        expect(original?.request?.expectedTextCapabilityRevision).toBe("frozen-t1");
+        await act(async () => {
+            const config = useConfigStore.getState().config;
+            useConfigStore.setState({
+                config: { ...config, channels: config.channels.map((channel) => ({ ...channel, modelDetails: channel.modelDetails?.map((detail) => ({ ...detail, platform: { ...detail.platform!, text_capability_revision: "new-t2" } })) })) },
+            });
+        });
         expect(composer.prompt).toBe("原请求内容");
         expect(conversationUI.messages.some((message: any) => message.role === "error")).toBe(true);
         await act(async () => composer.onPromptChange("下一条草稿"));

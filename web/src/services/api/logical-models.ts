@@ -112,7 +112,7 @@ export function getModelCatalogDetail(model: import("@/lib/platform-models").Pla
         params: {
             model_name: model.model_name,
             expected_price_version: model.price_version || model.price.version,
-            ...(model.model_type === "text" ? {} : { expected_capability_revision: model.capability_revision, expected_connection_revision: model.connection_revision }),
+            ...(model.model_type === "text" ? { expected_text_capability_revision: model.text_capability_revision } : { expected_capability_revision: model.capability_revision, expected_connection_revision: model.connection_revision }),
         },
     });
 }

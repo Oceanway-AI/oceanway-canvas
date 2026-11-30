@@ -81,6 +81,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
     }
     let loadCatalog: (cursor?: string, params?: Record<string, unknown>) => Promise<unknown>;
     let loadDetail: (name: string) => Promise<unknown>;
+    let detailParams: Record<string, unknown> | undefined;
     let requests = 0;
     beforeEach(() => {
         resetRemoteUserDataSync();
@@ -92,6 +93,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         useConfigStore.setState({ pendingModelSelections: {} });
         useConfigStore.getState().replaceConfig(normalizeConfigSnapshot({ config: { channels: [stale, custom] } }).config);
         requests = 0;
+        detailParams = undefined;
         loadCatalog = async () => catalog("fresh-model");
         loadDetail = async () => {
             throw new Error("Unexpected detail request");
@@ -102,6 +104,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
                 requests++;
                 data = await loadCatalog(config.params?.cursor, config.params);
             } else if (config.url === "/model-catalog/detail") {
+                detailParams = config.params;
                 data = await loadDetail(config.params?.model_name);
             } else if (config.url === "/auth/workspace-context") data = { userId: useUserStore.getState().user?.id, workspaceId: "personal-" + useUserStore.getState().user?.id, workspaceKind: "personal", membershipGeneration: 0, supported: true };
             else if (config.url === "/user-data/snapshot") data = { assets: [], projects: [] };
@@ -383,6 +386,24 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         loadDetail = async () => ({ model: { ...model, platform: { ...model.platform, ...change } } });
         await expect(ensurePlatformModelDetail(`platform::${name}`)).rejects.toThrow("模型详情版本不一致");
         expect(useConfigStore.getState().config.channels[0].modelDetails?.[0].platform?.state).toBe("summary");
+    });
+
+    test("text detail pins its independent revision without media revision fields", async () => {
+        const summary = textCatalog("text");
+        Object.assign(summary.channels[0].models[0].platform, { text_capability_revision: "t1" });
+        loadCatalog = async () => summary;
+        await refreshSystemChannels();
+        const detail = textCatalog("text", "detail").channels[0].models[0];
+        Object.assign(detail.platform, { text_capability_revision: "t2" });
+        loadDetail = async () => ({ model: detail });
+        await expect(ensurePlatformModelDetail("platform::text")).rejects.toThrow("模型详情版本不一致");
+        expect(detailParams).toMatchObject({ model_name: "text", expected_price_version: "p1", expected_text_capability_revision: "t1" });
+        expect(detailParams).not.toHaveProperty("expected_capability_revision");
+        expect(detailParams).not.toHaveProperty("expected_connection_revision");
+        expect(useConfigStore.getState().config.channels[0].modelDetails?.[0].platform?.state).toBe("summary");
+        Object.assign(detail.platform, { text_capability_revision: "t1" });
+        await ensurePlatformModelDetail("platform::text");
+        expect(useConfigStore.getState().config.channels[0].modelDetails?.[0].platform?.state).toBe("detail");
     });
 
     test.each(["success", "failure"] as const)("text selection shows pending state and commits only validated detail: %s", async (outcome) => {
