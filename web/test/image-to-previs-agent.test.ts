@@ -30,6 +30,8 @@ describe("image to previs Agent prompt", () => {
         Object.assign(detail.platform.content, { text_capability: { max_images: 0, max_image_bytes: 0 } });
         expect(modelSupportsImageInspection(config, "platform::gpt-vision")).toBe(false);
         expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("未开放");
+        detail.platform.image_input_policy = undefined;
+        expect(imageInspectionUnavailableReason(config, "platform::gpt-vision")).toContain("未开放");
     });
     test("invalid or incomplete policies never enable vision, and revisions invalidate equal-price detail", () => {
         const model: PlatformModel = { model_name: "text", model_type: "text", invocation_status: "published_text", state: "detail", text_capability_revision: "t1", price: { status: "available", version: "p1", rates: {} }, image_input_policy: policy };

@@ -33,8 +33,10 @@ export function imageInspectionUnavailableReason(config: AiConfig, model: string
     const detail = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model));
     if (detail?.platform) {
         if (detail.platform.state === "summary") return "正在读取当前模型的图片输入能力";
+        const legacy = detail.platform.content?.text_capability;
+        if (legacy && (legacy.max_images === 0 || legacy.max_image_bytes === 0)) return "当前平台模型未开放图片输入，请选择支持图片输入的文本模型";
         if (!detail.platform.image_input_policy || !detail.platform.text_capability_revision) return "当前模型支持图片输入，平台尚未配置输入限额，配置完成后可读取图片";
-        if (!detail.platform.content?.text_capability && !platformAgentImagePolicy(detail.platform)) return "当前模型的图片输入限额无效，请刷新目录或联系平台管理员";
+        if (!platformAgentImagePolicy(detail.platform)) return "当前模型的图片输入限额无效，请刷新目录或联系平台管理员";
         return "当前平台模型未开放图片输入，请选择支持图片输入的文本模型";
     }
     return "当前模型未配置图片输入，请选择支持图片输入的文本模型";
