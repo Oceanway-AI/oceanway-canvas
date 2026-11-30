@@ -27,6 +27,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	defer cancel()
 	req.PlatformTextCapability = nil
 	req.PlatformImageInputPolicy = nil
+	req.PlatformImagePolicyRequired = true
 	// Admission retries recover the original encrypted authority even when the
 	// current catalog is unavailable or has changed since the first request.
 	existing, lookupErr := s.repo.StudioExecution(userID, cloudAgentID(userID, req.IdempotencyKey))
@@ -37,6 +38,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 		}
 		req.PlatformTextCapability = frozen.Selection.TextCapability
 		req.PlatformImageInputPolicy = frozen.Selection.ImageInputPolicy
+		req.PlatformImagePolicyRequired = frozen.Selection.ImagePolicyRequired
 		if req.ChannelModelKey == "" {
 			req.ChannelModelKey = frozen.Selection.Name
 		}
@@ -132,6 +134,7 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 			return nil, BadAuthRequest("所选平台文本模型暂不可用")
 		}
 		selected.ImageInputPolicy = initial.Request.PlatformImageInputPolicy
+		selected.ImagePolicyRequired = initial.Request.PlatformImagePolicyRequired
 		// Validate the same canonical boundary that every later step will use.
 		if _, err := studioTextBody(req, selected); err != nil {
 			return nil, err

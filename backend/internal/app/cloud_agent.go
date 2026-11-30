@@ -29,6 +29,7 @@ type CloudAgentRequest struct {
 	// Server replaces this declaration at Studio admission before persisting it.
 	PlatformTextCapability         *platformclient.TextCapability   `json:"platformTextCapability,omitempty"`
 	PlatformImageInputPolicy       *platformclient.AgentImagePolicy `json:"platformImageInputPolicy,omitempty"`
+	PlatformImagePolicyRequired    bool                             `json:"platformImagePolicyRequired,omitempty"`
 	ReasoningMode                  string                           `json:"reasoningMode,omitempty"`
 	ProfileRevision                string                           `json:"profileRevision,omitempty"`
 	CanvasID                       string                           `json:"canvasId"`
@@ -284,6 +285,7 @@ func cloudAgentID(userID, key string) string {
 func cloudAgentFingerprint(req CloudAgentRequest, parent string) string {
 	req.PlatformTextCapability = nil
 	req.PlatformImageInputPolicy = nil
+	req.PlatformImagePolicyRequired = false
 	data, _ := json.Marshal(struct {
 		Request CloudAgentRequest
 		Parent  string

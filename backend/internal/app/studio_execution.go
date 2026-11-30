@@ -289,6 +289,9 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 				switch stringValue(part["type"]) {
 				case "text":
 				case "image_url":
+					if selected.ImagePolicyRequired && selected.ImageInputPolicy == nil {
+						return nil, BadAuthRequest("平台图片输入限额缺失或无效，请重新读取模型详情")
+					}
 					image, _ := part["image_url"].(map[string]any)
 					pixels := images[stringValue(image["url"])]
 					if pixels == "" || stringValue(message["role"]) != "user" {

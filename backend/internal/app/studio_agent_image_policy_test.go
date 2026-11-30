@@ -69,6 +69,10 @@ func TestStudioAgentImagePolicyAuthorization(t *testing.T) {
 	if !s.cloudAgentVisionEnabled(req) {
 		t.Fatal("legacy recovery unexpectedly disabled")
 	}
+	req.PlatformImagePolicyRequired = true
+	if s.cloudAgentVisionEnabled(req) {
+		t.Fatal("new run used legacy positive limits without the required policy")
+	}
 }
 
 func studioPolicyBodyRequest(images int) CreateTaskRequest {
@@ -109,6 +113,11 @@ func TestStudioAgentImagePolicyFinalNativeBody(t *testing.T) {
 			selected.TextCapability = &platformclient.TextCapability{MaxImages: 1, MaxImageBytes: 1024, MaxOutputTokens: 4096}
 			if _, err := studioTextBodyWithImages(studioPolicyBodyRequest(2), selected, images); err == nil {
 				t.Fatal("legacy model image count relaxed")
+			}
+			selected.ImageInputPolicy = nil
+			selected.ImagePolicyRequired = true
+			if _, err := studioTextBodyWithImages(studioPolicyBodyRequest(1), selected, images); err == nil {
+				t.Fatal("new image request used legacy limits without a policy")
 			}
 			selected.TextCapability, selected.ImageInputPolicy = nil, nil
 			if _, err := studioTextBodyWithImages(studioPolicyBodyRequest(1), selected, images); err == nil {

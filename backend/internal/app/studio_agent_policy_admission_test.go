@@ -15,7 +15,7 @@ import (
 )
 
 func TestStudioAgentPolicyAdmissionAndRecovery(t *testing.T) {
-	for _, mode := range []string{"policy", "missing", "conflict"} {
+	for _, mode := range []string{"policy", "missing", "missing_legacy", "invalid_legacy", "conflict"} {
 		t.Run(mode, func(t *testing.T) {
 			s, db, _, _ := creationTestService(t)
 			if err := db.AutoMigrate(&model.StudioExecution{}); err != nil {
@@ -37,6 +37,12 @@ func TestStudioAgentPolicyAdmissionAndRecovery(t *testing.T) {
 					d := platformclient.ModelDetail{Version: platformclient.ModelCatalogVersion, State: "detail", CatalogRevision: "d1", ModelName: "vision", PriceVersion: "p1", TextCapabilityRevision: "t1", Model: platformclient.Model{ModelName: "vision", ModelType: "text", InvocationStatus: "published_text", SupportedProtocols: []string{"openai-chat"}, Price: json.RawMessage(`{"status":"available","version":"p1","rates":{}}`)}}
 					if mode == "policy" {
 						d.ImageInputPolicy = policy
+					}
+					if strings.HasSuffix(mode, "_legacy") {
+						d.Model.Content = json.RawMessage(`{"text_capability":{"context_window_tokens":32000,"max_output_tokens":4096,"max_images":2,"max_image_bytes":1024}}`)
+					}
+					if mode == "invalid_legacy" {
+						d.ImageInputPolicy = &platformclient.AgentImagePolicy{MaxImagesPerInspection: 100}
 					}
 					json.NewEncoder(w).Encode(map[string]any{"success": true, "data": d})
 					return
@@ -78,7 +84,7 @@ func TestStudioAgentPolicyAdmissionAndRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if (state.Request.PlatformImageInputPolicy != nil) != (mode == "policy") || state.Request.PlatformTextCapability != nil {
+			if (state.Request.PlatformImageInputPolicy != nil) != (mode == "policy") || (state.Request.PlatformTextCapability != nil) != strings.HasSuffix(mode, "_legacy") || !state.Request.PlatformImagePolicyRequired {
 				t.Fatal("policy missing, spoofed or token budget invented")
 			}
 			if state.Request.VisionEnabled != (mode == "policy") {
@@ -94,6 +100,9 @@ func TestStudioAgentPolicyAdmissionAndRecovery(t *testing.T) {
 			}
 			if (envelope.Selection.ImageInputPolicy != nil) != (mode == "policy") {
 				t.Fatal("execution policy not frozen")
+			}
+			if !envelope.Selection.ImagePolicyRequired {
+				t.Fatal("new admission policy requirement not frozen")
 			}
 			// Same command recovers its original authority without any catalog read.
 			req.PlatformImageInputPolicy = nil

@@ -99,6 +99,9 @@ func (s *Service) cloudAgentVisionEnabled(req CloudAgentRequest) bool {
 
 func (s *Service) cloudAgentVisionReferences(req CloudAgentRequest) (TextReferenceConfig, error) {
 	if req.ChannelID == StudioPlatformChannelID {
+		if req.PlatformImagePolicyRequired && req.PlatformImageInputPolicy == nil {
+			return TextReferenceConfig{}, BadAuthRequest("平台图片输入限额缺失或无效，请重新读取模型详情")
+		}
 		return studioImageReferences(req.PlatformImageInputPolicy, req.PlatformTextCapability)
 	}
 	if s == nil || s.repo == nil || req.ChannelID == "" || req.ChannelModelKey == "" {

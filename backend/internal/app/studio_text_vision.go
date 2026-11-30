@@ -30,6 +30,9 @@ func (s *Service) studioTextBodyWithMaterials(ctx context.Context, userID string
 		return studioTextBody(req, selected)
 	}
 	capability := selected.TextCapability
+	if selected.ImagePolicyRequired && selected.ImageInputPolicy == nil {
+		return nil, BadAuthRequest("平台图片输入限额缺失或无效，请重新读取模型详情")
+	}
 	if _, err := studioImageReferences(selected.ImageInputPolicy, capability); err != nil {
 		return nil, err
 	}
