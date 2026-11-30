@@ -2,6 +2,12 @@
 
 当前批次为2026-12-01原版交互补齐与整套皮肤复查，继续交付功能分支 `codex/drama-ui-native-20261130` 的源码与本机预览。旧上传记录保留于下文，不包含合并或部署。
 
+## 合并前Linux复验（2026-12-01）
+
+用户追加授权GitHub合并后，按CI固定Bun1.3.9在Ubuntu24.04 WSL独立检出、冻结安装依赖。对干净提交 `9fabc6aa56065d8d78d82af58c5ea46e542b700f` 执行根验证脚本，**共4项、失败0项、用时131.9秒**；format、typecheck、lint、完整test通过，主测试集3286 pass/0 fail、483个文件。结果见[合并检查](merge-checks.json)及`logs/merge-linux-*.log`。这替代先前Windows环境未完成的前端质量结论，旧失败记录保留为历史。
+
+Linux首轮仅剩旧视频恢复夹具失败，在原main `96d83a6b` 独立检出也复现。当前首页按既有合同仅从具名conversation恢复历史，旧夹具却打开裸地址；9fabc6aa只补打开`/create?conversation=legacy`并恢复原URL三行，原断言与业务逻辑均保持。最终检出的源码与原功能分支相同；本轮无后端或预演台改动，脚本按范围未运行对应检查，真实生成/PG/Redis/生产仍未联验。
+
 ## v1.4 原版交互与全 UI 复查
 
 用户指出旧版漏掉分集hover、资产分类和生成操作区，要求“能做到和原来一样的尽量一样”。采用PRD v2.5、FS/REV/WP/PROC v1.4；从29dbfbad继续，原版仍为73f7d7ec。新增与修正均在真实`web/src/pages/projects/`页面。
