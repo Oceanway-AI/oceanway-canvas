@@ -504,8 +504,8 @@ paths:
   /model-catalog/detail:
     get:
       tags: [ models ]
-      summary: 按三版本读取单型号详情
-      description: 文本需要价格版本。媒体需要价格、能力与连接版本。省略 variant_id 返回该型号全部变体，指定则返回精确变体。响应
+      summary: 按所选版本读取单型号详情
+      description: 文本需要价格版本，可携带独立文本能力版本。媒体需要价格、能力与连接版本。文本版本不得与媒体版本混用。省略 variant_id 返回该型号全部变体，指定则返回精确变体。响应
         data.model 为 PublicChannelModel，platform.state=detail。版本变化返回
         catalog_revision_conflict，需重新选择和预估。
       parameters:
@@ -519,6 +519,7 @@ paths:
             schema: { type: string }
           }
         - { in: query, name: expected_capability_revision, schema: { type: string } }
+        - { in: query, name: expected_text_capability_revision, schema: { type: string } }
         - {
             in: query,
             name: expected_connection_revision,
@@ -3382,6 +3383,11 @@ components:
           type: string
         channelModelKey:
           type: string
+        expectedPriceVersion:
+          type: string
+        expectedTextCapabilityRevision:
+          type: string
+          description: 当前文本详情的独立能力版本；过期返回409，不自动重放建轮请求。
         permissionMode:
           type: string
           enum: [ read_only, request_approval, auto ]

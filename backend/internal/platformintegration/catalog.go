@@ -57,14 +57,15 @@ type MediaProfile struct {
 
 type ModelSelection struct {
 	NativeEndpoint
-	Name           string
-	Kind           string
-	Price          PublishedPrice
-	TextProtocol   platformclient.TextProtocol
-	TextCapability *platformclient.TextCapability
-	MediaRoute     platformclient.MediaRoute
-	PreferAsync    bool
-	GenerationV1   bool
+	Name             string
+	Kind             string
+	Price            PublishedPrice
+	TextProtocol     platformclient.TextProtocol
+	TextCapability   *platformclient.TextCapability
+	ImageInputPolicy *platformclient.AgentImagePolicy
+	MediaRoute       platformclient.MediaRoute
+	PreferAsync      bool
+	GenerationV1     bool
 }
 
 // SelectModel is shared by display and admission. Alternatives are never

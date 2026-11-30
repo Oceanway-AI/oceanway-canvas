@@ -60,18 +60,19 @@ func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 		}
 		c.Header("Cache-Control", "private, no-store")
 		var query struct {
-			WorkspaceID string `form:"workspace_id"`
-			ModelName   string `form:"model_name" binding:"required"`
-			VariantID   string `form:"variant_id"`
-			Price       string `form:"expected_price_version" binding:"required"`
-			Capability  string `form:"expected_capability_revision"`
-			Connection  int64  `form:"expected_connection_revision" binding:"min=0"`
+			WorkspaceID    string `form:"workspace_id"`
+			ModelName      string `form:"model_name" binding:"required"`
+			VariantID      string `form:"variant_id"`
+			Price          string `form:"expected_price_version" binding:"required"`
+			TextCapability string `form:"expected_text_capability_revision"`
+			Capability     string `form:"expected_capability_revision"`
+			Connection     int64  `form:"expected_connection_revision" binding:"min=0"`
 		}
 		if c.ShouldBindQuery(&query) != nil {
 			failService(c, service.BadAuthRequest("模型详情查询参数无效"))
 			return
 		}
-		item, response, err := svc.StudioModelCatalogDetail(c.Request.Context(), platformintegration.Session(c.Request), platformclient.ModelDetailQuery{WorkspaceID: query.WorkspaceID, ModelName: query.ModelName, VariantID: query.VariantID, ExpectedPriceVersion: query.Price, ExpectedCapabilityRevision: query.Capability, ExpectedConnectionRevision: query.Connection}, user)
+		item, response, err := svc.StudioModelCatalogDetail(c.Request.Context(), platformintegration.Session(c.Request), platformclient.ModelDetailQuery{WorkspaceID: query.WorkspaceID, ModelName: query.ModelName, VariantID: query.VariantID, ExpectedPriceVersion: query.Price, ExpectedTextCapabilityRevision: query.TextCapability, ExpectedCapabilityRevision: query.Capability, ExpectedConnectionRevision: query.Connection}, user)
 		studioCatalogReadHeaders(c, response, err)
 		if err != nil {
 			failService(c, err)

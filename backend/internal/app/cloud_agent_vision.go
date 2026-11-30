@@ -99,11 +99,7 @@ func (s *Service) cloudAgentVisionEnabled(req CloudAgentRequest) bool {
 
 func (s *Service) cloudAgentVisionReferences(req CloudAgentRequest) (TextReferenceConfig, error) {
 	if req.ChannelID == StudioPlatformChannelID {
-		capability := s.cloudAgentChannelTextCapability(req)
-		if capability == nil || capability.References.MaxImages <= 0 || capability.References.MaxImageBytes <= 0 {
-			return TextReferenceConfig{}, BadAuthRequest("当前平台模型未声明图片输入能力")
-		}
-		return capability.References, nil
+		return studioImageReferences(req.PlatformImageInputPolicy, req.PlatformTextCapability)
 	}
 	if s == nil || s.repo == nil || req.ChannelID == "" || req.ChannelModelKey == "" {
 		return TextReferenceConfig{}, BadAuthRequest("看图需要指定支持图片输入的渠道模型")
@@ -160,6 +156,11 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 	if state.cloudAgentImageInspectionCalls()+len(nodeIDs) > cloudAgentMaxImageInspectionCallsPerRun {
 		return nil, errCloudAgentImageInspectionBudget
 	}
+	if state.Request.ChannelID == StudioPlatformChannelID {
+		if err := studioImageInspectionBudget(state.Request.PlatformImageInputPolicy, len(nodeIDs), state.cloudAgentImageInspectionCalls()); err != nil {
+			return nil, err
+		}
+	}
 	canvas, err := s.repo.CanvasProjectForUser(userID, canvasID)
 	if err != nil {
 		return nil, err
@@ -172,7 +173,16 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 	if err != nil {
 		return nil, err
 	}
-	if len(nodeIDs)+len(state.PendingImageInspections) > limits.MaxImages {
+	maxPendingImages := limits.MaxImages
+	if state.Request.ChannelID == StudioPlatformChannelID && state.Request.PlatformImageInputPolicy != nil {
+		// Separate tool calls may share one pending batch. Only an explicit
+		// model-wide limit constrains that aggregate; policy limits each call.
+		maxPendingImages = 0
+		if state.Request.PlatformTextCapability != nil {
+			maxPendingImages = state.Request.PlatformTextCapability.MaxImages
+		}
+	}
+	if maxPendingImages > 0 && len(nodeIDs)+len(state.PendingImageInspections) > maxPendingImages {
 		return nil, BadAuthRequest("本批看图数量已达到当前模型限制，请先处理已附图片，再分批查看")
 	}
 	nodes := creationMaps(doc["nodes"])
@@ -204,6 +214,11 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 		}
 		if textModelImageRejectable(limits.MaxImageBytes) && resourceBytes > textModelImageCompressionMaxInput {
 			return nil, BadAuthRequest(textModelImageOversizedMessage())
+		}
+		if state.Request.ChannelID == StudioPlatformChannelID && state.Request.PlatformImageInputPolicy != nil {
+			if err := studioImageSourceLimit(state.Request.PlatformImageInputPolicy, resourceBytes); err != nil {
+				return nil, err
+			}
 		}
 		cacheKey := cloudAgentImageInspectionCacheKey(nodeID, stringValue(reference["storageKey"]), canvas.Revision)
 		receipt := map[string]any{
@@ -321,8 +336,16 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 	if err != nil {
 		return nil, err
 	}
-	drop := max(0, count-limits.MaxImages)
-	refs := make([]providerMedia, 0, min(count, limits.MaxImages))
+	maxHistoryImages := limits.MaxImages
+	if req.ChannelID == StudioPlatformChannelID && req.PlatformImageInputPolicy != nil {
+		// Inspection/run budgets are not a cap on the native request's history.
+		maxHistoryImages = count
+		if req.PlatformTextCapability != nil {
+			maxHistoryImages = req.PlatformTextCapability.MaxImages
+		}
+	}
+	drop := max(0, count-maxHistoryImages)
+	refs := make([]providerMedia, 0, min(count, maxHistoryImages))
 	seen := map[string]bool{}
 	canonical.Messages = append([]map[string]any(nil), canonical.Messages...)
 	for i, message := range canonical.Messages {
@@ -358,6 +381,11 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 				// 模型单图上限在发送时压缩后核（hydration）；这里只拒绝连读入内存都做不到的图。
 				if textModelImageRejectable(limits.MaxImageBytes) && resource.Size > textModelImageCompressionMaxInput {
 					return nil, BadAuthRequest(textModelImageOversizedMessage())
+				}
+				if req.ChannelID == StudioPlatformChannelID && req.PlatformImageInputPolicy != nil {
+					if err := studioImageSourceLimit(req.PlatformImageInputPolicy, resource.Size); err != nil {
+						return nil, err
+					}
 				}
 				refs = append(refs, providerMedia{StorageKey: key, MimeType: resource.MimeType, Bytes: resource.Size, Width: resource.Width, Height: resource.Height})
 				seen[key] = true

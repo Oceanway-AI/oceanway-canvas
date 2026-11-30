@@ -53,7 +53,7 @@ func studioValidateCatalogDetail(detail platformclient.ModelDetail, query platfo
 	if json.Unmarshal(detail.Model.Price, &price) != nil || price.Version == "" || price.Version != detail.PriceVersion {
 		return NewAppError(502, "平台模型详情的价格版本不一致")
 	}
-	if query.ExpectedPriceVersion != "" && detail.PriceVersion != query.ExpectedPriceVersion || query.ExpectedCapabilityRevision != "" && detail.CapabilityRevision != query.ExpectedCapabilityRevision || query.ExpectedConnectionRevision != 0 && detail.ConnectionRevision != query.ExpectedConnectionRevision {
+	if query.ExpectedPriceVersion != "" && detail.PriceVersion != query.ExpectedPriceVersion || query.ExpectedTextCapabilityRevision != "" && detail.TextCapabilityRevision != query.ExpectedTextCapabilityRevision || query.ExpectedCapabilityRevision != "" && detail.CapabilityRevision != query.ExpectedCapabilityRevision || query.ExpectedConnectionRevision != 0 && detail.ConnectionRevision != query.ExpectedConnectionRevision {
 		err := NewAppError(409, "模型目录已更新，请刷新并重新确认模型和报价")
 		err.Reason = "catalog_revision_conflict"
 		return err

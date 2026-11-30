@@ -295,7 +295,10 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 						return nil, BadAuthRequest("模型图片必须来自本次获准的账号资源")
 					}
 					imageCount++
-					if selected.TextCapability == nil || imageCount > selected.TextCapability.MaxImages {
+					if _, err := studioImageReferences(selected.ImageInputPolicy, selected.TextCapability); err != nil {
+						return nil, err
+					}
+					if selected.TextCapability != nil && imageCount > selected.TextCapability.MaxImages {
 						return nil, BadAuthRequest("图片数量超过平台模型声明的限制")
 					}
 					image["url"] = pixels
@@ -331,7 +334,17 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 		return nil, BadAuthRequest("文本输出上限无效")
 	}
 	body["model"], body["stream"], body[limitField] = selected.Name, false, limit
-	return json.Marshal(body)
+	encoded, err := json.Marshal(body)
+	if err == nil && imageCount > 0 {
+		var imageBytes int64
+		for _, pixels := range images {
+			imageBytes += int64(len(pixels))
+		}
+		if err := studioImageRequestLimit(selected.ImageInputPolicy, imageBytes, int64(len(encoded))); err != nil {
+			return nil, err
+		}
+	}
+	return encoded, err
 }
 
 func (s *Service) encryptStudioValue(value any) (string, error) {

@@ -30,7 +30,10 @@ func (s *Service) studioTextBodyWithMaterials(ctx context.Context, userID string
 		return studioTextBody(req, selected)
 	}
 	capability := selected.TextCapability
-	if capability == nil || capability.MaxImages <= 0 || capability.MaxImageBytes <= 0 || len(input.ReferenceImages) > capability.MaxImages {
+	if _, err := studioImageReferences(selected.ImageInputPolicy, capability); err != nil {
+		return nil, err
+	}
+	if capability != nil && len(input.ReferenceImages) > capability.MaxImages {
 		return nil, BadAuthRequest("参考图片超过平台模型声明的能力")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
@@ -51,6 +54,9 @@ func (s *Service) studioTextBodyWithMaterials(ctx context.Context, userID string
 		}
 		if !strings.HasPrefix(resource.MimeType, "image/") || resource.Size <= 0 || resource.Size > textModelImageCompressionMaxInput {
 			return nil, BadAuthRequest("图片资源类型或大小无效")
+		}
+		if err := studioImageSourceLimit(selected.ImageInputPolicy, resource.Size); err != nil {
+			return nil, err
 		}
 		pin, err := s.repo.WithContext(ctx).StudioMaterialReference(userID, id)
 		if err != nil || pin.BindingID == "" {
@@ -93,23 +99,27 @@ func (s *Service) studioTextBodyWithMaterials(ctx context.Context, userID string
 		default:
 			return nil, BadAuthRequest("图片编码暂不支持文本模型输入")
 		}
-		compressed := compressImageForTextModel(data, mime, capability.MaxImageBytes)
-		if compressed.Compressed {
-			data, mime = compressed.Data, compressed.MIME
-		}
-		if int64(len(data)) > capability.MaxImageBytes {
-			return nil, BadAuthRequest("图片超过平台模型单图大小限制")
+		if capability != nil {
+			compressed := compressImageForTextModel(data, mime, capability.MaxImageBytes)
+			if compressed.Compressed {
+				data, mime = compressed.Data, compressed.MIME
+			}
+			if int64(len(data)) > capability.MaxImageBytes {
+				return nil, BadAuthRequest("图片超过平台模型单图大小限制")
+			}
 		}
 		pixels := dataURL(mime, data)
 		totalBytes += len(pixels)
-		if totalBytes > 32<<20 {
-			return nil, BadAuthRequest("图片内容超过本次模型请求大小限制")
+		if err := studioImageRequestLimit(selected.ImageInputPolicy, int64(totalBytes), 1); err != nil {
+			return nil, err
 		}
 		images[reference.StorageKey] = pixels
 	}
 	body, err := studioTextBodyWithImages(req, selected, images)
-	if len(body) > 32<<20 {
-		return nil, BadAuthRequest("模型请求超过 32 MiB")
+	if err == nil {
+		if err = studioImageRequestLimit(selected.ImageInputPolicy, int64(totalBytes), int64(len(body))); err != nil {
+			return nil, err
+		}
 	}
 	return body, err
 }
