@@ -13,13 +13,13 @@ import { MediaThumb, STATUS_LABEL } from "./drama-shared";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import "./drama.css";
+import "./drama-workbench.css";
 
 const PAGE_SIZES = [24, 48, 96];
 const PIPELINE = ["解析章节", "建立角色、道具与场景", "分集改编与段提示词", "按剧情段生成视频", "合成成片"];
 const STATUS_FILTERS: Array<{ value: DramaStatus | "all"; label: string }> = [
     { value: "all", label: "全部" },
     { value: "running", label: "制作中" },
-    { value: "paused", label: "已暂停" },
     { value: "completed", label: "已完成" },
     { value: "draft", label: "未开始" },
 ];
@@ -115,7 +115,38 @@ export default function DramaListPage() {
         <WorkspacePage className="studio-collection-page drama-library">
             <div className="drama-root" {...dragProps}>
                 <div className="studio-band">
-                    <PageHeader title="短剧" description="上传一本小说，流水线自动改编、拆集、建角色、出分镜并合成成片。" meta={<span className="app-projects-header-meta">{total} 部</span>} actions={total ? actions : undefined} />
+                    <PageHeader title="漫剧工作台" description="从故事到画面，在这里开始你的下一部作品。" meta={<span className="app-projects-header-meta">{total} 部作品</span>} actions={total ? actions : undefined} />
+                    <div className="drama-home-start">
+                        <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
+                        <aside className="drama-home-flow" aria-label="创作流程">
+                            <span className="drama-eyebrow">YOUR CREATIVE FLOW</span>
+                            <h2>从故事，到银幕</h2>
+                            <ol>
+                                <li>
+                                    <BookOpenText className="size-5" />
+                                    <div>
+                                        <strong>导入剧本</strong>
+                                        <p>上传文本或粘贴正文，确认本次制作的章节。</p>
+                                    </div>
+                                </li>
+                                <li>
+                                    <Clapperboard className="size-5" />
+                                    <div>
+                                        <strong>准备资产与分镜</strong>
+                                        <p>一次准备所选集的角色、场景、分镜与提示词。</p>
+                                    </div>
+                                </li>
+                                <li>
+                                    <ExternalLink className="size-5" />
+                                    <div>
+                                        <strong>分集制作</strong>
+                                        <p>进入单集工作台编辑，按需生成视频并合成成片。</p>
+                                    </div>
+                                </li>
+                            </ol>
+                        </aside>
+                    </div>
+                    {total ? <h2 className="drama-home-projects-title">继续你的创作</h2> : null}
                     {total ? (
                         <CollectionToolbar
                             label="短剧浏览工具"
@@ -143,9 +174,7 @@ export default function DramaListPage() {
                     ) : null}
                 </div>
 
-                {!total ? (
-                    <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
-                ) : data?.items.length ? (
+                {!total ? null : data?.items.length ? (
                     <>
                         <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
                             {data.items.map((item) => (
@@ -201,15 +230,15 @@ export default function DramaListPage() {
     );
 }
 
-/** 还没有作品时的上传引导；有作品后整页都可拖入，不再常驻占位。 */
+/** Reuse the native import actions in the workbench's creation entry. */
 function UploadHero({ onPick, onPaste }: { onPick: () => void; onPaste: () => void }) {
     return (
         <div className="drama-drop drama-library-hero">
             <span className="drama-drop-icon">
                 <BookOpenText className="size-7" />
             </span>
-            <h2>拖入一本小说，开始做短剧</h2>
-            <p>支持 TXT / Markdown，最多 600 万字。确认风格、参考图方案和审阅方式后，系统自动改编、拆集、建角色、出分镜并合成成片。</p>
+            <h2>把故事交给镜头</h2>
+            <p>上传小说、剧本或分镜文本，确认风格与制作范围。支持 TXT / Markdown。</p>
             <div className="flex flex-wrap justify-center gap-2">
                 <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={onPick}>
                     选择小说文件
@@ -253,18 +282,18 @@ function DramaCover({ item }: { item: DramaListItem }) {
 
 function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => void }) {
     const progress = item.episodeCount ? Math.round((item.doneCount / item.episodeCount) * 100) : 0;
-    const needsAction = item.status === "paused" && Boolean(item.pauseReason);
-    // 保存了创建页表单的草稿回到创建页继续编辑，其余进入制作台。
-    const href = item.hasDraftForm ? `/projects/new?draft=${encodeURIComponent(item.project.id)}` : `/projects/${item.project.id}`;
+    const href = `/projects/${item.project.id}`;
     const stage = item.episodeCount ? `${item.doneCount}/${item.episodeCount} 集成片` : item.status === "running" ? "正在改编小说" : item.status === "draft" ? "尚未开始" : "等待分集";
     return (
         <article className={`drama-library-card is-${item.status}`}>
             <Link to={href} className="drama-library-open" aria-label={`打开《${item.project.name}》`}>
                 <DramaCover item={item} />
-                <span className={`drama-chip drama-library-badge is-${needsAction ? "paused" : item.status}`}>
-                    <span className="drama-dot" />
-                    {needsAction ? "需要处理" : STATUS_LABEL[item.status]}
-                </span>
+                {item.status !== "paused" ? (
+                    <span className={`drama-chip drama-library-badge is-${item.status}`}>
+                        <span className="drama-dot" />
+                        {STATUS_LABEL[item.status]}
+                    </span>
+                ) : null}
                 <div className="drama-library-body">
                     <h3 title={item.project.name}>{item.project.name}</h3>
                     <div className="drama-library-meta">
@@ -280,11 +309,6 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
                             <b>{stage}</b>
                         </span>
                     </div>
-                    {needsAction ? (
-                        <p className="drama-library-alert" title={item.pauseReason}>
-                            {item.pauseReason}
-                        </p>
-                    ) : null}
                 </div>
             </Link>
             <div className="drama-library-menu">

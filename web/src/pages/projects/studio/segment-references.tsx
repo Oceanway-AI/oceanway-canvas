@@ -34,6 +34,7 @@ export function ReferenceBoard({
     busy: saving,
     onSave,
     onOpenCast,
+    compact = false,
 }: {
     segment: DramaSegment;
     shots: DramaShot[];
@@ -41,9 +42,11 @@ export function ReferenceBoard({
     busy: boolean;
     onSave: (patch: DramaSegmentReferencePatch) => Promise<unknown>;
     onOpenCast: (id: string) => void;
+    compact?: boolean;
 }) {
     const { message } = App.useApp();
     const [menuOpen, setMenuOpen] = useState(false);
+    const [advanced, setAdvanced] = useState(false);
     const [libraryOpen, setLibraryOpen] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [voiceDraft, setVoiceDraft] = useState<string[] | null>(null);
@@ -141,7 +144,7 @@ export function ReferenceBoard({
                     {selected ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}音色{selected ? "已开启" : "已关闭"}
                 </button>
                 <CastVoicePreview resourceId={character.voiceSampleResourceId} name={character.name} />
-                <small>{voiceDraft !== null ? "音色调整未保存" : audio ? (audio.sent ? `${audio.label} · 随请求发送` : audio.note) : !character.voiceSampleResourceId ? "请在角色设定中绑定音频" : cast.parentId ? "沿用角色本体音色" : ""}</small>
+                <small>{voiceDraft !== null ? "音色调整未保存" : audio ? (audio.sent ? `${audio.label} · 已选用` : audio.note) : !character.voiceSampleResourceId ? "请在角色设定中添加音色" : cast.parentId ? "沿用角色音色" : ""}</small>
             </div>
         );
     };
@@ -158,7 +161,7 @@ export function ReferenceBoard({
                 badge={ref?.label}
                 checked={Boolean(ref)}
                 disabled={busy}
-                note={ref ? (ref.sent ? "随请求发送" : `未附图：${referenceMissingReason(segment, cast, ref.resourceId)}`) : "未选用参考图"}
+                note={ref ? (ref.sent ? "已选用" : `未附图：${referenceMissingReason(segment, cast, ref.resourceId)}`) : "未选用参考图"}
                 onToggle={() => toggleCast(cast)}
                 onOpen={() => onOpenCast(cast.id)}
                 onPreview={openPreview}
@@ -180,7 +183,7 @@ export function ReferenceBoard({
                 badge={ref.label}
                 checked
                 disabled={busy}
-                note={ref.sent ? "随请求发送" : `未附图：${referenceMissingReason(segment, undefined, ref.resourceId)}`}
+                note={ref.sent ? "已选用" : `未附图：${referenceMissingReason(segment, undefined, ref.resourceId)}`}
                 onToggle={() => save({ referenceImages: images.filter((image) => image.resourceId !== ref.resourceId) })}
                 onPreview={openPreview}
                 onRaise={index > 0 ? () => save({ referenceImages: moved(images, index, index - 1) }) : undefined}
@@ -217,13 +220,18 @@ export function ReferenceBoard({
         </>
     );
     return (
-        <section className="drama-sdx-section" aria-label="本段参考资产">
+        <section className={`drama-sdx-section ${compact && !advanced ? "is-simple-references" : ""}`} aria-label="本段参考资产">
+            {compact ? (
+                <button className="drama-reference-settings" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+                    {advanced ? "收起参考设置" : "更多参考设置"}
+                </button>
+            ) : null}
             <div className="drama-sdx-section-head">
                 <span className="drama-sdx-count">
                     本段参考 {request.references.filter((ref) => ref.sent).length}/{request.references.length}
                 </span>
                 <small>
-                    {segment.referenceMode === "custom" ? "手动指定" : "按镜头自动取"} · 本段最多发送 {request.referenceCapacity} 张{request.modelMaxImages ? ` · 模型上限 ${request.modelMaxImages} 张（含首帧）` : ""}
+                    {segment.referenceMode === "custom" ? "手动选择" : "自动匹配"} · 最多 {request.referenceCapacity} 张{request.modelMaxImages ? ` · 含首帧最多 ${request.modelMaxImages} 张` : ""}
                 </small>
                 {segment.referenceMode === "custom" ? (
                     <Button size="small" type="text" disabled={busy} icon={<RotateCcw className="size-3.5" />} onClick={() => save({ autoReferences: true })}>
@@ -264,8 +272,8 @@ export function ReferenceBoard({
                         />
                     }
                 >
-                    <Button size="small" icon={<Search className="size-3.5" />} aria-expanded={menuOpen}>
-                        管理参考资产
+                    <Button size="small" type={compact ? "text" : "default"} icon={compact ? <Plus className="size-3.5" /> : <Search className="size-3.5" />} aria-label="管理参考资产" aria-expanded={menuOpen}>
+                        {compact ? "添加资产" : "管理参考资产"}
                     </Button>
                 </Popover>
                 <Button size="small" icon={<Library className="size-3.5" />} disabled={busy} onClick={() => setLibraryOpen(true)}>
@@ -304,7 +312,7 @@ export function ReferenceBoard({
                             </div>
                         ) : null}
                         {kind === "character" && selectedVoices.length > audioLimit ? <p className="drama-sdx-hint is-error">已选音色超过模型上限，请在人物卡片下关闭部分音色后保存。</p> : null}
-                        {group.length ? <div className="drama-sdx-assets">{group.map(renderCast)}</div> : <p className="drama-sdx-hint">暂无{KIND_LABEL[kind]}参考，可在“管理参考资产”中搜索添加。</p>}
+                        {group.length ? <div className="drama-sdx-assets">{group.map(renderCast)}</div> : <p className="drama-sdx-hint">暂无{KIND_LABEL[kind]}参考</p>}
                     </section>
                 );
             })}
@@ -317,7 +325,7 @@ export function ReferenceBoard({
                     <div className="drama-sdx-assets">{request.references.filter((ref) => !ref.castId).map(renderImage)}</div>
                 </section>
             ) : null}
-            <small className="drama-sdx-hint">顺序变化会更新参考图编号。模型撰写的提示词需重新撰写；手写提示词请核对编号。</small>
+            <small className="drama-sdx-hint">调整顺序后，请同步更新提示词中的参考图。</small>
             <input
                 ref={fileRef}
                 type="file"
@@ -443,7 +451,7 @@ function AssetCard({
             ) : (
                 <strong className="drama-sdx-asset-text">{name}</strong>
             )}
-            <small className="drama-sdx-asset-note">{note}</small>
+            <small className={`drama-sdx-asset-note ${note === "已选用" ? "is-selected" : ""}`}>{note}</small>
             <div className="drama-sdx-asset-actions">
                 <Button size="small" type="text" icon={checked ? <Trash2 className="size-3.5" /> : <Plus className="size-3.5" />} disabled={disabled} aria-label={checked ? `移除参考图${name}` : `添加参考图${name}`} onClick={onToggle}>
                     {checked ? "移除" : "添加"}

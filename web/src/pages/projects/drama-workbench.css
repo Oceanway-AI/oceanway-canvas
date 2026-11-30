@@ -1,0 +1,1492 @@
+/* Adapted from oceanway-drama Post Studio 1.2 (73f7d7e): scoped to native drama pages. */
+.drama-root {
+    --drama-radius-item: 6px;
+    --drama-radius-panel: 8px;
+    --drama-radius-card: 12px;
+    --drama-workspace-bg: var(--background);
+    --drama-workspace-panel: var(--surface);
+    --drama-workspace-input: var(--drama-sunken);
+    --drama-selection: var(--workspace-accent-soft);
+}
+.dark .drama-root {
+    --drama-ink-950: #101014;
+    --drama-ink-900: #1b1b20;
+    --drama-ink-800: #242429;
+    --drama-blue-300: #82bdff;
+    --drama-workspace-bg: var(--drama-ink-950);
+    --drama-workspace-panel: var(--drama-ink-900);
+    --drama-workspace-input: var(--drama-ink-800);
+    --drama-selection: color-mix(in srgb, var(--drama-blue-300) 10%, var(--drama-workspace-panel));
+    --drama-run: var(--drama-blue-300);
+    --background: var(--drama-ink-950);
+    --surface: var(--drama-ink-900);
+    --surface-hover: var(--drama-ink-800);
+    --drama-panel: var(--drama-ink-900);
+    --drama-sunken: var(--drama-ink-950);
+    --drama-muted: color-mix(in srgb, var(--foreground) 66%, transparent);
+}
+.drama-root.drama-studio {
+    background: var(--drama-workspace-bg);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.drama-studio .drama-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding: 0 20px;
+    height: 64px;
+    gap: 18px;
+    background: var(--drama-workspace-bg);
+    border-bottom: 1px solid var(--drama-line);
+}
+.drama-topbar-project {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 12px;
+}
+.drama-project-back {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 32px;
+    flex: none;
+    color: var(--drama-muted);
+    border-radius: var(--drama-radius-item);
+}
+.drama-project-back:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+.drama-studio .drama-topbar-title h1 {
+    font-size: 14px;
+    font-weight: 600;
+}
+.drama-studio .drama-topbar-progress {
+    display: none;
+}
+.drama-studio .drama-nav {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    align-self: center;
+    align-items: center;
+    height: 44px;
+    gap: 24px;
+}
+.drama-studio .drama-nav-item {
+    height: 40px;
+    font-size: 14px;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0 2px;
+}
+.drama-studio .drama-nav-count {
+    background: transparent;
+    min-width: auto;
+    height: auto;
+    font-size: 11px;
+    color: var(--drama-muted);
+}
+.drama-studio .drama-nav-item[aria-current="page"] {
+    color: var(--foreground);
+    box-shadow: inset 0 -2px var(--drama-run);
+    background: transparent;
+}
+.drama-studio .drama-topbar-actions {
+    gap: 8px;
+    justify-self: end;
+}
+.drama-studio .drama-topbar-title .drama-chip {
+    font-size: 10px;
+}
+.drama-episode-switch {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    gap: 8px;
+}
+.drama-studio.is-episode-workspace .drama-topbar {
+    grid-template-columns: minmax(180px, 1fr) auto auto;
+}
+.drama-studio.is-episode-workspace .drama-nav {
+    gap: 20px;
+}
+.drama-advanced {
+    border: 1px solid var(--drama-line);
+    border-radius: var(--drama-radius-panel);
+    background: var(--drama-workspace-panel);
+    min-width: 0;
+}
+.drama-advanced > summary {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+    padding: 16px;
+    color: var(--drama-muted);
+}
+.drama-advanced > summary::-webkit-details-marker {
+    display: none;
+}
+.drama-advanced > summary > span {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 5px;
+}
+.drama-advanced > summary strong {
+    color: var(--foreground);
+    font-size: 13px;
+    font-weight: 500;
+}
+.drama-advanced > summary small {
+    font-size: 11px;
+    line-height: 1.6;
+}
+.drama-advanced > summary .drama-advanced-warning {
+    color: var(--status-error);
+}
+.drama-advanced[open] > summary .drama-advanced-chevron {
+    transform: rotate(180deg);
+}
+.drama-advanced > summary:focus-visible {
+    outline: 2px solid var(--drama-run);
+    outline-offset: 2px;
+}
+.drama-advanced-content {
+    padding: 0 16px 18px;
+}
+.drama-overview {
+    flex: 1;
+    overflow: auto;
+    padding: 20px 24px;
+}
+.drama-overview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 8px;
+}
+.drama-overview-heading h2 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    margin: 0;
+}
+.drama-overview-heading p {
+    color: var(--drama-muted);
+    font-size: 13px;
+    max-width: 720px;
+    line-height: 1.8;
+}
+.drama-overview-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.drama-overview-actions > .ant-input-affix-wrapper {
+    width: 240px;
+    border-radius: 999px;
+    background: var(--drama-workspace-panel);
+    border-color: var(--drama-line);
+}
+.drama-overview-chapters {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--drama-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.drama-overview-scope {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--drama-muted);
+    font-size: 12px;
+    margin-bottom: 12px;
+}
+.drama-overview-scope b {
+    font-weight: 500;
+    color: var(--foreground);
+}
+.drama-overview-scope button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 12px;
+    color: var(--drama-run);
+}
+.drama-overview-toolbar {
+    display: flex;
+    gap: 20px;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.drama-overview-toolbar nav {
+    display: flex;
+    gap: 20px;
+}
+.drama-overview-toolbar nav button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--drama-muted);
+    padding: 10px 0;
+    border-bottom: 2px solid transparent;
+}
+.drama-overview-toolbar nav button[aria-pressed="true"] {
+    color: var(--foreground);
+    border-bottom-color: var(--drama-run);
+}
+.drama-overview-toolbar nav span {
+    font-size: 10px;
+    padding: 1px 6px;
+    background: var(--drama-workspace-input);
+    border-radius: var(--drama-radius-item);
+}
+.drama-overview-toolbar > .ant-input-affix-wrapper {
+    width: 230px;
+    border-color: var(--drama-line);
+    background: var(--drama-workspace-panel);
+}
+.drama-episode-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+.drama-episode-card {
+    display: flex;
+    gap: 16px;
+    position: relative;
+    padding: 16px;
+    min-height: 188px;
+    border: 1px solid var(--drama-line);
+    border-radius: calc(var(--drama-radius-card) + 6px);
+    background: var(--drama-workspace-panel);
+    transition: border-color 140ms ease;
+}
+.drama-episode-card:hover,
+.drama-episode-card:focus-within {
+    border-color: var(--drama-line-strong);
+}
+.drama-episode-poster {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    flex: 0 0 84px;
+    width: 84px;
+    height: 150px;
+    overflow: hidden;
+    border-radius: var(--drama-radius-item);
+    background: var(--drama-workspace-input);
+    color: var(--drama-faint);
+}
+.drama-episode-poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.drama-episode-poster > span:not(.cached-resource-image-shell) {
+    font-size: 28px;
+    font-weight: 300;
+    margin-top: 12px;
+}
+.drama-episode-poster > small {
+    font-size: 10px;
+    margin-top: 8px;
+}
+.drama-episode-card-info {
+    flex: 1;
+    min-width: 0;
+}
+.drama-episode-card-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-right: 16px;
+    margin-bottom: 7px;
+}
+.drama-episode-state {
+    font-size: 10px;
+    color: var(--drama-muted);
+}
+.drama-episode-state.is-done {
+    color: var(--drama-ok);
+}
+.drama-episode-state.is-error,
+.drama-episode-error {
+    color: var(--drama-err);
+}
+.drama-episode-card h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+}
+.drama-episode-card-info > p {
+    color: var(--drama-muted);
+    line-height: 1.7;
+    font-size: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 0;
+    margin: 0;
+}
+.drama-episode-meta {
+    display: flex;
+    gap: 14px;
+    margin-top: 10px;
+    color: var(--drama-muted);
+    font-size: 11px;
+    flex-wrap: wrap;
+}
+.drama-episode-meta > span {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+.drama-episode-progress {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin: 12px 0;
+}
+.drama-episode-progress > span {
+    height: 3px;
+    flex: 1;
+    overflow: hidden;
+    border-radius: var(--drama-radius-item);
+    background: var(--drama-line);
+}
+.drama-episode-progress i {
+    display: block;
+    height: 100%;
+    background: var(--drama-run);
+    transform-origin: left;
+    transform: scaleX(var(--progress-scale, 0));
+}
+.drama-episode-progress small {
+    font-size: 10px;
+    color: var(--drama-muted);
+}
+.drama-episode-card footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.drama-episode-card footer > span {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--drama-muted);
+    font-size: 10px;
+}
+.drama-episode-more {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    color: var(--drama-muted);
+    padding: 4px;
+}
+.drama-episode-error {
+    font-size: 11px;
+    line-height: 1.6;
+    margin-top: 12px;
+}
+.drama-overview-empty {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    padding: 60px;
+    color: var(--drama-muted);
+}
+.drama-body.is-console {
+    display: flex;
+    min-height: 0;
+}
+.drama-body.is-console .drama-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.drama-body.is-console .drama-mobile-tabs {
+    display: none;
+}
+.drama-body.is-console .drama-scroll {
+    padding: 0;
+    display: flex;
+    overflow: hidden;
+    flex: 1;
+    min-height: 0;
+}
+.drama-body.is-console .drama-ep-header {
+    padding: 8px 20px;
+}
+.drama-studio .drama-ep-header {
+    min-height: 64px;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.drama-studio .drama-ep-heading {
+    gap: 12px;
+    overflow: visible;
+    flex-wrap: wrap;
+}
+.drama-studio .drama-ep-heading h2 {
+    font-size: 16px;
+    font-weight: 500;
+}
+.drama-studio .drama-ep-heading .drama-pips {
+    display: none;
+}
+.drama-studio .drama-ep-header > .drama-tabs,
+.drama-studio .drama-cast-layout .drama-tabs {
+    padding: 0;
+    gap: 20px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.drama-studio .drama-ep-header > .drama-tabs .drama-tab,
+.drama-studio .drama-cast-layout .drama-tabs .drama-tab {
+    padding: 0 2px;
+    height: 38px;
+    border-radius: 0;
+    font-size: 13px;
+    white-space: nowrap;
+    background: transparent;
+    box-shadow: none;
+    border-bottom: 2px solid transparent;
+}
+.drama-studio .drama-ep-header > .drama-tabs .drama-tab[aria-selected="true"],
+.drama-studio .drama-cast-layout .drama-tabs .drama-tab[aria-selected="true"] {
+    border-bottom-color: var(--drama-run);
+}
+.drama-studio .drama-banners:empty {
+    display: none;
+}
+.drama-studio .drama-body.is-script {
+    grid-template-columns: 220px minmax(0, 1fr);
+}
+.drama-studio .is-script .drama-rail {
+    background: var(--drama-workspace-bg);
+}
+.drama-studio .is-script .drama-rail-head > div:first-child {
+    flex-wrap: wrap;
+}
+.drama-studio .is-script .drama-search {
+    flex-basis: 100%;
+}
+.drama-studio .is-script .drama-ep[aria-current="true"] {
+    background: var(--drama-selection);
+    border-color: transparent;
+    box-shadow: inset 2px 0 var(--drama-run);
+}
+.drama-studio .is-script .drama-ep-num {
+    background: transparent;
+}
+.drama-studio .is-script .drama-main {
+    background: var(--drama-workspace-panel);
+}
+.drama-studio .is-script .drama-back-overview,
+.drama-studio .is-script .drama-ep-heading p {
+    display: none;
+}
+.drama-studio .is-script .drama-ep-header {
+    padding: 12px 32px;
+}
+.drama-studio .is-script .drama-ep-heading {
+    display: grid;
+    gap: 4px;
+}
+.drama-studio .is-script .drama-ep-heading h2 {
+    font-size: 20px;
+}
+.drama-studio .is-script .drama-scroll {
+    overflow: hidden;
+}
+.drama-studio .drama-scriptv-main {
+    padding: 28px 40px 48px;
+}
+.drama-studio .drama-scriptv-brief {
+    padding: 0 0 24px;
+    border: 0;
+    border-bottom: 1px solid var(--drama-line);
+    border-radius: 0;
+    background: transparent;
+    gap: 14px;
+}
+.drama-studio .drama-scriptv-brief-head {
+    flex-wrap: wrap;
+}
+.drama-studio .drama-scriptv-synopsis {
+    font-size: 16px;
+    line-height: 2;
+}
+.drama-scriptv-details > summary {
+    cursor: pointer;
+    color: var(--drama-muted);
+    font-size: 12px;
+    padding: 4px 0;
+}
+.drama-scriptv-details[open] > summary {
+    margin-bottom: 12px;
+}
+.drama-scriptv-details > summary:focus-visible {
+    outline: 2px solid var(--drama-run);
+    outline-offset: 4px;
+}
+.drama-studio .drama-screenplay {
+    margin-top: 24px;
+}
+.drama-studio .drama-screenplay-scene > header {
+    background: var(--drama-workspace-panel);
+    padding: 8px 0 16px;
+    top: -28px;
+}
+.drama-studio .drama-screenplay-shot {
+    padding: 16px 8px 20px;
+}
+.drama-studio .drama-screenplay-action {
+    font-size: 15px;
+    line-height: 2;
+    color: var(--foreground);
+    margin-top: 10px;
+}
+.drama-studio .drama-screenplay-edit {
+    opacity: 1;
+}
+.drama-studio .drama-screenplay-tags span {
+    background: transparent;
+    padding: 0 8px 0 0;
+    font-size: 11px;
+}
+.drama-back-overview {
+    color: var(--drama-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    margin-bottom: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.drama-console {
+    display: grid;
+    grid-template-columns: 232px minmax(340px, 1fr) 300px;
+    grid-template-rows: minmax(240px, 1fr) 176px;
+    gap: 8px;
+    padding: 8px;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+.drama-console.is-assets-collapsed {
+    grid-template-columns: 48px minmax(340px, 1fr) 280px;
+}
+.drama-console-assets,
+.drama-console-editor,
+.drama-console-preview,
+.drama-console-timeline {
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: var(--drama-radius-panel);
+    background: var(--drama-workspace-panel);
+}
+.drama-console-assets {
+    grid-row: 1/3;
+    overflow: auto;
+    padding: 16px;
+}
+.drama-console-assets > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 13px;
+}
+.drama-console-assets > header button {
+    color: var(--drama-muted);
+}
+.drama-console-caption {
+    font-size: 11px;
+    line-height: 1.7;
+    color: var(--drama-muted);
+    margin-bottom: 16px;
+}
+.drama-console-assets .drama-sdx-section {
+    padding: 0;
+    border: 0;
+    margin-top: 10px;
+    position: relative;
+    background: transparent;
+}
+.drama-console-assets .drama-sdx-section-head {
+    flex-wrap: wrap;
+}
+.drama-console-assets .drama-sdx-asset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.drama-console-assets .drama-sdx-asset-voice {
+    font-size: 10px;
+}
+.drama-console-editor {
+    padding: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.drama-console-editor-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+.drama-console-editor > header,
+.drama-console-editor > .drama-sdx-toolbar {
+    flex-shrink: 0;
+}
+.drama-reference-settings {
+    color: var(--drama-muted);
+    font-size: 11px;
+    margin-bottom: 12px;
+    padding: 5px 0;
+}
+.drama-console-assets .is-simple-references > .drama-sdx-section-head {
+    display: none;
+}
+.drama-console-assets .is-simple-references > .drama-reference-settings {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+}
+.drama-console-assets .is-simple-references > .drama-sdx-assets-foot {
+    padding-right: 76px;
+    min-height: 30px;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-group {
+    border: 0;
+    padding-top: 12px;
+    gap: 8px;
+}
+.drama-console-assets .is-simple-references .drama-sdx-assets {
+    gap: 16px;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset {
+    padding: 0;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-thumb {
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--drama-line-strong);
+    border-radius: var(--drama-radius-panel);
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-thumb img {
+    object-fit: cover;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-text {
+    padding: 0 2px;
+    font-size: 13px;
+    font-weight: 400;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-text b {
+    font-weight: 400;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-note.is-selected,
+.drama-console-assets .is-simple-references .drama-sdx-asset-zoom {
+    display: none;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-actions {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    opacity: 0;
+    border-radius: var(--drama-radius-item);
+    background: var(--drama-workspace-panel);
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset:hover .drama-sdx-asset-actions,
+.drama-console-assets .is-simple-references .drama-sdx-asset:focus-within .drama-sdx-asset-actions {
+    opacity: 1;
+}
+.drama-console-assets .is-simple-references .drama-sdx-asset-actions > button > span:not(.ant-btn-icon) {
+    display: none;
+}
+.drama-console-assets .is-simple-references > .drama-sdx-section-head > small,
+.drama-console-assets .is-simple-references > .drama-sdx-assets-foot > small,
+.drama-console-assets .is-simple-references > .drama-sdx-assets-foot > button:not(:first-child),
+.drama-console-assets .is-simple-references > .drama-sdx-frame-note,
+.drama-console-assets .is-simple-references > small,
+.drama-console-assets .is-simple-references .drama-sdx-group-head > button,
+.drama-console-assets .is-simple-references .drama-sdx-asset-actions > button:not(:first-child),
+.drama-console-assets .is-simple-references .drama-sdx-asset-voice,
+.drama-console-assets .is-simple-references .drama-sdx-asset-group > .drama-sdx-assets-foot {
+    display: none;
+}
+.drama-console-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.drama-console-heading h3 {
+    font-size: 18px;
+    font-weight: 500;
+    margin: 0;
+}
+.drama-console-tools {
+    flex: none;
+    gap: 4px;
+}
+.drama-console-details .drama-sdx-shots {
+    margin: 0;
+    padding: 0;
+}
+.drama-console-heading > div {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+.drama-console-segment-title {
+    color: var(--drama-muted);
+    font-size: 12px;
+}
+.drama-console .drama-sdx-prompt {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.drama-console .is-compact-prompt {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 12px;
+}
+.drama-console .is-compact-prompt > .drama-sdx-section-head {
+    order: 1;
+}
+.drama-console .is-compact-prompt > .drama-sdx-prefix {
+    order: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.drama-console .is-compact-prompt .drama-sdx-prefix-head {
+    order: 1;
+    margin-left: auto;
+}
+.drama-console .is-compact-prompt .drama-sdx-prefix pre {
+    order: 2;
+    width: 100%;
+}
+.drama-console .is-compact-prompt .drama-sdx-prefix-ref {
+    position: relative;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border-radius: var(--drama-radius-panel);
+    overflow: hidden;
+    opacity: 1;
+}
+.drama-console .is-compact-prompt .drama-sdx-prefix-thumb {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+}
+.drama-console .is-compact-prompt .drama-sdx-prefix-ref > small {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 2px;
+    text-align: center;
+    background: color-mix(in srgb, var(--drama-workspace-bg) 80%, transparent);
+    color: var(--foreground);
+    font-size: 9px;
+}
+.drama-console .is-compact-prompt > .drama-sdx-editor {
+    order: 2;
+    flex: 1;
+    min-height: 240px;
+    max-height: none;
+    border: 1px solid transparent;
+}
+.drama-console .is-compact-prompt > .drama-sdx-editor:focus-within {
+    border-color: var(--drama-line-strong);
+}
+.drama-console .is-compact-prompt > .drama-sg-note,
+.drama-console .is-compact-prompt > .drama-sd-pane-foot,
+.drama-console .is-compact-prompt > .drama-sd-notice,
+.drama-console .is-compact-prompt > .drama-sd-write {
+    order: 3;
+}
+.drama-console .is-compact-prompt .drama-sdx-editor-input {
+    padding: 18px;
+    font-size: 15px;
+    line-height: 1.9;
+}
+.drama-console .drama-sdx-editor {
+    background: var(--drama-workspace-input);
+    border-radius: var(--drama-radius-panel);
+    min-height: 240px;
+    max-height: 360px;
+    font-size: 15px;
+    line-height: 1.9;
+}
+.drama-console .drama-sdx-section-head {
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.drama-console .drama-sdx-section-head > small {
+    font-size: 10px;
+}
+.drama-console .drama-sdx-toolbar {
+    margin: 8px 0 0;
+    padding: 8px 0 0;
+    border: 0;
+    background: transparent;
+}
+.drama-console .is-compact-toolbar .drama-sdx-model {
+    flex: 1 1 150px;
+    max-width: 240px;
+}
+.drama-console .is-compact-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.drama-console .is-compact-toolbar .drama-sdx-toolbar-row:first-child {
+    flex: 1 1 240px;
+}
+.drama-console .is-compact-toolbar .drama-sdx-toolbar-row:nth-child(2) {
+    flex: 1 1 auto;
+}
+.drama-console .is-compact-toolbar .drama-sdx-toolbar-row {
+    gap: 4px;
+}
+.drama-console .is-compact-toolbar .drama-sdx-chip {
+    border: 0;
+    background: transparent;
+    font-weight: 400;
+}
+.drama-console .is-compact-toolbar .ant-btn-primary {
+    height: 36px;
+    padding-inline: 18px;
+    border-radius: 999px;
+}
+.drama-console-editor-content > .drama-advanced {
+    margin-top: 12px;
+}
+.drama-console-preview {
+    padding: 16px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.drama-console-preview > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.drama-console-preview > header > div {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+}
+.drama-console-video-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.drama-console-video-stage > .drama-sg-video {
+    flex: none;
+    max-height: 100%;
+    border: 0;
+    border-radius: var(--drama-radius-item);
+}
+.drama-console-preview-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--drama-muted);
+}
+.drama-console-preview-meta .drama-sg-status {
+    background: transparent;
+    padding: 0;
+}
+.drama-console-history {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--drama-line);
+    padding-top: 16px;
+    font-size: 12px;
+    color: var(--drama-muted);
+    text-align: left;
+}
+.drama-console-history > svg:last-child {
+    margin-left: auto;
+}
+.drama-console-timeline {
+    grid-column: 2/4;
+    padding: 0 16px 12px;
+}
+.drama-console-timeline > header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 44px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--drama-line);
+}
+.drama-console-timeline > header strong {
+    font-weight: 500;
+    white-space: nowrap;
+}
+.drama-console-timeline > header span,
+.drama-console-timeline > header small {
+    font-size: 10px;
+    color: var(--drama-muted);
+}
+.drama-console-timeline > header > div {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+}
+.drama-console-timeline > header .ant-btn {
+    width: 26px;
+    height: 26px;
+}
+.drama-console-track {
+    display: flex;
+    gap: 8px;
+    overflow: auto;
+    padding-top: 12px;
+}
+.drama-console-clip {
+    flex: 0 0 160px;
+    min-width: 0;
+    padding: 4px;
+    border: 1px solid var(--drama-line);
+    border-radius: var(--drama-radius-item);
+    background: transparent;
+    text-align: left;
+    display: grid;
+    gap: 3px;
+}
+.drama-console-clip[aria-pressed="true"] {
+    border-color: var(--drama-run);
+    background: transparent;
+}
+.drama-console-clip > div {
+    display: flex;
+    justify-content: space-between;
+    color: var(--drama-muted);
+    font-size: 10px;
+}
+.drama-console-clip-image {
+    height: 60px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--drama-workspace-input);
+}
+.drama-console-clip-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.drama-console-clip-image > span,
+.drama-console-clip-image > small {
+    position: absolute;
+    bottom: 4px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--drama-workspace-bg);
+    color: var(--foreground);
+}
+.drama-console-clip-image > span {
+    left: 4px;
+}
+.drama-console-clip-image > small {
+    right: 4px;
+}
+.drama-console-clip > strong {
+    font-weight: 500;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.drama-console-clip > i {
+    display: none;
+}
+.drama-console-clip .drama-sg-status {
+    font-size: 10px;
+    background: transparent;
+    padding: 0;
+    line-height: 1.5;
+    height: auto;
+}
+.drama-match-intro,
+.drama-match-note {
+    font-size: 12px;
+    color: var(--drama-muted);
+    line-height: 1.8;
+    margin-bottom: 16px;
+}
+.drama-match-loading {
+    height: 100px;
+}
+.drama-match-rows {
+    max-height: 48vh;
+    overflow: auto;
+}
+.drama-match-rows section {
+    padding: 16px 0;
+    border-top: 1px solid var(--drama-line);
+}
+.drama-match-rows section > strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+.drama-match-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+}
+.drama-match-option > .ant-select {
+    width: 280px;
+}
+.drama-compose-empty .drama-drop {
+    background: var(--drama-workspace-panel);
+    border-radius: var(--drama-radius-card);
+    margin: 20px auto;
+    width: min(100% - 40px, 960px);
+}
+.drama-root.drama-compose {
+    background: var(--drama-workspace-bg);
+}
+.drama-root .drama-compose-main {
+    padding: 28px;
+}
+.drama-root .drama-compose-side,
+.drama-studio .drama-view-side {
+    background: var(--drama-workspace-panel);
+}
+.drama-studio .drama-cast-card {
+    border-radius: var(--drama-radius-card);
+    background: var(--drama-workspace-panel);
+    max-width: 420px;
+}
+.drama-studio .drama-cast-layout {
+    grid-template-columns: minmax(0, 1fr);
+}
+.drama-studio .drama-cast-layout.is-editing {
+    grid-template-columns: minmax(0, 1fr) 360px;
+}
+.drama-studio .drama-cast-layout .drama-view-head {
+    min-height: 76px;
+    border-bottom: 0;
+    padding: 16px 24px 8px;
+    gap: 16px;
+}
+.drama-studio .drama-cast-search {
+    width: 200px;
+    margin-left: auto;
+    border-radius: 999px;
+    background: var(--drama-workspace-panel);
+    border-color: var(--drama-line);
+}
+.drama-studio .drama-cast-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    gap: 20px;
+}
+.drama-studio .drama-cast-layout .drama-view-scroll {
+    padding: 12px 24px 24px;
+}
+.drama-studio .drama-cast-card-media {
+    aspect-ratio: 16 / 10;
+}
+.drama-studio .drama-cast-card-media img {
+    object-fit: cover;
+}
+.drama-studio .drama-cast-card[aria-current="true"] {
+    border-color: var(--drama-run);
+    box-shadow: none;
+}
+.drama-studio .drama-cast-hero {
+    aspect-ratio: 4 / 3;
+    max-height: 260px;
+}
+.drama-cast-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+.drama-cast-editor-head > button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--drama-muted);
+}
+.drama-studio .drama-cast-card-body strong {
+    font-size: 14px;
+    font-weight: 500;
+}
+.drama-studio .drama-cast-card-body span {
+    margin-top: 6px;
+    font-size: 12px;
+}
+.drama-studio .drama-cast-card-body {
+    padding: 12px;
+}
+.drama-library .drama-library-card {
+    border-radius: var(--drama-radius-card);
+    background: var(--drama-workspace-panel);
+}
+.drama-library .drama-root {
+    max-width: 1440px;
+    margin: 0 auto;
+}
+.drama-home-start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+    margin: 28px 0;
+}
+.drama-home-start .drama-drop {
+    margin: 0;
+    min-height: 330px;
+    width: 100%;
+    border: 1px solid var(--drama-line);
+    border-radius: var(--drama-radius-card);
+    background: var(--drama-workspace-panel);
+    padding: 36px 28px;
+}
+.drama-home-start .drama-drop h2 {
+    font-size: 24px;
+    font-weight: 500;
+}
+.drama-home-start .drama-drop > p {
+    max-width: 520px;
+}
+.drama-home-start .drama-drop-steps {
+    display: none;
+}
+.drama-home-flow {
+    border: 1px solid var(--drama-line);
+    background: var(--drama-workspace-panel);
+    border-radius: var(--drama-radius-card);
+    padding: 28px 24px;
+}
+.drama-home-flow h2 {
+    font-size: 18px;
+    margin: 12px 0 24px;
+}
+.drama-home-flow ol {
+    display: grid;
+    gap: 24px;
+    list-style: none;
+    padding: 0;
+}
+.drama-home-flow li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+.drama-home-flow li > svg {
+    color: var(--drama-run);
+    flex-shrink: 0;
+}
+.drama-home-flow strong {
+    font-size: 13px;
+    font-weight: 500;
+}
+.drama-home-flow p {
+    font-size: 11px;
+    color: var(--drama-muted);
+    line-height: 1.8;
+    margin-top: 6px;
+}
+.drama-home-projects-title {
+    font-size: 18px;
+    font-weight: 500;
+    margin-top: 24px;
+}
+.drama-studio .drama-banners {
+    flex-shrink: 0;
+}
+@media (min-width: 1600px) {
+    .drama-console {
+        grid-template-columns: 300px minmax(400px, 1fr) 320px;
+        grid-template-rows: minmax(260px, 1fr) 210px;
+    }
+}
+@media (max-width: 1100px) {
+    .drama-overview {
+        padding: 24px;
+    }
+    .drama-episode-card {
+        gap: 12px;
+        padding: 16px;
+    }
+    .drama-episode-poster {
+        width: 80px;
+        flex-basis: 80px;
+        height: 152px;
+    }
+    .drama-console {
+        grid-template-columns: 208px minmax(280px, 1fr) 264px;
+        grid-template-rows: minmax(300px, 1fr) 176px;
+    }
+    .drama-console.is-assets-collapsed {
+        grid-template-columns: 48px minmax(250px, 1fr) 240px;
+    }
+    .drama-studio .drama-nav {
+        gap: 14px;
+    }
+}
+@media (max-width: 900px) {
+    .drama-root.drama-studio {
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .drama-studio .drama-body,
+    .drama-studio .drama-overview {
+        min-width: 0;
+    }
+    .drama-home-start {
+        grid-template-columns: 1fr;
+    }
+    .drama-overview {
+        padding: 20px 14px;
+    }
+    .drama-overview-heading,
+    .drama-overview-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 16px;
+    }
+    .drama-overview-heading h2 {
+        font-size: 20px;
+    }
+    .drama-overview-actions {
+        flex-wrap: wrap;
+    }
+    .drama-overview-scope {
+        flex-wrap: wrap;
+    }
+    .drama-overview-scope button {
+        margin-left: 0;
+    }
+    .drama-overview-toolbar > .ant-input-affix-wrapper {
+        width: 100%;
+    }
+    .drama-overview-toolbar nav {
+        gap: 14px;
+        overflow-x: auto;
+    }
+    .drama-overview-toolbar nav button {
+        white-space: nowrap;
+    }
+    .drama-episode-cards {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    .drama-studio .drama-topbar {
+        height: auto;
+        min-height: 58px;
+        padding: 10px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+    }
+    .drama-studio .drama-topbar-title {
+        flex: 1;
+    }
+    .drama-studio .drama-topbar-title .drama-chip {
+        display: none;
+    }
+    .drama-studio .drama-nav {
+        order: 3;
+        grid-column: 1 / -1;
+        width: 100%;
+        height: 36px;
+        justify-content: center;
+        gap: 32px;
+    }
+    .drama-studio.is-episode-workspace .drama-topbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .drama-studio.is-episode-workspace .drama-nav {
+        gap: 20px;
+        overflow-x: auto;
+        justify-content: flex-start;
+    }
+    .drama-studio .drama-nav-item {
+        flex-shrink: 0;
+    }
+    .drama-studio .drama-cast-layout.is-editing {
+        grid-template-columns: minmax(0, 1fr);
+        overflow: auto;
+    }
+    .drama-studio .drama-cast-layout.is-editing > .drama-view-main {
+        display: none;
+    }
+    .drama-studio .drama-cast-search {
+        width: 100%;
+    }
+    .drama-studio .drama-body.is-script {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .drama-studio .is-script .drama-rail {
+        display: none;
+    }
+    .drama-studio .is-script .drama-mobile-tabs {
+        display: block;
+    }
+    .drama-studio .is-script[data-mobile-pane="episodes"] .drama-rail {
+        display: flex;
+    }
+    .drama-studio .is-script[data-mobile-pane="episodes"] .drama-main {
+        display: none;
+    }
+    .drama-studio .is-script .drama-ep-header,
+    .drama-studio .drama-scriptv-main {
+        padding: 16px;
+    }
+    .drama-studio .drama-ep-header > .drama-tabs {
+        overflow-x: auto;
+        width: 100%;
+        gap: 16px;
+    }
+    .drama-overview-actions > .ant-input-affix-wrapper {
+        width: 100%;
+    }
+    .drama-console .is-compact-prompt > .drama-sdx-editor {
+        flex: none;
+    }
+    .drama-body.is-console .drama-ep-header {
+        flex-wrap: wrap;
+        padding: 12px;
+    }
+    .drama-body.is-console .drama-ep-heading {
+        flex-basis: 100%;
+    }
+    .drama-body.is-console .drama-ep-header > .drama-tabs {
+        width: 100%;
+        overflow-x: auto;
+    }
+    .drama-studio .drama-banner {
+        flex-wrap: wrap;
+    }
+    .drama-studio .drama-banner-text {
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        overflow: visible;
+    }
+    .drama-studio .drama-banner-text > span {
+        white-space: normal;
+    }
+    .drama-body.is-console .drama-scroll {
+        display: block;
+        overflow-y: auto;
+    }
+    .drama-console,
+    .drama-console.is-assets-collapsed {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        padding: 8px;
+    }
+    .drama-console-assets {
+        max-height: 260px;
+        flex: none;
+    }
+    .drama-console.is-assets-collapsed .drama-console-assets {
+        height: 48px;
+    }
+    .drama-console-editor {
+        overflow: visible;
+        padding: 16px;
+    }
+    .drama-console-editor-content {
+        overflow: visible;
+        flex: none;
+    }
+    .drama-console-preview {
+        display: flex;
+        max-height: none;
+    }
+    .drama-console-video-stage {
+        min-height: 240px;
+    }
+    .drama-console-video-stage > .drama-sg-video {
+        max-height: 420px;
+    }
+    .drama-console-timeline {
+        min-height: 176px;
+        flex: none;
+    }
+    .drama-console-timeline > header small {
+        display: none;
+    }
+}
+@media (max-width: 1100px) {
+    .drama-studio .drama-scriptv:not(.is-source-hidden) {
+        grid-template-rows: minmax(240px, 1fr) minmax(200px, 36%);
+    }
+}
+@media (hover: none) {
+    .drama-console-assets .is-simple-references .drama-sdx-asset-actions {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-root *,
+    .drama-root *::before,
+    .drama-root *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
