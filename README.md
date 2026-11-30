@@ -39,6 +39,8 @@ bun run dev
 
 ## 部署
 
+个人媒体目录候选默认关闭。仅在 Platform 已具备 `studio-native.v1` 编辑表单、可选 0072 迁移和运行中的投影 worker 后，才对测试实例设置 `STUDIO_PERSONAL_PICKER_ENABLED=true`。宿主用固定版本的服务端 SDK 访问产品快照，不能改用 Console `/me` 端点。关闭开关并重新进入可恢复原目录；不删除偏好、草稿或已有任务。本次源码接入不代表共享站点已切换。
+
 源码热更新使用 `docker-compose.dev.yml`，源码构建使用 `docker-compose.local.yml` 或 `docker-compose.server.yml`。配置 `.env.example` 中的服务连接和 Platform 必填项后启动相应编排。
 
 受管发行入口为 `scripts/install-server-image.sh`、OceanWay 自有 Release、`docker-compose.deploy.yml` 和 Host Updater。Release、镜像与更新器摘要按同一版本固定。实际制品安装、升级和回退的验收状态登记于 FS-STUDIO-001／WP-STUDIO-020。

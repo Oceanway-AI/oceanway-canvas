@@ -458,6 +458,17 @@ paths:
                                     default: ""
         "401":
           $ref: "#/components/responses/Error"
+  /model-catalog/media-snapshot:
+    get:
+      summary: 当前个人会话的 Studio 图片和视频编辑目录
+      parameters:
+        - { name: base_revision, in: query, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+      responses:
+        '200': { description: 产品身份和会话校验后的完整、差量或同版快照；表单绑定只用于界面，不授权提交 }
+        '400': { description: 不支持工作区或无效查询 }
+        '401': { description: 未登录 }
+        '403': { description: 作用域不可用 }
+        '503': { description: 目录尚未就绪 }
   /model-catalog/summaries:
     get:
       tags: [ models ]

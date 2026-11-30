@@ -1,4 +1,5 @@
 import { getFeatureAvailability, type AuthSessionPayload } from "@/services/api/auth";
+import { clearStudioPicker, readStudioPicker } from "@/services/api/personal-media-picker";
 import { projectImageParameters, imageParametersForSpec } from "./image-parameters";
 import { getModelCatalog, getModelCatalogPage, getModelCatalogDetail, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
 import { platformModelVersion } from "@/lib/platform-models";
@@ -56,7 +57,10 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     catalogEpoch++;
     catalogDetails.clear();
     useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false });
-    if (!payload.user) clearPickerPreview("studio");
+    if (!payload.user) {
+        clearPickerPreview("studio");
+        clearStudioPicker();
+    }
     withUserScopedPersistenceSuppressed(() => useConfigStore.getState().invalidateSystemChannels());
     const previousUserId = useUserStore.getState().user?.id || "";
     const nextUserId = payload.user?.id || "";
@@ -98,7 +102,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     await switchUserStorageScope(payload.user?.id);
     if (!isCurrentSession(generation, nextUserId)) return;
     if (payload.user && payload.provider === "platform") {
-        firstPage = getModelCatalogPage();
+        firstPage = firstPersonalCatalog(generation, nextUserId);
         // The request can reject before local preferences finish hydrating.
         void firstPage.catch(() => undefined);
     }
@@ -156,8 +160,10 @@ async function hydrateUserSessionData(payload: AuthSessionPayload, generation: n
     // Read the catalog independently of asset/project initialization.
     useConfigStore.getState().invalidateSystemChannels();
     hydratingCatalogGeneration = null;
-    if (userId) void refreshCurrentSessionCatalog(generation, userId, !persistedConfig, firstPage).catch(() => undefined);
-    else useModelCatalogStore.setState({ status: "idle", error: null });
+    if (userId) {
+        const ready = refreshCurrentSessionCatalog(generation, userId, !persistedConfig, firstPage).catch(() => undefined);
+        if (useUserStore.getState().workspaceContext?.completeMediaPicker && /\/(?:create|canvas)(?:\/|$)/.test(window.location.pathname)) await ready;
+    } else useModelCatalogStore.setState({ status: "idle", error: null });
 
     if (userId) {
         await initializeRemoteUserDataSession(userId);
@@ -201,6 +207,38 @@ export function refreshSystemChannels(): Promise<void> {
     const userId = useUserStore.getState().user?.id || "";
     if (!userId || hydratingCatalogGeneration === sessionGeneration) return Promise.resolve();
     return refreshCurrentSessionCatalog(sessionGeneration, userId);
+}
+
+async function firstPersonalCatalog(generation: number, userId: string): Promise<ModelCatalogResponse> {
+    const ctx = useUserStore.getState().workspaceContext;
+    if (!ctx?.completeMediaPicker || ctx.workspaceKind !== "personal") return getModelCatalogPage();
+    const current = () => isCurrentSession(generation, userId) && useUserStore.getState().workspaceContext?.pickerSession === ctx.pickerSession;
+    async function textCatalog() {
+        const models: PublicChannelCatalog["models"] = [],
+            cursors = new Set<string>(),
+            names = new Set<string>();
+        let cursor = "",
+            revision = "";
+        for (;;) {
+            if (!current() || cursors.has(cursor) || cursors.size >= 256) throw new Error("模型目录分页响应无效");
+            cursors.add(cursor);
+            const page = await getModelCatalogPage(cursor, { model_type: "text" });
+            const channel = page.channels?.[0];
+            if (page.source !== "platform" || page.channels?.length !== 1 || channel?.id !== "oceanway-platform" || !page.catalogRevision || (revision && page.catalogRevision !== revision)) throw new Error("模型目录响应无效");
+            revision = page.catalogRevision;
+            for (const m of channel.models) {
+                if (m.platform?.model_type !== "text" || names.has(m.modelKey)) throw new Error("模型目录分页包含重复型号");
+                names.add(m.modelKey);
+                models.push(m);
+            }
+            if (!page.hasMore) return { ...page, channels: [{ ...channel, models }] };
+            if (!page.nextCursor) throw new Error("模型目录分页响应无效");
+            cursor = page.nextCursor;
+        }
+    }
+    const [text, media] = await Promise.all([textCatalog(), readStudioPicker(userId, ctx.pickerSession ?? "", current)]);
+    if (!current()) throw new Error("账号会话或目录已切换");
+    return { ...text, channels: [{ ...text.channels[0], models: [...media, ...text.channels[0].models] }] };
 }
 
 function refreshCurrentSessionCatalog(generation: number, userId: string, initializeDefaults = false, firstPage?: Promise<ModelCatalogResponse>, continuePages = true): Promise<void> {
@@ -249,7 +287,7 @@ function refreshCurrentSessionCatalog(generation: number, userId: string, initia
                 writePickerPreview(scope, rows);
             }
             useModelCatalogStore.setState({ status: "ready", error: null, preview: [], hasMore: Boolean(catalog.hasMore) });
-            if (firstPage) void preloadStartupText(generation, userId, catalogEpoch, savedText).catch(() => undefined);
+            if (firstPage && !workspaceContext?.completeMediaPicker) void preloadStartupText(generation, userId, catalogEpoch, savedText).catch(() => undefined);
             if (catalog.source === "platform" && continuePages) void loadRemainingModelCatalog().catch(() => undefined);
         } catch (error) {
             if (!isCurrentSession(generation, userId)) return;
@@ -285,7 +323,7 @@ function refreshCurrentSessionCatalog(generation: number, userId: string, initia
 async function loadPlatformCatalog(generation: number, userId: string, cursor = "", firstPage?: Promise<ModelCatalogResponse>): Promise<ModelCatalogResponse> {
     const epoch = catalogEpoch;
     const revision = cursor ? catalogSnapshot?.catalogRevision : undefined;
-    const page = await (firstPage ?? getModelCatalogPage(cursor));
+    const page = await (firstPage ?? (cursor ? getModelCatalogPage(cursor, useUserStore.getState().workspaceContext?.completeMediaPicker ? { model_type: "text" } : undefined) : firstPersonalCatalog(generation, userId)));
     if (!isCurrentSession(generation, userId) || epoch !== catalogEpoch) throw new Error("账号会话或目录已切换");
     if (page.source !== "platform" || !page.catalogRevision || !Array.isArray(page.channels)) throw new Error("模型目录摘要响应无效");
     if (revision && revision !== page.catalogRevision) throw Object.assign(new Error("模型目录已更新，请重新加载"), { status: 409 });

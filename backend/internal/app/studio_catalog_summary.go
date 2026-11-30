@@ -40,6 +40,28 @@ func studioCatalogError(err error) error {
 	return mapped
 }
 
+func (s *Service) StudioMediaPicker(ctx context.Context, session platformclient.SessionContext, user *model.User, base string) (*platformclient.MediaPickerDelta, *platformclient.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	scope, response, err := s.StudioWorkspaceContext(ctx, session, user, "", "", nil)
+	if err != nil {
+		return nil, response, err
+	}
+	if !scope.Supported || scope.WorkspaceKind != "personal" || scope.UserID != user.ID {
+		return nil, response, NewAppError(403, "当前空间不支持个人模型目录")
+	}
+	result, err := s.studioPlatform.Client.MediaPicker(ctx, session, base)
+	if response != nil {
+		result.Response.AppendCookies(response.Header)
+	} else {
+		response = result.Response
+	}
+	if err != nil {
+		return nil, response, studioCatalogError(err)
+	}
+	return &result.Data, response, nil
+}
+
 func studioReadCatalogSummaries(query platformclient.ModelSummaryQuery, read func(platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error), match func(platformclient.ModelSummary) bool) ([]platformclient.ModelSummary, string, error) {
 	items := []platformclient.ModelSummary{}
 	revision := ""

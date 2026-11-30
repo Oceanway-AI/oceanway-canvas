@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
 	"github.com/gin-gonic/gin"
+	"net/url"
 	"strconv"
 	"yingce/backend/internal/platformintegration"
 	"yingce/backend/internal/service"
@@ -24,6 +25,27 @@ func studioCatalogReadHeaders(c *gin.Context, response *platformclient.Response,
 }
 
 func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
+	api.GET("/model-catalog/media-snapshot", func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Header("Cache-Control", "private, no-store")
+		q, e := url.ParseQuery(c.Request.URL.RawQuery)
+		if e != nil || len(q) > 1 || len(q) > 0 && (len(q["base_revision"]) != 1 || len(q.Get("base_revision")) != 64) {
+			failService(c, service.BadAuthRequest("模型目录查询参数无效"))
+			return
+		}
+		result, res, err := svc.StudioMediaPicker(c.Request.Context(), platformintegration.Session(c.Request), user, q.Get("base_revision"))
+		studioCatalogReadHeaders(c, res, err)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, result)
+	})
 	api.GET("/model-catalog/summaries", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		if _, err := currentUser(c, svc); err != nil {

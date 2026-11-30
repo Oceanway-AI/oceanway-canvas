@@ -3,7 +3,7 @@ import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { History, Maximize2, PenLine } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
@@ -71,7 +71,7 @@ import {
 import { loadCreationRuntime, type CreationRuntime } from "./creation-runtime-loader";
 import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } from "./creation-library";
 import { defaultCreationMode, modeLabels, type CreationConversation, type CreationMessage, type CreationMode, type CreationRetryContext, type CreationSettings, type CreationShotRailEntry, type CreationStatus } from "./creation-types";
-import { studioCreationOutputSnapshot } from "./creation-conversations";
+import { creationEntry, studioCreationOutputSnapshot } from "./creation-conversations";
 import {
     attachCreationTaskContexts,
     completedCreationGenerationTask,
@@ -138,6 +138,11 @@ function writeComposerPref(key: string, value: boolean) {
 }
 
 export default function CreatePage() {
+    const location = useLocation();
+    return <CreationPageSession key={location.key} />;
+}
+
+function CreationPageSession() {
     const { t } = useTranslation();
     const [agentMode, setAgentMode] = useState(false);
     const { message: toast, modal } = App.useApp();
@@ -165,11 +170,14 @@ export default function CreatePage() {
     const displayName = useUserStore((state) => state.user?.displayName || state.user?.username || "创作者");
     const userSessionHydrated = useUserStore((state) => state.hydrated);
     const activeConversationScope = getActiveUserScope();
-    const initialConversationSnapshot = userSessionHydrated ? readCreationConversationSnapshot<CreationConversation>(activeConversationScope) : null;
+    const entry = useMemo(() => ({ scope: activeConversationScope, fresh: newConversation(), requested: new URLSearchParams(window.location.search).get("conversation") }), [activeConversationScope]);
+    const initialRows = userSessionHydrated ? readCreationConversationSnapshot<CreationConversation>(activeConversationScope) : null;
+    const initialSelection = initialRows && (!entry.requested || initialRows.some((r) => r.id === entry.requested)) ? creationEntry(initialRows, entry.requested, entry.fresh) : null;
+    const initialConversationSnapshot = initialSelection?.rows;
     const [conversations, setConversations] = useState<CreationConversation[]>(() => initialConversationSnapshot || []);
     const conversationsRef = useRef<CreationConversation[]>(initialConversationSnapshot || []);
     const persistedIntentRef = useRef<CreationConversation[] | null>(null);
-    const [activeId, setActiveId] = useState(() => initialConversationSnapshot?.[0]?.id || "");
+    const [activeId, setActiveId] = useState(() => initialSelection?.active.id || "");
     const activeIdRef = useRef(activeId);
     const [hydrated, setHydrated] = useState(() => Boolean(initialConversationSnapshot?.length));
     const [conversationStorageReady, setConversationStorageReady] = useState(false);
@@ -264,7 +272,7 @@ export default function CreatePage() {
         [attachments, config, preferredImageProfile, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, videoQuality],
     );
     const preferredNativeProfile = mode === "image" || mode === "video" ? nativeMediaProfile(config, preferredModel) : undefined;
-    const candidateModel = !preferredModel || preferredNativeProfile ? preferredModel : resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
+    const candidateModel = platformIdentity || !preferredModel || preferredNativeProfile ? preferredModel : resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
     const selectedModel = availableModels.includes(candidateModel) ? candidateModel : "";
     const detailPending = platformModelDetailPending(config, selectedModel);
     const imageProfile = useMemo(() => (selectedModel && !detailPending ? modelCapabilityConfigFor(config, selectedModel).image : undefined), [config, selectedModel, detailPending]);
@@ -411,10 +419,12 @@ export default function CreatePage() {
         const cached = readCreationConversationSnapshot<CreationConversation>(scope);
         setConversationStorageReady(false);
         setConversationStorageError("");
-        if (cached?.length) {
-            conversationsRef.current = cached;
-            setConversations(cached);
-            setActiveId((current) => (cached.some((item) => item.id === current) ? current : cached[0].id));
+        const requested = new URLSearchParams(window.location.search).get("conversation");
+        if (cached?.length && (!requested || cached.some((r) => r.id === requested))) {
+            const selected = creationEntry(cached, requested, entry.fresh);
+            conversationsRef.current = selected.rows;
+            setConversations(selected.rows);
+            setActiveId(selected.active.id);
             setConversationScope(scope);
             setConversationStorageError("");
             setHydrated(true);
@@ -427,11 +437,12 @@ export default function CreatePage() {
         void loadCreationConversations<CreationConversation>()
             .then((stored) => {
                 if (cancelled || getActiveUserScope() !== scope || (useUserStore.getState().user?.id || null) !== userId) return;
-                const next = cached?.length ? mergeCreationConversationSnapshot(cached, stored || []) : stored?.length ? stored : [newConversation()];
+                const merged = mergeCreationConversationSnapshot(conversationsRef.current, stored || []);
+                const { rows: next, active } = creationEntry(merged, new URLSearchParams(window.location.search).get("conversation"), entry.fresh);
                 conversationsRef.current = next;
                 writeCreationConversationSnapshot(scope, next);
                 setConversations(next);
-                setActiveId((current) => (next.some((item) => item.id === current) ? current : next[0].id));
+                setActiveId(active.id);
                 setConversationScope(scope);
                 setConversationStorageError("");
                 setConversationStorageReady(true);
@@ -445,7 +456,14 @@ export default function CreatePage() {
         return () => {
             cancelled = true;
         };
-    }, [userId, userSessionHydrated, conversationLoadAttempt]);
+    }, [userId, userSessionHydrated, conversationLoadAttempt, entry]);
+
+    useEffect(() => {
+        if (!conversationStorageReady || conversationScope !== activeConversationScope || !activeId) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set("conversation", activeId);
+        window.history.replaceState(window.history.state, "", url);
+    }, [activeId, conversationStorageReady, conversationScope, activeConversationScope]);
 
     useEffect(() => () => abortRef.current?.abort(), []);
 

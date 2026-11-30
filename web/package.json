@@ -17,7 +17,6 @@
         "lint": "eslint src test"
     },
     "dependencies": {
-        "@oceanway/model-picker": "file:vendor/oceanway-model-picker-0.1.5.tgz",
         "@ant-design/icons": "^6.3.2",
         "@ant-design/x": "^2.9.0",
         "@cfworker/json-schema": "4.1.1",
@@ -31,6 +30,7 @@
         "@lobehub/icons": "5.16.0",
         "@mediapipe/tasks-vision": "^1.0.1",
         "@noble/hashes": "2.0.1",
+        "@oceanway/model-picker": "./vendor/oceanway-model-picker-0.1.6.tgz",
         "@react-three/drei": "^10.7.7",
         "@react-three/fiber": "^9.6.1",
         "@streamdown/code": "^1.1.1",
