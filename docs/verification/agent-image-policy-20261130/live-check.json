@@ -1,0 +1,105 @@
+{
+  "generation_posts": 0,
+  "pages": [
+    {
+      "status": 200,
+      "count": 13,
+      "has_more": true,
+      "elapsed_ms": 2059
+    },
+    {
+      "status": 200,
+      "count": 15,
+      "has_more": true,
+      "elapsed_ms": 2102
+    },
+    {
+      "status": 200,
+      "count": 13,
+      "has_more": true,
+      "elapsed_ms": 1998
+    },
+    {
+      "status": 200,
+      "count": 12,
+      "has_more": true,
+      "elapsed_ms": 2056
+    },
+    {
+      "status": 200,
+      "count": 3,
+      "has_more": false,
+      "elapsed_ms": 1733
+    }
+  ],
+  "models": [
+    {
+      "name": "claude-fable-5",
+      "summary_status": 200,
+      "detail_status": 200,
+      "stale_status": 409,
+      "stale_reason": "catalog_revision_conflict",
+      "policy": {
+        "max_images_per_inspection": 16,
+        "max_image_observations_per_run": 16,
+        "max_source_image_bytes": 33554432,
+        "max_encoded_images_bytes": 33554432,
+        "max_request_bytes": 33554432
+      },
+      "text_revision": "e5b669e9d14fde9af653344e4090caa62d12c9229eea9ddcaee6aa7b2da081ae",
+      "detail_elapsed_ms": 1001
+    },
+    {
+      "name": "gemini-2.5-flash-thinking",
+      "summary_status": 200,
+      "detail_status": 200,
+      "stale_status": 409,
+      "stale_reason": "catalog_revision_conflict",
+      "policy": {
+        "max_images_per_inspection": 16,
+        "max_image_observations_per_run": 16,
+        "max_source_image_bytes": 33554432,
+        "max_encoded_images_bytes": 33554432,
+        "max_request_bytes": 33554432
+      },
+      "text_revision": "6910411f2f487c4e7f87cf8fda6d3b076594c1c4cc45008d812fefdea8043932",
+      "detail_elapsed_ms": 967
+    },
+    {
+      "name": "gemini-3-flash-preview",
+      "summary_status": 200,
+      "detail_status": 200,
+      "stale_status": 409,
+      "stale_reason": "catalog_revision_conflict",
+      "policy": {
+        "max_images_per_inspection": 16,
+        "max_image_observations_per_run": 16,
+        "max_source_image_bytes": 33554432,
+        "max_encoded_images_bytes": 33554432,
+        "max_request_bytes": 33554432
+      },
+      "text_revision": "5096c7778af86ffe7f4c77dd3c0434d924b1a4b6136ab67d69aa668ccff8ca2d",
+      "detail_elapsed_ms": 962
+    },
+    {
+      "name": "gpt-6.2-sol",
+      "summary_status": 200,
+      "detail_status": 200,
+      "stale_status": 409,
+      "stale_reason": "catalog_revision_conflict",
+      "policy": {
+        "max_images_per_inspection": 16,
+        "max_image_observations_per_run": 16,
+        "max_source_image_bytes": 33554432,
+        "max_encoded_images_bytes": 33554432,
+        "max_request_bytes": 33554432
+      },
+      "text_revision": "00e451ccb1a31c3e744655bcd760a21a719abf7a68669281d6faaf3008d26860",
+      "detail_elapsed_ms": 962
+    }
+  ],
+  "logout_status": 200,
+  "revoked_session_status": 401,
+  "catalog_revision": "95faedd41b6c2c75e404b692b695ba31b097157e3a7e5414c096c89a057c254a",
+  "total_text_models": 56
+}

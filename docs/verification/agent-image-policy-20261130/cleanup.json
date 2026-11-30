@@ -1,0 +1,1 @@
+{"deleted_successful_staging": ["/opt/oceanway-test/releases/studio-policy-c261a36ad09f/studio-server", "/opt/oceanway-test/releases/studio-policy-c261a36ad09f/web-delta.tar.gz", "/opt/oceanway-test/releases/studio-policy-c261a36ad09f/web-delta"], "free_before": 33176117248, "free_after": 33250287616, "current_rollback_images_retained": true}
