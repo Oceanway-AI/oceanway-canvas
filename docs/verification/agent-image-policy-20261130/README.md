@@ -23,6 +23,9 @@
 - 真实TLS固定PNG三协议，policy-only和legacy两路径均携带真实像素；外账号、过期、不符摘要拒绝。
 - source/dataURL/最终JSON独立边界、17图历史不误裁、旧显式0/小单图限制、Pi白名单/混合工具flush通过。
 - 完整handler/platformintegration测试及Agent域测试、vet/build通过。
+- 候选依赖组合的完整verify-before-push脚本：13项、0失败、378.4秒；
+  前端3275项/75121断言，Chrome E2E76断言，后端app4分片及rest全部通过。
+  本机没有golangci-lint，由正式提交的远端CI补验；这批使用GOWORK，不冒充正式SDK验证。
 - 独立只读审阅发现更严政策per-inspection=1/run=2下pending聚合误拒第二次工具调用；
   修复后新增同批两次单图成功、第三次拒绝及legacy更严保护的race用例通过（6.903秒）。
 
