@@ -40,7 +40,13 @@ bun run vite --config tools/drama-preview/vite.config.ts
 | 构建 | `bun run build` 包含 TypeScript 通过，Vite 14.44 秒；保留既有大包和动态导入提醒 |
 | UI 检查 | `bun run lint` 通过；最终刷新后浏览器 warn/error 为空 |
 
-历史浏览器输出与构建/专项日志在本机验收缓存保留；随分支提供视觉对照截图及浏览器最终 JSON。推送前按照根 AGENTS 执行 `bun scripts/verify-before-push.mjs --jobs 4`，其原始输出位于忽略的 `.local/cache/verify/`；实际总结另在交付回复和关联过程记录中登记。
+历史浏览器输出与构建/专项日志在本机验收缓存保留；随分支提供视觉对照截图及浏览器最终 JSON。
+
+2026-12-01 在干净提交 `599e77f92a84bdf5c86d2ddc0e0d167d5c8bf9c7` 上执行推送前脚本。第一次并行4项中，登录测试的子进程30秒超时；单独复跑6项通过。降低并发后再次执行 `bun scripts/verify-before-push.mjs --jobs 2`，实际总结为 **共4项，失败2项，用时239.8s（并行2）**：typecheck和lint通过；format遇到Git子进程异常，随后用相同base/head单独重跑通过；完整test在21条断言失败后因Windows Bun v1.3.14 segmentation fault退出，无法取得完整套件结论。原始输出保存在忽略的 `.local/cache/verify/`，摘要见 [push-checks.json](push-checks.json)。
+
+这21条失败分布在11个未修改的测试文件；已核对相关Agent、画布、同步和工作流文件与基线无差异。部分静态断言期待LF而工作树为CRLF，另有超时、同步行为及shell脚本失败，不能将全部失败归为同一原因。本轮没有修订这些测试或无关模块。本轮短剧专项在同一提交再次执行为14 pass、0 fail。
+
+因此本交付只上传功能分支，不宣称全量质量检查通过。仓库现有Quality工作流只在PR、特定旧分支或手动调用触发；镜像发布只由main、版本tag或手动调用触发。本次功能分支上传不触发这两项，不创建发布tag或合并main。正式合并前须在支持环境补完质量检查。
 
 ## 未覆盖与接续
 
