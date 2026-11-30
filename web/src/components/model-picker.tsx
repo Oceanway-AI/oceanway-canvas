@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { Popover } from "antd";
 import { publishedReferenceCapacity } from "@/lib/platform-native-media";
 import { ModelPickerPanel } from "@oceanway/model-picker";
@@ -142,6 +142,7 @@ export function ModelPicker({
             return;
         }
         onChange(readySelection.model);
+        setOpen(false);
     }, [config, modelDisabledReason, onChange, options, readySelection, selectionRequirements]);
     const selectModel = async (model: string) => {
         const request = ++detailRequest.current;
@@ -415,14 +416,13 @@ export function ModelPicker({
                     className={cn("canvas-composer-model-picker", fullWidth ? "w-full" : "min-w-36 max-w-full", className)}
                     aria-haspopup="dialog"
                     aria-expanded={open}
+                    aria-busy={selectionLoading}
                     aria-label={placeholder}
                     title={current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder}
                     onKeyDown={handleTriggerKeyDown}
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-2">
-                        <span className="canvas-model-picker-trigger-icon">
-                            <ModelIcon config={config} model={current} />
-                        </span>
+                        <span className="canvas-model-picker-trigger-icon">{selectionLoading ? <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ModelIcon config={config} model={current} />}</span>
                         <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
                             {current ? (
                                 adaptiveTrigger && currentLabelParts ? (

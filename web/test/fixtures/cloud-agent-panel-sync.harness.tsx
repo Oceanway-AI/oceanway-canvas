@@ -292,6 +292,48 @@ async function mount(initial: CloudAgentConversation, cloud: CloudAgentConversat
     };
 }
 afterAll(() => dom.happyDOM.abort());
+test.each(["completed", "running"] as const)("Platform default does not overwrite the explicit Agent model: %s", async (status) => {
+    const initial = chat("platform-selection", makeRun("first", status));
+    const mounted = await mount(initial, [initial]);
+    try {
+        await act(async () => {
+            const channels = [
+                createModelChannel({
+                    id: "oceanway-platform",
+                    scope: "system",
+                    models: ["default-text", "chosen-text"],
+                    modelDetails: ["default-text", "chosen-text"].map((model) => ({
+                        model,
+                        capability: "text",
+                        channelModelId: model,
+                        platform: { model_name: model, model_type: "text", state: "detail", is_default: model === "default-text", price: { status: "available", version: "p1", rates: {} } },
+                    })),
+                }),
+            ];
+            useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels } }).config });
+            useUserStore.setState({ platformIdentity: true });
+        });
+        expect(modelPicker.value).toBe("oceanway-platform::default-text");
+        await act(async () => modelPicker.onChange("oceanway-platform::chosen-text"));
+        expect(modelPicker.value).toBe("oceanway-platform::chosen-text");
+        await persist();
+        expect(local.find((item) => item.id === activeId)?.model).toBe("oceanway-platform::chosen-text");
+        if (status === "running") {
+            expect(sendInputs).toHaveLength(0);
+            expect(subscriptions.at(-1)?.id).toBe("first");
+            return;
+        }
+        await act(async () => composer.onPromptChange("Use my selected model"));
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs[0]).toMatchObject({ channelId: "oceanway-platform", channelModelKey: "chosen-text" });
+    } finally {
+        await mounted.close();
+        useUserStore.setState({ platformIdentity: false });
+    }
+});
 function configureModels(ambiguous: boolean) {
     const entry = (id: string, model: string, price: number) => createModelChannel({ id, scope: "system", models: [model], modelDetails: [{ model, channelModelId: `${id}-${model}`, capability: "text" }] });
     const channels = [entry("paid-channel", "paid-model", 10_000_000), entry("local-test", "local-agent-test", 0), ...(ambiguous ? [entry("another-test", "local-agent-test", 0)] : [])];

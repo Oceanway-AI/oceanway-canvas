@@ -385,6 +385,46 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         expect(useConfigStore.getState().config.channels[0].modelDetails?.[0].platform?.state).toBe("summary");
     });
 
+    test.each(["success", "failure"] as const)("text selection shows pending state and commits only validated detail: %s", async (outcome) => {
+        loadCatalog = async () => textCatalog("next-model");
+        await refreshSystemChannels();
+        const response = deferred<unknown>();
+        loadDetail = () => response.promise;
+        const selected: string[] = [];
+        function Picker() {
+            const config = useConfigStore((state) => state.config);
+            return createElement(ModelPicker, { config, capability: "text", onChange: (model: string) => selected.push(model) });
+        }
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        try {
+            await act(async () => root.render(createElement(Picker)));
+            const trigger = host.querySelector<HTMLButtonElement>("button")!;
+            await act(async () => trigger.click());
+            await act(async () => document.querySelector<HTMLButtonElement>("[data-model-picker-item]")!.click());
+            expect(trigger.getAttribute("aria-busy")).toBe("true");
+            expect(selected).toEqual([]);
+            await act(async () => {
+                if (outcome === "success") response.resolve({ model: textCatalog("next-model", "detail").channels[0].models[0] });
+                else response.reject(new Error("目录暂不可用"));
+                await response.promise.catch(() => {});
+            });
+            expect(trigger.getAttribute("aria-busy")).toBe("false");
+            if (outcome === "success") {
+                expect(selected).toEqual(["platform::next-model"]);
+                expect(trigger.getAttribute("aria-expanded")).toBe("false");
+            } else {
+                expect(selected).toEqual([]);
+                expect(trigger.getAttribute("aria-expanded")).toBe("true");
+                expect(document.querySelector('[role="alert"]')?.textContent).toContain("目录暂不可用");
+            }
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+        }
+    });
+
     test("the picker rechecks availability after detail arrives before changing selection", async () => {
         loadCatalog = async () => mediaCatalog("video-model");
         await refreshSystemChannels();

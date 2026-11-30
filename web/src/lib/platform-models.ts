@@ -23,6 +23,7 @@ export type PlatformModel = {
     display_vendor?: string;
     presentation?: PlatformModelPresentation;
     content?: {
+        text_capability?: { context_window_tokens: number; max_output_tokens: number; max_images: number; max_image_bytes: number };
         model_series?: string;
         logical_model?: string;
         display_name?: string;

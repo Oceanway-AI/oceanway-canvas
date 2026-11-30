@@ -112,7 +112,7 @@ import { loadCloudAgentConversation, mergeCloudAgentConversations, refreshCloudA
 import { canvasCloudAgentConversation, cloudAgentFollowDecision } from "@/lib/canvas/cloud-agent-follow";
 import { resolveCloudAgentModel } from "@/lib/canvas/cloud-agent-model-restore";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
-import { modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
+import { imageInspectionUnavailableReason, modelSupportsImageInspection, selectImageInspectionModel } from "@/lib/canvas/image-to-previs-agent";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -1466,7 +1466,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         const settings = outboxItem ? outboxItem.settings : currentRunSettings();
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
-            if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
+            if (options?.requiresVision && !effectiveModel) throw new Error(imageInspectionUnavailableReason(config, selectedModel));
             const pending = pendingSubmission.current;
             // 目录已读到就以技能库为准，防止刷新与发送之间带出失效 ID。
             const usableSkillIds = skillCatalogReady ? reconcileSkillSelection(settings.skillIds, installedSkills).skillIds : settings.skillIds;
@@ -1900,9 +1900,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     };
 
     const setModel = (model: string) => {
-        setRestoredModel(null);
+        // A conversation selection overrides account defaults, including after a catalog refresh.
+        setRestoredModel(model);
         updateConfig("textModel", model);
         updateConfig("model", model);
+        if (model !== selectedModel) void appMessage.success(`已选择 ${modelOptionName(model)}${running ? "，下一轮生效" : ""}`);
     };
 
     const canSwitchConversation = () => {
@@ -2243,7 +2245,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                             ) : null
                         }
                     >
-                        {visionCandidate ? "当前模型不能看图" : "当前模型不能看图，请在模型能力设置里给一个文本模型开启图片输入"}
+                        {imageInspectionUnavailableReason(config, selectedModel)}
                     </AgentContextChip>
                 ) : null}
                 {longTextVisible && longTextOffer ? (
