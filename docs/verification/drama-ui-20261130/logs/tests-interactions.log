@@ -1,0 +1,25 @@
+bun test v1.3.14 (0d9b296a)
+
+src\lib\drama\asset-match.test.ts:
+(pass) asset reference completion > does not tag names spoken in dialogue [2.60ms]
+(pass) asset reference completion > matches action and aliases, excluding offscreen and dialogue-only mentions [0.32ms]
+(pass) asset reference completion > long names do not select shorter names; duplicate names need selection [0.15ms]
+(pass) asset reference completion > keeps an existing look instead of adding the base actor [0.29ms]
+(pass) asset reference completion > keeps uploaded image identity when adding casts shifts reference numbers [0.32ms]
+(pass) asset reference completion > is idempotent after saving [0.12ms]
+(pass) asset reference completion > refuses a stale or conflicting manual tag without silently relinking it [0.60ms]
+(pass) asset reference completion > refuses conflicting aliases in selected assets [0.27ms]
+(pass) asset reference completion > does not match Latin names embedded in other words [0.20ms]
+(pass) asset reference completion > enforces native reference and prompt size limits [1.88ms]
+
+src\lib\drama\asset-prompt.test.ts:
+(pass) asset prompt preview renders every variable and collapses empty sentences [0.27ms]
+(pass) asset prompt preview reports unknown variables once [0.25ms]
+
+src\lib\drama\storyboard.test.ts:
+(pass) parses free-form episode durations [0.32ms]
+(pass) storyboard rules mirror the backend [0.50ms]
+
+ 14 pass
+ 0 fail
+Ran 14 tests across 3 files. [90.00ms]

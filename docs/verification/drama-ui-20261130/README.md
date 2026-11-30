@@ -14,7 +14,11 @@
 
 TC-DU-15 v1.0和五项保真结论见[当前设计QA](../../../design-qa.md)。`all-compare-console.jpg`、`all-compare-hover.jpg`、`all-compare-home.jpg`及四张`all-focus-*.jpg`为原尺寸组合对照；`all-target-*.jpg`包含其它页面/弹层、1098深浅、932常规和390移动证据。最后浏览器warn/error为空。预览仍是隔离HTTP夹具，未接真实生成，用户`.local/drama-preview/state.json`未重置。
 
-短剧专项最终14 pass/0 fail；最终构建及推送前检查结果单独记录于本批次JSON。功能分支的上传不扩大为正式短剧启用或全业务验收。
+源码提交 `727fdf878b5572091c3fdccd1479ef0bdbc7d101` 已上传原功能分支。最终 `bun run build` 含TypeScript通过，Vite 8.40秒；短剧专项14 pass/0 fail。干净提交执行 `bun scripts/verify-before-push.mjs --jobs 2`，总结为“共 4 项，失败 1 项，用时 218.2s（并行 2）”：format、typecheck、lint通过，完整test出现23条失败记录（含子进程），随后Windows Bun 1.3.14 segmentation fault、退出3，未完成全量测试。格式测试中的2条超时单独复跑9 pass/0 fail，不替代完整test结论。
+
+失败测试与相关Agent/画布/同步模块未在本批次修改；没有把全部失败归为同一根因。仅交付当前不触发CI的功能分支，未建PR、合并main、打tag或部署。正式合并前仍须在支持环境完成完整质量检查；真实身份、生成与PG/Redis未联验。摘要见[本批次检查](interaction-checks.json)，源码和32张当前截图摘要见[本批次清单](interaction-manifest.json)，旧manifest/push-checks仅代表历史版本。
+
+Docs流程登记close通过；redirects与registry通过，docs:test仍为29通过/25项Windows symlink EPERM，docs:check仍为9个已有Platform文档front matter解析失败。保留共享Docs工作树，规范未提交或发布。上述工程检查与本机UI复验分别记录。
 
 ## 历史 v1.3 固定版本与范围
 

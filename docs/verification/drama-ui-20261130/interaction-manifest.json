@@ -1,0 +1,208 @@
+{
+  "batch": "2026-12-01-v1.4",
+  "sourceCommit": "727fdf878b5572091c3fdccd1479ef0bdbc7d101",
+  "previousDelivery": "29dbfbade65f590b4a804210673919e3e060e619",
+  "nativeBaseline": "96d83a6b05843478168b6d156fdfe9eb4f468148",
+  "visualSourceCommit": "73f7d7ecaf770a9680e874d6e997943bc139e8c9",
+  "specs": {
+    "case": "TC-DU-15 v1.0",
+    "WP": "WP-STUDIO-021 v1.4",
+    "FS": "FS-STUDIO-002 v1.4",
+    "PRD": "PDOC-STUDIO-03-002 v2.5"
+  },
+  "scope": "Native React UI and isolated local HTTP preview; no real generation or production verification",
+  "files": [
+    {
+      "path": "web/src/pages/projects/create.tsx",
+      "sha256": "b6696e8c1066ca87341db8fd0a7dcf2dc644f01054de754ad536ef3ab41b56e7"
+    },
+    {
+      "path": "web/src/pages/projects/detail.tsx",
+      "sha256": "b6bf91f8451c6018569f2d5a949ee1b4bfd05a43b342a88ee74df76497baa176"
+    },
+    {
+      "path": "web/src/pages/projects/drama-model-picker.tsx",
+      "sha256": "1a8d09e0cb7ce1ad113b923de3d713090cf01f1f31a223c2c3343d5457a301ca"
+    },
+    {
+      "path": "web/src/pages/projects/drama-workbench.css",
+      "sha256": "3f6719f62bef60bfc51cd8e6b4d0eabed76ca84abb40055ffd90b0f6c5d5131c"
+    },
+    {
+      "path": "web/src/pages/projects/index.tsx",
+      "sha256": "aba5af4dbdb14781b8ddbcefa7caa07f6c568d290f677f8ef0c9c4bb91d5ec23"
+    },
+    {
+      "path": "web/src/pages/projects/studio/console-layout.tsx",
+      "sha256": "16f65e29c002eeefb9447499b6a4811376f9ecc4fb07ed1261850722568aa763"
+    },
+    {
+      "path": "web/src/pages/projects/studio/console-player.tsx",
+      "sha256": "4e8d2d76db9e719e9e9f8d03686e1cce6bf29b1361305aaf122a6c559fe1530a"
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-card-preview.tsx",
+      "sha256": "29b360f037d4a537e72c4ba3e575bd409261eda712f2e49d652a3d62eeea8e80"
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-console.tsx",
+      "sha256": "c99c38ab9d1a9a0b29388bf4b7b69c10115d6b079bf1d278fef2fea602d25ff9"
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-overview.tsx",
+      "sha256": "dbd05c4683a04e9dc7ee4ff40ecca0487eb67a17fc57c187d152593467ce7d94"
+    },
+    {
+      "path": "web/src/pages/projects/studio/final-view.tsx",
+      "sha256": "f08fe1b81df82565daa4b65721de2412dc350a184f8ca278772c4d5dc1f91279"
+    },
+    {
+      "path": "web/src/pages/projects/studio/script-window.tsx",
+      "sha256": "8ee02489a58e259dbfa64a506d99158dca15e66177f68e26af6b16d64acb949b"
+    },
+    {
+      "path": "web/src/pages/projects/studio/segment-dialog.tsx",
+      "sha256": "7df3cd5b115981360b03f20c56d041f0940a7ba1ed3575b2cf848a6f371181af"
+    },
+    {
+      "path": "web/src/pages/projects/studio/segment-references.tsx",
+      "sha256": "340b70462ea19ade09fc7ffd2f7e3be9449984301fdbc8cf4adacdd502b9de4c"
+    },
+    {
+      "path": "web/src/pages/projects/studio/storyboard.tsx",
+      "sha256": "102a9f7bdf6f41440187dc1036ebf3e8390405799f1a601306c96cdf10501948"
+    },
+    {
+      "path": "web/src/pages/projects/studio/take-list.tsx",
+      "sha256": "bf9d9c8f6863b43600cf28e1376650ae85a9a7f8ba8866eac87f682da5eb76e8"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-compare-console.jpg",
+      "sha256": "98559acd9fe0222265db2983300bc163910ee91174a5418cbebe2af77894dc69"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-compare-home.jpg",
+      "sha256": "1dc683104554c750356da56a2234971d539fbafc768cc89b3e68bcc8bb5cab4a"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-compare-hover.jpg",
+      "sha256": "9f711cbf3a798ace83a4c26e892c9bb0d0918da76cde3c108a292030e64cb52a"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-focus-assets.jpg",
+      "sha256": "d21023181e6e55b9fe1d40ca68072db37413affa1d2aeea1c82e7a9048cd2975"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-focus-preview.jpg",
+      "sha256": "acb4f0bb2b8335c16cbf48a3b089c2b2922168d7c9235cb8e762e3bbccdb6f81"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-focus-timeline.jpg",
+      "sha256": "5991a157c891c41e9ae7794e12ccddac867510ea46d276383a68af74144995ab"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-focus-toolbar.jpg",
+      "sha256": "5b69f7ed3a733d6b9fa4c440b293cf4885e7e5ec0f0c44791c97481d8bcb60a5"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-source-home.jpg",
+      "sha256": "69d53770721409149bd78128347186b450e863b3eee6636932eeb91dcb628df0"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-add-episode.jpg",
+      "sha256": "f618307627a50fb9bc5469c015b49c36ba21da51523b39e45794a6b69b7ea510"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-asset-advanced-after.jpg",
+      "sha256": "673552472e7e089099e452877534ba57faacebac3be66fa6b7e17491f6ffeeb3"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-asset-detail.jpg",
+      "sha256": "78702d178c7f6db6ec5e797f53693311e96315cc7090e898c877fbadbe1a553d"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-asset-picker-after.jpg",
+      "sha256": "d88e5763b59f911ef7a574addd36c97e8754856b79e69e90be2a3c014caed49a"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-assets.jpg",
+      "sha256": "9bd07bdc17dbe8bc1cc07881dede162c05f1aab6f2f1d3b7aa43aa7644f1b143"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-console-delivery.jpg",
+      "sha256": "8b32c7f45bbe79c2d13725d21e581700a9d7045064236fe73a38c90cbf970ed2"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-console-final.jpg",
+      "sha256": "6fac476a151e8dfbc46f0d6d76983834573bf3805a7d2acd042c26eb7b43d3b8"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-console-light.jpg",
+      "sha256": "c585823df8750f51a3ae599035e4d7eb61c7881ee5f84c9804ad376dd9e14cea"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-console-mobile-preview.jpg",
+      "sha256": "0101571d9900e438b0c29e51cda15d468ce98e1cf87fcd7ea40928a881e3f596"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-console-mobile.jpg",
+      "sha256": "7fe68b5e65f6be6218ebb00caa4131b2f863d13b2afa7ff993896377ca20343a"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-create-desktop.jpg",
+      "sha256": "67a3f293e9a83b15117455e20b63686beec0723ffc485725542e84398a5544df"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-create-mobile-actions.jpg",
+      "sha256": "5fae81e53fa9368a7f1795e47ceb74e0cb71710d4f7ae5ee7bd0e673f1523246"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-create-mobile.jpg",
+      "sha256": "f36bb949a62cdc02c66595e5a4bf5497887668b9ff8e8e6b79f6675536533d6f"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-final-empty.jpg",
+      "sha256": "34d714fdb38623b856051b4d95349f356d2202bcda7adc6f37a76afb09494492"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-home-final.jpg",
+      "sha256": "08b9669f52f2867528b3a03e82611451c6d596a47f633f358ad8388423ac9122"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-home-mobile.jpg",
+      "sha256": "7e77b74412554c3afee7344209de7983fe36976327c976c540895094b8b85a67"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-hover-final.jpg",
+      "sha256": "2a83bd8aa929fdd40ee1f32ad5cf39ae585fa818c7ada78c4bc7b7573885ee66"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-look-form-after.jpg",
+      "sha256": "e5e3a77b6628e978b76ae1f13936f419c019af52681c804528c520683ccf2c2d"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-model-picker.jpg",
+      "sha256": "27e9cd34919c12b03841382f22a640bb57d7453e4d63d946061eff9276f49b5d"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-script.jpg",
+      "sha256": "22d1273bedbf72ea47d393f3d83d93fb6f35a05c9e84be4bd621e171aa08b80f"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-settings.jpg",
+      "sha256": "3bcb045bbcc977e7593fe238abe50f3059cce03e5b80fe720854f4072aa09df8"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/all-target-storyboards.jpg",
+      "sha256": "5abd8470af07a94b20df414e609de8cb6ea0f2e2f743ca9ac8edf12d736fd1c5"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/hover-source.jpg",
+      "sha256": "4dcc21785b93c7a4356b96fb971272121f0ed23846b80d8396a75d69d3b88c8d"
+    },
+    {
+      "path": "docs/verification/drama-ui-20261130/screenshots/source-console-current.jpg",
+      "sha256": "84e95ed80f8ca05d0eab834331fe268badb24aa69662392feb22cb89d5e8e683"
+    }
+  ]
+}

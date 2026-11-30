@@ -1,0 +1,72 @@
+{
+  "check": "workflow-registration",
+  "stage": "close",
+  "passed": true,
+  "work_package": {
+    "id": "WP-STUDIO-021",
+    "title": "原生短剧 UI 本机适配",
+    "path": "03_项目/oceanway-canvas/03_交付/WP-STUDIO-021/WP-STUDIO-021_原生短剧UI本机适配.mdx",
+    "project": "oceanway-canvas",
+    "doc_type": "work-package",
+    "status": "Accepted",
+    "progress": "done",
+    "version": "v1.4",
+    "updated": "2026-12-01",
+    "wp": "WP-STUDIO-021",
+    "scope": [
+      "oceanway-canvas"
+    ],
+    "status_reviewed": "2026-12-01",
+    "status_evidence": [
+      "PROC-STUDIO-021-001"
+    ],
+    "status_note": "v1.4本机UI与功能分支源码交付完成，727fdf87已上传；构建、格式、类型、lint和14项专项通过，完整test仍失败并有Bun崩溃。Docs检查存在已有缺口未发布，正式入口与真实生成仍为后续范围。",
+    "related_docs": [
+      "PDOC-STUDIO-03-002",
+      "FS-STUDIO-002",
+      "REV-STUDIO-005",
+      "PROC-STUDIO-021-001"
+    ],
+    "revisions_of": null,
+    "supersedes": [],
+    "superseded_by": null
+  },
+  "errors": [],
+  "warnings": [],
+  "cross_project": false,
+  "related_work_packages": [],
+  "evidence": [
+    {
+      "id": "PROC-STUDIO-021-001",
+      "title": "原生短剧 UI 本机验证",
+      "path": "03_项目/oceanway-canvas/03_交付/WP-STUDIO-021/过程记录/PROC-STUDIO-021-001_原生短剧UI本机验证.mdx",
+      "project": "oceanway-canvas",
+      "doc_type": "record",
+      "status": "Recorded",
+      "progress": null,
+      "version": "v1.4",
+      "updated": "2026-12-01",
+      "wp": "WP-STUDIO-021",
+      "scope": [
+        "oceanway-canvas"
+      ],
+      "status_reviewed": "2026-12-01",
+      "status_evidence": [],
+      "status_note": "",
+      "related_docs": [
+        "PDOC-STUDIO-03-002",
+        "FS-STUDIO-002",
+        "WP-STUDIO-021",
+        "REV-STUDIO-005"
+      ],
+      "revisions_of": null,
+      "supersedes": [],
+      "superseded_by": null
+    }
+  ],
+  "manual_review": [
+    "逐项核对工作包约定验收范围与实际结果",
+    "核对证据中的源码、契约、环境、运行版本及未覆盖项",
+    "本次包含发布时，核对目标环境部署与运行验证记录"
+  ]
+}

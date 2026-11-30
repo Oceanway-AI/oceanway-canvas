@@ -8,7 +8,7 @@ final result: passed
 
 用户指出分集卡片悬停展开、资产分类展示、生成工具条遗漏，确认“能做到和原来一样的尽量一样，canvas原生功能的就可以用类似ui做好”。旧通过结论重新打开，本节是补齐后的当前结论，后文只作历史。范围为真实 React 页面与隔离 HTTP 夹具的视觉和已执行交互，不含真实模型/后端/生产验收。
 
-来源视觉：Drama `73f7d7ecaf770a9680e874d6e997943bc139e8c9`，本机 `/creative/drama/video?projectId=film-fixture&episodeId=ep-1`、`/creative/drama/steps/3?projectId=film-fixture`、`/creative/drama/home-b`。目标：Canvas 原功能分支29dbfbad上的本轮呈现层改动，`/projects`、`/projects/new`、`/projects/drama-preview`、`/projects/drama-preview/e/ep-1`。不重置用户state.json。
+来源视觉：Drama `73f7d7ecaf770a9680e874d6e997943bc139e8c9`，本机 `/creative/drama/video?projectId=film-fixture&episodeId=ep-1`、`/creative/drama/steps/3?projectId=film-fixture`、`/creative/drama/home-b`。目标：Canvas 固定源码提交 `727fdf878b5572091c3fdccd1479ef0bdbc7d101`，`/projects`、`/projects/new`、`/projects/drama-preview`、`/projects/drama-preview/e/ep-1`。不重置用户state.json。
 
 全部证据位于 `docs/verification/drama-ui-20261130/screenshots/`。工作台来源 `source-console-current.jpg`、实现 `all-target-console-final.jpg` 均为1098×955、深色、第一集第一片段、资产展开、播放器暂停。分集来源 `hover-source.jpg`、实现 `all-target-hover-final.jpg` 均为932×955、第一集悬停展开；首页来源 `all-source-home.jpg`、实现 `all-target-home-final.jpg` 为932px宽，组合统一裁取首屏955px。CSS与截图像素1:1，无缩放、补绘或重置示例内容。来源媒体是占位图、目标是既有真实视频帧，资产/镜头/文字数量不同；来源有独立壳导航和示例账号，目标保留Canvas壳边界。
 

@@ -1,0 +1,25 @@
+Already up to date
+Done in 356ms using pnpm v11.9.0
+$ node scripts/check-docs.mjs && node scripts/gen-registry.mjs --check
+Warnings (11):
+03_项目/codex-config/05_历史索引/配置与多模态/PROC-02-079_OceanwayConfig开发验证20261102.mdx: 406 lines > 400，应拆分
+03_项目/oceanway-canvas/03_交付/过程记录/原生工作台/PROC-04-009_Studio媒体请求延迟失败与预览复盘20261116.mdx: 580 lines > 400，应拆分
+03_项目/oceanway-drama/03_交付/DEV-DRAMA-04-002/DEV-DRAMA-04-002_完整功能重建补齐计划.mdx: 496 lines > 400，应拆分
+03_项目/oceanway-drama/03_交付/过程记录/产品交付/PROC-02-024_Drama公共接入消费方验收20261029.mdx: 1457 lines > 400，应拆分
+03_项目/oceanway-media-gateway/03_交付/WP-MG-001/过程记录/PROC-02-074_媒体配置调度收口与联合验证20261111.mdx: 482 lines > 400，应拆分
+03_项目/oceanway-platform/03_交付/WP-PLAT-022/过程记录/PROC-02-087_充值订阅消费与赠送实施验证20261104.mdx: 414 lines > 400，应拆分
+03_项目/oceanway-runtime/03_交付/过程记录/Runtime历史/PROC-02-005_Runtime首期收口验收.mdx: 544 lines > 400，应拆分
+04_跨项目/02_功能/运营平台/PLAT-02-037_统一运营后台与商业体验PRD.mdx: 637 lines > 400，应拆分
+04_跨项目/02_功能/运营平台/待审修订/PLAT-02-038_统一运营后台与商业体验功能规格.mdx: 643 lines > 400，应拆分
+04_跨项目/03_交付/过程记录/全局进度/PROC-02-006_对象存储引用生命周期验收.mdx: 832 lines > 400，应拆分
+04_跨项目/03_交付/过程记录/全局进度/PROC-02-071_Platform与MediaGateway本地联合联调20261110.mdx: 440 lines > 400，应拆分
+03_项目/oceanway-platform/02_功能/产品范围/PLAT-02-002_核心产品需求PRD.mdx: missing front matter
+03_项目/oceanway-platform/02_功能/充值与订阅/PLAT-02-007_支付订阅与消费整体方案.mdx: missing front matter
+03_项目/oceanway-platform/02_功能/充值与订阅/PLAT-02-073_充值订阅消费与赠送规则.mdx: missing front matter
+03_项目/oceanway-platform/02_功能/充值与订阅/修订记录/REV-PLAT-016_过期订阅单释放购买资格.mdx: missing front matter
+03_项目/oceanway-platform/02_功能/平台体验/PLAT-03-002_页面与两端流程规格.mdx: missing front matter
+03_项目/oceanway-platform/02_功能/平台体验/修订记录/REV-PLAT-015_模型探索页动态对照验收.mdx: missing front matter
+03_项目/oceanway-platform/03_交付/WP-PLAT-022/PLAT-02-077_充值订阅消费与赠送实施工作包.mdx: missing front matter
+03_项目/oceanway-platform/03_交付/WP-PLAT-027/PLAT-02-081_模型探索页动效复刻.mdx: missing front matter
+03_项目/oceanway-platform/03_交付/过程记录/平台交付/PROC-02-099_Console首屏与模型探索体验审查20261119.mdx: missing front matter
+[ELIFECYCLE] Command failed with exit code 1.
