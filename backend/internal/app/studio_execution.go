@@ -311,11 +311,12 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 					}
 					// Every protocol retains the base64 payload; reject this lower
 					// bound before expanding repeated historical images into JSON.
-					if _, payload, ok := strings.Cut(pixels, ","); ok {
-						imagePayloadBytes += int64(len(payload))
-						if imagePayloadBytes > requestLimit {
+					if _, payload, ok := canonicalAgentDataURL(pixels); ok {
+						chunkBytes := int64(len(payload))
+						if chunkBytes > requestLimit-imagePayloadBytes {
 							return nil, BadAuthRequest("图片内容超过本次模型请求大小限制")
 						}
+						imagePayloadBytes += chunkBytes
 					}
 					image["url"] = pixels
 				default:
