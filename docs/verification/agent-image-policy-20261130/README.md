@@ -28,6 +28,11 @@
   本机没有golangci-lint，由正式提交的远端CI补验；这批使用GOWORK，不冒充正式SDK验证。
 - 独立只读审阅发现更严政策per-inspection=1/run=2下pending聚合误拒第二次工具调用；
   修复后新增同批两次单图成功、第三次拒绝及legacy更严保护的race用例通过（6.903秒）。
+- 新入轮只接受服务端可信详情中的有效政策，不能在缺失/无效政策时退回旧正值能力；
+  旧加密轮次不含新准入标记时沿原合同恢复，纯文本不受影响。对应race测试通过（15.235秒）。
+- 最终请求包含的历史图片每次出现均计入请求体下界，展开JSON前拒绝超限；
+  复用canonicalAgentDataURL并在累加前比较剩余预算，避免重复历史图导致过量分配或溢出。
+  三协议TestStudioAgentImagePolicyFinalNativeBody专项通过（1.226秒）。
 
 本机PG端口56489、独立socket目录/tmp/studio-policy-pg-20261130；无真实模型调用/收费/历史生成重放。
 候选结果不作为已部署平台或官方SDK结果；最终源码、SDK、CI、制品和现场结果在交付时追加。
