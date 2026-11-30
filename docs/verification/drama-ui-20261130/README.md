@@ -1,0 +1,51 @@
+# 原生短剧 UI 交付记录
+
+UI 于 2026-11-30 完成本机复验，用户随后确认“可以了，你给我上传到 GitHub 吧”。本次交付为功能分支 `codex/drama-ui-native-20261130` 的源码与预览，不包含合并或部署。
+
+## 固定版本与范围
+
+- 实施提交：`52f06f78`；父提交 / Canvas 基线：`96d83a6b05843478168b6d156fdfe9eb4f468148`。
+- 视觉来源：`Oceanway-AI/oceanway-drama`，提交 `73f7d7ecaf770a9680e874d6e997943bc139e8c9`。
+- 采用规范：PDOC-STUDIO-03-002 v2.5、FS-STUDIO-002 v1.3、REV-STUDIO-005 v1.3、WP-STUDIO-021 v1.3、PROC-STUDIO-021-001 v1.3。Docs 开始基线为 `5b942436a5faf852117e46e9a5ccf71cfae64c25`，本轮规范修改尚未发布。
+- [视觉验收](../../../design-qa.md) 与本目录 `screenshots/` 保存来源及实现对照。
+
+改造直接位于原生 `web/src/pages/projects/`：项目首页、创建、剧本、资产、分集总览和单集视频工作台。已采用单顶栏、资产/提示词/预览三栏、底部片段条及按需打开的详情；高级设置折叠，内部工程话语移出产品界面。
+
+阶段可自由切换和编辑，移除全局暂停与样片审阅墙。新建项目使用原生 `reviewMode=auto`、`videoContinuity=parallel`；旧项目只在用户显式生成时经原设置 API 切换 auto，打开页面不写入。图片和视频仍按原生操作生成。
+
+全剧或当前片段支持资产匹配：保留原有引用和上传资源身份，处理长名称、别名、重名选择、对白及离场排除，使用原更新 API 保存引用和提示词。保存前重读并检测变化，部分失败保留已成功项；此检查不是服务端 CAS。API 类型只补充已有 endpoint 的可选 `videoPromptOverride`。
+
+后端、正式应用/路由入口、release gate、依赖锁文件保持基线。Canvas 原生章节、分集、分镜与提示词流程保留，没有移入来源 UI 的导演级/专业级二次分镜流程。
+
+## 启动
+
+按 [预览说明](../../../web/tools/drama-preview/README.md) 准备来源仓库媒体，从 `web/` 运行：
+
+```sh
+bun run vite --config tools/drama-preview/vite.config.ts
+```
+
+默认使用同级的 `oceanway-drama/`；不同位置通过 `DRAMA_DONOR_ROOT` 指定。工作台入口：<http://127.0.0.1:18802/projects/drama-preview/e/ep-1?segment=0>。仅监听 loopback，固定端口 18802。
+
+示例数据为两集，每集三个片段、每片段两个镜头。编辑存入忽略的 `.local/drama-preview/state.json`，不包含在 Git 中。使用既有视频与真实帧；模型生成、重试、发布、上传、新建及未支持操作返回明确的 409，不连接真实后端、不伪造模型成功。
+
+## 已执行验证
+
+| 范围 | 结果 |
+| --- | --- |
+| 本机真实页面 | 导航、搜索、筛选、详情、片段切换、提示词保存刷新、资产匹配与去重、设置保存、镜头抽屉、视频播放通过 |
+| 自由操作 | paused 示例仍可导航和编辑；生成不弹样片审阅墙；旧 sample 设置转 auto，mediaMode 仍为 manual |
+| Product Design | 四页同尺寸组合及五张局部对照；1440 深浅主题、1098 四页、820 剧本、390 窄屏及正常932宽度通过；用户已确认 |
+| 专项测试 | `bun test src/lib/drama/asset-match.test.ts src/lib/drama/storyboard.test.ts src/lib/drama/asset-prompt.test.ts`：14 pass、0 fail |
+| 构建 | `bun run build` 包含 TypeScript 通过，Vite 14.44 秒；保留既有大包和动态导入提醒 |
+| UI 检查 | `bun run lint` 通过；最终刷新后浏览器 warn/error 为空 |
+
+历史浏览器输出与构建/专项日志在本机验收缓存保留；随分支提供视觉对照截图及浏览器最终 JSON。推送前按照根 AGENTS 执行 `bun scripts/verify-before-push.mjs --jobs 4`，其原始输出位于忽略的 `.local/cache/verify/`；实际总结另在交付回复和关联过程记录中登记。
+
+## 未覆盖与接续
+
+正式 Studio 的 short-drama gate 仍关闭，原生后端短剧路由尚未注册。本轮没有验证真实登录、PostgreSQL/Redis、Platform、模型账务、上传、worker 和生产恢复。技术接手后需沿正式入口及原生 API 完成这些联验，才能启用实际短剧业务。
+
+真实任务明细的内部字段过滤及异步生成和编辑的竞态只做了源码检查。未做完整屏幕阅读器验收。
+
+Docs 的 workflow start/close、redirects、registry 已通过；docs:test 有25项 Windows symlink EPERM，docs:check 有9项已有 Platform front matter 失败。这些是独立 Docs 工作区问题，本轮没有修改其他会话文件或将失败称为通过；规范仍未提交和推送。
