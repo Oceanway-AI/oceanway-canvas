@@ -1,0 +1,49 @@
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.preview-shell {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--background);
+    color: var(--foreground);
+}
+.preview-theme-toggle {
+    position: absolute;
+    z-index: 10;
+    right: 16px;
+    top: 16px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--muted-foreground);
+    cursor: pointer;
+}
+.preview-theme-toggle:hover {
+    background: var(--surface-hover);
+}
+.preview-theme-toggle:focus-visible {
+    outline: 2px solid var(--workspace-accent);
+}
+.preview-app .drama-studio .drama-topbar {
+    padding-right: 64px;
+}
+.preview-app {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+}
+.preview-app > .app-user-content {
+    height: 100%;
+}
+.preview-app .drama-studio {
+    height: 100%;
+}

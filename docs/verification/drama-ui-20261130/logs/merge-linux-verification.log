@@ -1,0 +1,13 @@
+基准 origin/main @ 96d83a6b，相对基准改动 145 个文件
+▶ web:test
+▶ web:typecheck
+✓ web:typecheck 1.1s
+▶ web:lint
+✓ web:lint 22.5s
+▶ web:format
+✓ web:format 3.9s
+✓ web:test 131.9s
+
+共 4 项，失败 0 项，用时 131.9s（并行 2）
+  跳过：web:e2e（没有预演台相关改动；--all 可强制运行）
+  跳过：后端检查（没有 backend/ 改动）

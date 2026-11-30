@@ -83,6 +83,8 @@ test("旧视频重试卡片重开后退出假重连，保留原提示词、不�
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const host = document.createElement("div");
     const root = createRoot(host);
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "/create?conversation=legacy");
     try {
         await act(async () =>
             root.render(
@@ -103,6 +105,7 @@ test("旧视频重试卡片重开后退出假重连，保留原提示词、不�
         expect(taskCalls).toEqual([]);
     } finally {
         await act(async () => root.unmount());
+        window.history.replaceState(null, "", previousUrl);
         apiClient.defaults.adapter = adapter;
         client.clear();
     }

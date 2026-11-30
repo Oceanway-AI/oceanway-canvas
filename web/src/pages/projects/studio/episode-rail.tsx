@@ -21,7 +21,7 @@ const FILTERS: Array<{ key: Filter; label: string }> = [
 function matchesFilter(episode: DramaEpisodeRow, filter: Filter) {
     const tone = episodeTone(episode);
     if (filter === "ready") return tone === "ready";
-    if (filter === "attention") return tone === "error" || tone === "review";
+    if (filter === "attention") return tone === "error";
     if (filter === "active") return tone === "active";
     if (filter === "done") return tone === "done";
     return true;
@@ -162,10 +162,6 @@ export function EpisodeRail({
                             <span>
                                 <i className="is-ready" />
                                 待生成
-                            </span>
-                            <span>
-                                <i style={{ background: "var(--status-warning)" }} />
-                                待审阅
                             </span>
                             <span>
                                 <i style={{ background: "var(--status-error)" }} />

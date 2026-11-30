@@ -53,7 +53,7 @@ export function DramaModelPicker({
     const modelDisabledReason = useCallback(
         (model: string) => {
             const keys = dramaChoiceKeys(config, model);
-            if (!keys.length) return "个人渠道的密钥只保存在浏览器，短剧在服务端无人值守执行，只能使用平台模型";
+            if (!keys.length) return "此模型暂不支持短剧创作，请选择其他模型";
             if (!catalogQuery.data) return "";
             const matched = matchChoice(model);
             if (matched) return capability === "video" ? (aspectRatio && dramaVideoRatioIssue(allowed.get(matched), aspectRatio)) || dramaVideoResolutionIssue(allowed.get(matched), videoResolution) : "";
@@ -78,6 +78,7 @@ export function DramaModelPicker({
             showOptionPrices
             modelDisabledReason={modelDisabledReason}
             className={cn("drama-model-picker", size === "sm" && "is-sm", className)}
+            popoverClassName="drama-root drama-model-popover"
             placeholder={current ? placeholder || "选择模型" : value?.label || placeholder || "选择模型"}
             onChange={(model) => {
                 const choice = modelToDramaChoice(config, model);

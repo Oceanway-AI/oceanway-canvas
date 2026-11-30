@@ -10,7 +10,7 @@ import { MediaThumb } from "../drama-shared";
 const SOURCE_LABEL: Record<DramaTakeSource, string> = { pipeline: "生成", upload: "上传", canvas: "来自画布" };
 
 /** 设定参考图、剧情段视频或成片的版本记录，新版本在前；标出来源（流水线生成、上传、从精修画布采用）与当前版本。 */
-export function DramaTakeList({ projectId, ownerId, kind, limit = 6 }: { projectId: string; ownerId: string; kind: DramaTakeKind; limit?: number }) {
+export function DramaTakeList({ projectId, ownerId, kind, limit = 6, showEmpty = false }: { projectId: string; ownerId: string; kind: DramaTakeKind; limit?: number; showEmpty?: boolean }) {
     const query = useQuery({
         queryKey: dramaKeys.takes(projectId, kind, ownerId),
         queryFn: ({ signal }) => listDramaTakes(projectId, ownerId, kind, signal),
@@ -19,7 +19,14 @@ export function DramaTakeList({ projectId, ownerId, kind, limit = 6 }: { project
     });
     const takes = query.data?.takes || [];
     if (query.isError) return <p className="drama-sg-note is-warn">版本记录读取失败</p>;
-    if (!takes.length) return null;
+    if (!takes.length)
+        return showEmpty ? (
+            <div className="drama-history-empty" role="status">
+                <History className="size-7" />
+                <span>{query.isPending ? "正在读取版本…" : "暂无历史版本"}</span>
+                {!query.isPending ? <small>生成或上传新版本后，会显示在这里。</small> : null}
+            </div>
+        ) : null;
     return (
         <section className="drama-takes" aria-label="版本记录">
             <div className="drama-takes-head">

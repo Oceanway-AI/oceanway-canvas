@@ -1,0 +1,55 @@
+基准 origin/main @ 96d83a6b，相对基准改动 129 个文件
+▶ web:test
+▶ web:typecheck
+✓ web:typecheck 2.6s
+▶ web:lint
+✓ web:lint 31.9s
+▶ web:format
+✓ web:format 19.1s
+✗ web:test 218.2s（退出码 3）
+
+────── web:test 失败：退出码 3（完整输出 .local\cache\verify\web-test.log）
+(pass) commerce account task slots > stops before submission when the account or project changes while waiting [0.29ms]
+(pass) commerce account task slots > a failed capacity lookup cannot release a slot or create a paid task [0.25ms]
+(pass) commerce account task slots > does not mistake a full API page for spare capacity above the page limit [0.42ms]
+test\ecommerce-image-only-marketing.test.ts:
+(pass) image-only simulated plans reach nine distinct image requests with original reference [15.95ms]
+(pass) an unsupported specific claim is rejected for an image-only product [0.24ms]
+(pass) nine-page detail plans reject repeated performance angles and missing closeups [0.99ms]
+(pass) near-miss performance labels are repaired like the server, and a set's detail pages never fail the plan [2.11ms]
+(pass) 自动 images are generated at the platform recommendation only when the model supports it [3.54ms]
+(pass) image submissions stay at three in flight and map completed tasks back to page order [66.06ms]
+(pass) a failed page is retained for a later retry while successful pages are saved [2.74ms]
+test\ecommerce-image-transfer.test.ts:
+(pass) WeChat and Windows files with missing or generic MIME retain a real file and correct type [0.90ms]
+(pass) clipboard-only image item works and non-image/empty/oversized files are rejected [9.46ms]
+(pass) browser HTML selects the image rather than its linking webpage and ignores URI comments [1.69ms]
+(pass) unsafe URLs, cross-origin blob URLs and ordinary pasted text are not submitted [0.27ms]
+(pass) generated-image drag roundtrips a resource identity with a usable URL fallback [0.19ms]
+(pass) malformed typed payload falls back to ordinary image URL [0.09ms]
+(pass) internal images are rechecked for ownership and rejected failures are propagated [1.81ms]
+(pass) typed original resource wins over native thumbnail files and remains ownership checked [0.53ms]
+(pass) same-app resource URL reuses the ownership-checked resource; external URL uses import API [0.93ms]
+(pass) successful files survive a later failure and the remaining capacity stops further uploads [1.42ms]
+(pass) non-image server response cannot become a reference and duplicate IDs need no upload [0.40ms]
+(pass) account switch during upload discards the result and stops the batch [0.51ms]
+test\ecommerce-knowledge-domains.test.ts:
+============================================================
+Bun v1.3.14 (0d9b296a) Windows x64
+Windows v.win11_dt
+CPU: sse42 avx avx2
+Args: "C:\Users\admin\AppData\Local\Microsoft\WinGet\Packages\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\.\bun-windows-x64\bun.exe" "test"
+Features: Bun.stderr(2) Bun.stdin(2) Bun.stdout(2) bunfig define(10) jsc spawn(154) transpiler_cache(77) tsconfig(18) tsconfig_paths
+Builtins: "bun:test" "node:assert" "node:buffer" "node:child_process" "node:crypto" "node:events" "node:fs" "node:fs/promises" "node:http" "node:https" "node:module" "node:net" "node:os" "node:path" "node:perf_hooks" "node:process" "node:stream" "node:stream/web" "node:timers" "node:tls" "node:tty" "node:url" "node:util" "node:vm" "node:zlib" "node:worker_threads" "ws" "node:v8" "node:http2"
+Elapsed: 180086ms | User: 29515ms | Sys: 6062ms
+RSS: 1.10GB | Peak: 1.26GB | Commit: 1.27GB | Faults: 779647 | Machine: 34.27GB
+panic(main thread): Segmentation fault at address 0x7FF758B8D72A
+oh no: Bun has crashed. This indicates a bug in Bun, not your code.
+To send a redacted crash report to Bun's team,
+please file a GitHub issue using the link below:
+ https://bun.report/1.3.14/wt10d9b296iHusggCg5x6xD20tlD21jrLw6j8sBg/tl3Byw0n3Bkjz03B26w03B8mxz3Bwnh03Byowz3B6yt83B+y/56Bkjx03Bykzy3Bin556By216qBw5x1+Bw/x1+Bynvs2BA2u//B0yrj34C
+error: script "test" exited with code 3
+
+共 4 项，失败 1 项，用时 218.2s（并行 2）
+  跳过：web:e2e（没有预演台相关改动；--all 可强制运行）
+  跳过：后端检查（没有 backend/ 改动）

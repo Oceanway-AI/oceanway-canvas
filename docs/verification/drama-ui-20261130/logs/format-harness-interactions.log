@@ -1,0 +1,17 @@
+bun test v1.3.14 (0d9b296a)
+
+test\ci-formatting.test.mjs:
+(pass) changed-file formatting gate > checks files relative to web, supports spaces, and rejects a new formatting regression [704.80ms]
+(pass) changed-file formatting gate > skips legacy formatting without creating a broken pipe [639.23ms]
+(pass) changed-file formatting gate > checks added files and respects prettierignore [763.55ms]
+(pass) changed-file formatting gate > syntax errors are failures, not legacy-format skips [566.41ms]
+(pass) changed-file formatting gate > unavailable explicit base SHA falls back to the head parent [543.71ms]
+(pass) changed-file formatting gate > malformed explicit base SHA fails closed [316.73ms]
+(pass) changed-file formatting gate > zero before SHA compares the parent commit [573.15ms]
+(pass) changed-file formatting gate > an initial commit checks the whole tree [405.00ms]
+(pass) changed-file formatting gate > deletions do not attempt to read missing files [597.85ms]
+
+ 9 pass
+ 0 fail
+ 10 expect() calls
+Ran 9 tests across 1 file. [5.22s]

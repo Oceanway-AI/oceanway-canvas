@@ -1,0 +1,50 @@
+{
+  "batch": "2026-12-01-v1.4",
+  "testedHead": "727fdf878b5572091c3fdccd1479ef0bdbc7d101",
+  "nativeBaseline": "96d83a6b05843478168b6d156fdfe9eb4f468148",
+  "worktreeCleanAtFullCheck": true,
+  "runtime": "Windows, Bun 1.3.14",
+  "command": "bun scripts/verify-before-push.mjs --jobs 2",
+  "summary": "共 4 项，失败 1 项，用时 218.2s（并行 2）",
+  "checks": {
+    "build": "passed; tsc --noEmit and Vite; Vite completed in 8.40s",
+    "web:format": "passed",
+    "web:typecheck": "passed",
+    "web:lint": "passed",
+    "web:test": "23 failure entries including child-process output, then Bun segmentation fault and exit 3; suite incomplete",
+    "formatHarnessRerun": "9 pass, 0 fail; the 2 formatting harness timeouts in the full suite did not reproduce standalone",
+    "dramaSpecialized": "14 pass, 0 fail across asset-match, storyboard and asset-prompt tests",
+    "browser": "TC-DU-15 v1.0; real React routes with isolated HTTP fixtures; warning/error snapshot empty",
+    "backend": "not run; no backend changes",
+    "previsE2E": "not run; no previs changes"
+  },
+  "docs": {
+    "workflowClose": "passed for WP-STUDIO-021 v1.4",
+    "redirects": "passed; 1817 redirects unchanged",
+    "test": "54 total; 29 passed; 25 failed with Windows symlink EPERM",
+    "registry": "passed",
+    "check": "failed; 9 existing Platform front matter errors",
+    "published": false
+  },
+  "failureFilesUnchangedFromNativeBaseline": true,
+  "failureScopeNote": "Failure entries include a nested harness failure and its parent wrapper. Unchanged files do not establish a single common root cause. The complete suite has not passed.",
+  "failedTestFiles": [
+    "web/test/agent-panel-layout.test.ts",
+    "web/test/agent-panel-presentation.test.tsx",
+    "web/test/canvas-keyboard.test.ts",
+    "web/test/canvas-media-performance.test.ts",
+    "web/test/canvas-platform-capabilities.test.ts",
+    "web/test/canvas-resource-mention-editor.test.ts",
+    "web/test/canvas-sync-progress.test.ts",
+    "web/test/canvas-workspace-sidebar.test.ts",
+    "web/test/ci-formatting.test.mjs",
+    "web/test/ci-image-release.test.mjs",
+    "web/test/creation-platform-capabilities.test.ts",
+    "web/test/fixtures/creation-platform-capabilities.harness.tsx",
+    "web/test/director-template-mode-wiring.test.ts"
+  ],
+  "fullSuitePassed": false,
+  "realBackendVerified": false,
+  "userPreviewStateReset": false,
+  "deliveryScope": "Existing feature branch upload and local preview; no PR, main merge, tag, release or deployment"
+}

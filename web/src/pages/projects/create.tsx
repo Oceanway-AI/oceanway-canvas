@@ -24,7 +24,6 @@ import {
     type DramaEpisodeMode,
     type DramaMediaMode,
     type DramaModels,
-    type DramaReviewMode,
     type DramaSkillRef,
     type DramaSourceFormat,
     type DramaTextThinking,
@@ -39,7 +38,9 @@ import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "./s
 import { EpisodeDurationInput, StoryboardRules } from "./storyboard-rules";
 import { DramaStylePicker } from "./style-picker";
 import { ChapterPickList } from "./chapter-pick-list";
+import { AdvancedSection } from "./studio/advanced-section";
 import "./drama.css";
+import "./drama-workbench.css";
 
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
@@ -51,11 +52,6 @@ const RATIOS = [
     { value: "1:1", label: "方形 1:1", w: 12, h: 12 },
 ];
 const LANGUAGES = ["中文普通话", "粤语", "英语", "日语"];
-const REVIEW_MODES: Array<{ value: DramaReviewMode; title: string; detail: string }> = [
-    { value: "sample", title: "先看样片，满意后全剧自动", detail: "先做完第 1 集成片，请你确认一次画风、角色和声线，之后所有集自动跑到成片。" },
-    { value: "every", title: "每集确认提示词", detail: "每集生成视频前停下来，等你审阅各剧情段的视频提示词与参考图。" },
-    { value: "auto", title: "全自动", detail: "不打断，直接从小说跑到成片，可随时在制作台修改重做。" },
-];
 const CAPABILITY_LABEL: Record<DramaCapability, string> = { text: "默认文本", image: "默认图片", video: "剧情段视频" };
 const EPISODE_MODES: Array<{ value: DramaEpisodeMode; title: string; detail: string }> = [
     { value: "chapter", title: "按章分集", detail: "按章节顺序固定分集，默认每章一集，也可以每 2–12 章合成一集；可以只放第 1 集，之后在制作台追加。单章不超过 1.2 万字。" },
@@ -108,10 +104,9 @@ export default function DramaCreatePage() {
     const [episodeSeconds, setEpisodeSeconds] = useState(90);
     const [styleId, setStyleId] = useState(DEFAULT_DRAMA_STYLE_ID);
     const [language, setLanguage] = useState(LANGUAGES[0]);
-    const [reviewMode, setReviewMode] = useState<DramaReviewMode>("sample");
     // 默认先只跑文本：先看剧情、镜头、设定和段提示词对不对，再决定花钱生成参考图与视频。
     const [mediaMode, setMediaMode] = useState<DramaMediaMode>("manual");
-    const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>("tail_frame");
+    const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>("parallel");
     const [storyboard, setStoryboard] = useState<DramaStoryboardSettings>(DEFAULT_STORYBOARD);
     const [promptSkill, setPromptSkill] = useState<DramaSkillRef>();
     const [bibleSkill, setBibleSkill] = useState<DramaSkillRef>();
@@ -154,7 +149,7 @@ export default function DramaCreatePage() {
         stylePrompt: style?.prompt || "",
         styleName: style?.name || "",
         language,
-        reviewMode,
+        reviewMode: "auto" as const,
         mediaMode,
         videoContinuity,
         storyboard,
@@ -248,7 +243,6 @@ export default function DramaCreatePage() {
         if (saved.episodeSeconds) setEpisodeSeconds(saved.episodeSeconds);
         if (draft.form.styleId && findDramaStyle(draft.form.styleId)) setStyleId(draft.form.styleId);
         if (saved.language) setLanguage(saved.language);
-        if (saved.reviewMode) setReviewMode(saved.reviewMode);
         if (saved.mediaMode) setMediaMode(saved.mediaMode);
         if (saved.videoContinuity) setVideoContinuity(saved.videoContinuity);
         if (saved.storyboard) setStoryboard(saved.storyboard);
@@ -350,7 +344,7 @@ export default function DramaCreatePage() {
     // 刚保存的新草稿换成草稿地址时表单已在页面上，不再显示读取状态。
     if (draftId && !draftQuery.data && hydratedRef.current !== draftId) {
         return (
-            <WorkspacePage fluid scroll={false}>
+            <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
                 {draftQuery.isError ? (
                     <WorkspaceErrorState title="草稿不可用" description={draftQuery.error instanceof Error ? draftQuery.error.message : "草稿不存在或已开始制作"} actionLabel="返回作品列表" onRetry={() => navigate("/projects")} />
                 ) : (
@@ -362,7 +356,7 @@ export default function DramaCreatePage() {
 
     if (!analysis) {
         return (
-            <WorkspacePage fluid scroll={false}>
+            <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
                 <div className="drama-root drama-compose-empty">
                     <header className="drama-compose-head">
                         <Link to="/projects">
@@ -403,9 +397,9 @@ export default function DramaCreatePage() {
                                 <span className="drama-drop-icon">
                                     <BookOpenText className="size-7" />
                                 </span>
-                                <h2>拖入{SOURCE_FORMAT_LABEL[sourceFormat].title}文件，剩下的交给流水线</h2>
+                                <h2>导入{SOURCE_FORMAT_LABEL[sourceFormat].title}，开始创作</h2>
                                 <p>
-                                    TXT 或 Markdown，自动识别 GBK / UTF-8 编码与“第 N 章 / 第 N 集”标题。可以只放第 1 集，做完再在制作台追加下一集；
+                                    支持 TXT 或 Markdown，按章节标题自动分集，也可稍后继续添加。
                                     {sourceFormat === "novel" ? "引号里的对白会逐字保留为台词。" : "台词逐字保留，不会被改写。"}
                                 </p>
                                 <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={() => fileInputRef.current?.click()}>
@@ -443,7 +437,7 @@ export default function DramaCreatePage() {
     }
 
     return (
-        <WorkspacePage fluid scroll={false}>
+        <WorkspacePage className="drama-root drama-create-page" fluid scroll={false}>
             <div className="drama-root drama-compose">
                 {/* 左：小说目录 */}
                 <aside className="drama-compose-novel">
@@ -525,7 +519,7 @@ export default function DramaCreatePage() {
                         </div>
                     </section>
                     <DramaStylePicker value={styleId} onChange={setStyleId} />
-                    <section>
+                    <AdvancedSection title="文字生成高级设置" summary={[resolvedModels?.text?.label || "默认文本模型", Object.values(textThinking).some(Boolean) || bibleSkill || scriptSkill || promptSkill ? "已自定义" : "沿用默认配置"].join(" · ")}>
                         <div className="drama-section-title">
                             <h2>文字步骤</h2>
                             <span>每一步可以单独设置思考意图、文本模型和写作技能；思考档位按实际使用模型归一</span>
@@ -538,8 +532,8 @@ export default function DramaCreatePage() {
                             textThinking={textThinking}
                             onThinkingChange={(step, level) => setTextThinking((current) => ({ ...current, [step]: level === "auto" ? undefined : level }))}
                         />
-                    </section>
-                    <section>
+                    </AdvancedSection>
+                    <AdvancedSection title="参考图高级设置" summary={"角色、场景、道具模型与形象方案"}>
                         <div className="drama-section-title">
                             <h2>参考图</h2>
                             <span>参考图是每个镜头保持人物一致的锚点；角色、道具、场景可以用不同的图片模型与分辨率，开工后也能在设置里改</span>
@@ -548,31 +542,14 @@ export default function DramaCreatePage() {
                             <DramaAssetImageModels models={resolvedModels} onModelsChange={(patch) => setModels((current) => ({ ...current, ...patch }))} assets={assets} onAssetsChange={setAssetDraft} />
                             <AssetSchemePicker value={assets} onChange={setAssetDraft} sample={{ style: style?.prompt || "", characterName: "主角", sceneName: "主场景" }} layout="compact" imageModel={imageOption} />
                         </div>
-                    </section>
-                    <section>
+                    </AdvancedSection>
+                    <AdvancedSection title="分镜高级规则" summary={"切段、镜头节奏、台词密度、表演与运镜"}>
                         <div className="drama-section-title">
                             <h2>分镜规则</h2>
                             <span>决定剧情段多长、段内镜头节奏、台词密度、表演与运镜</span>
                         </div>
                         <StoryboardRules value={storyboard} onChange={setStoryboard} episodeSeconds={episodeSeconds} maxVideoSeconds={videoOption?.maxVideoSeconds} videoModelLabel={resolvedModels?.video?.label} />
-                    </section>
-                    <section>
-                        <div className="drama-section-title">
-                            <h2>审阅方式</h2>
-                            <span>只在关键点打断你</span>
-                        </div>
-                        <div className="drama-review-modes" role="radiogroup" aria-label="审阅方式">
-                            {REVIEW_MODES.map((mode) => (
-                                <button key={mode.value} type="button" role="radio" aria-checked={reviewMode === mode.value} className="drama-review-mode" onClick={() => setReviewMode(mode.value)}>
-                                    <span className="drama-radio" />
-                                    <span>
-                                        <strong>{mode.title}</strong>
-                                        <span>{mode.detail}</span>
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </section>
+                    </AdvancedSection>
                     {previewChapter ? (
                         <section className="drama-compose-preview">
                             <div className="drama-section-title">
@@ -709,11 +686,7 @@ export default function DramaCreatePage() {
                                 <span>镜头</span>
                             </div>
                         </div>
-                        {mediaMode === "manual" ? (
-                            <div className="text-[var(--fs-tiny)] text-foreground/50">开工只消耗文本模型费用；剧本、设定与段提示词确认后，再逐集生成参考图与视频</div>
-                        ) : reviewMode === "sample" ? (
-                            <div className="text-[var(--fs-tiny)] text-foreground/50">先完成第 1 集样片，确认后继续制作全剧</div>
-                        ) : null}
+                        {mediaMode === "manual" ? <div className="text-[var(--fs-tiny)] text-foreground/50">一次准备各集剧本、设定与提示词，图片和视频按需生成；可随时返回编辑。</div> : null}
                         {estimate?.note ? <div className="text-[var(--fs-micro)] text-foreground/40">{estimate.note}</div> : null}
                         {!selectedIndexes.length ? <div className="text-[var(--fs-tiny)] text-[var(--status-error)]">请至少选择 1 章</div> : null}
                         <Button type="primary" size="large" block icon={<Play className="size-4" />} disabled={!canStart} loading={create.isPending && create.variables === true} onClick={() => create.mutate(true)}>

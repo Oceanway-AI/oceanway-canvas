@@ -1,0 +1,15 @@
+ 1 fail
+ 141 expect() calls
+Ran 17 tests across 1 file. [9.03s]
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/home/bio/.cache/codex/drama-ui-baseline-96d83a6b/web/test/creation-platform-capabilities.test.ts:6:70)
+(fail) 创作首页支持 Platform 单模式/空目录与过期模型偏好 [9131.33ms]
+
+ 0 pass
+ 1 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [9.21s]

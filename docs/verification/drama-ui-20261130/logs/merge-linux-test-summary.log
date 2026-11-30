@@ -1,0 +1,8 @@
+(pass) 同一任务的同一结果只能匹配同一个素材 [0.17ms]
+(pass) 不同任务的结果不能被误判为重复素材 [0.04ms]
+(pass) 修复前只保存任务 ID 的素材首个结果仍可被识别 [0.03ms]
+
+ 3286 pass
+ 0 fail
+ 75125 expect() calls
+Ran 3286 tests across 483 files. [129.42s]

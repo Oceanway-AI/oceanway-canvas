@@ -19,7 +19,7 @@ export const STAGE_LABEL: Record<DramaEpisodeStage, string> = {
     queued: "排队中",
     script: "改编剧本",
     prompts: "撰写段提示词",
-    review: "等待审阅",
+    review: "提示词就绪",
     video: "生成视频",
     render: "合成成片",
     done: "已完成",
@@ -30,12 +30,12 @@ export { DRAMA_CAST_KIND_LABEL as CAST_KIND_LABEL, DRAMA_STATUS_LABEL as STATUS_
 /** 段落衔接方式的文案：新建页与设置页共用。 */
 export const VIDEO_CONTINUITY_LABEL: Record<DramaVideoContinuity, { title: string; detail: string }> = {
     tail_frame: { title: "尾帧续接", detail: "第 2 段起用上一段最后一帧做首帧，同集按顺序逐段生成，画面衔接更稳" },
-    parallel: { title: "并行出片", detail: "每段只按角色与场景参考图独立生成，同集各段一起提交，适合按班次批量出片的渠道" },
+    parallel: { title: "同时生成", detail: "各片段独立生成，使用角色和场景参考图保持画面一致" },
 };
 
 /** 生成节奏的文案：新建页与设置页共用。 */
 export const MEDIA_MODE_LABEL: Record<DramaMediaMode, { title: string; detail: string }> = {
-    manual: { title: "先出剧本与提示词，手动生成", detail: "只跑文本：作品圣经、分集、剧本、分镜、设定与各段视频提示词。确认后再逐集或全部生成参考图与视频" },
+    manual: { title: "先出剧本与提示词，按需生成", detail: "一次准备各集剧本、分镜、资产设定与提示词，图片和视频由你点击生成，可随时返回编辑" },
     auto: { title: "全自动出片", detail: "剧本写好后直接生成参考图和带原声的段视频，一路跑到成片" },
 };
 
@@ -108,7 +108,7 @@ export type EpisodeTone = "done" | "active" | "review" | "error" | "idle" | "rea
 export function episodeTone(episode: DramaEpisodeRow): EpisodeTone {
     if (episode.error || episode.stats.failed > 0) return "error";
     if (episode.awaitingMedia) return "ready";
-    if (episode.stage === "review") return "review";
+    if (episode.stage === "review") return "ready";
     if (episode.stage === "done" && !episode.finalStale) return "done";
     if (episode.stage === "queued") return "idle";
     return "active";

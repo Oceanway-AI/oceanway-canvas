@@ -1,0 +1,561 @@
+Already up to date
+Done in 361ms using pnpm v11.9.0
+$ node --test scripts/*.test.mjs
+✔ parses quoted values, comments and multiline YAML lists (7.8322ms)
+✔ rejects duplicate YAML keys instead of silently overriding owner (2.4929ms)
+✔ rejects duplicate IDs across paths (2.232ms)
+✔ rejects absent or unregistered owner and missing id (0.5636ms)
+✔ rejects invalid dates, lifecycle and relation shape (0.8168ms)
+✔ validates reference targets across the complete document set (0.2952ms)
+✔ legacy exceptions are exact and cannot whitelist new documents (0.3766ms)
+✔ registry is deterministic and preserves multi-line scopes (1.2507ms)
+✔ work already executing cannot retain a proposed template status (0.3065ms)
+✔ recorded evidence does not approve a specification and evidence IDs must resolve (0.453ms)
+✔ one requirement object has one current specification, with separate pending revisions (0.3417ms)
+✔ discovery distinguishes evidence, pending revisions and superseded documents (0.1671ms)
+✔ feature indexes link one shared source and show scope-specific progress (2.6048ms)
+✔ a shared-only topic counts the citation at each participant and lists its document once at its owner (0.9803ms)
+✔ all five category entries remain available before the first document and route it to its owner (2.2005ms)
+✔ cross-project delivery entry links guidance and keeps each delivery document discoverable (1.0317ms)
+✔ project guidance follows canonical template paths after a directory move (0.2668ms)
+✔ project navigation separates archived repositories and links shared infrastructure to a single owner (0.4579ms)
+✔ work-item and evidence links open repository sources from state while the registry exposes site routes (2.1908ms)
+✔ close validates registration while returning actual acceptance for review (2.3491ms)
+✔ execution and closure reject proposed baselines (0.3068ms)
+✔ close rejects incomplete progress, missing evidence, note and invalid review date (0.3115ms)
+✔ close rejects draft evidence and flags self evidence for content review (0.1906ms)
+✔ lookup includes shared and historical text matches while respecting project scope (0.6804ms)
+✔ selection resolves document or WP IDs and refuses ambiguous or historical work (0.3121ms)
+✔ cross-project checks expose linked delivery evidence without including unrelated documents (0.227ms)
+✔ joint registration preserves partial child progress and asks for scope evidence (0.1457ms)
+✔ joint checks retain historical package references for follow-up review (0.2195ms)
+✔ joint packages with inline tasks require scope review and single-project checks stay scoped (0.2711ms)
+✖ doctor verifies a same-source link and complete copied package with readable project entry (22.0532ms)
+✖ doctor checks automatic invocation policy in both the source and installed package (18.5695ms)
+✖ doctor accepts default automatic invocation and distinguishes malformed policy from an omitted setting (22.0033ms)
+✖ agents read-only check detects missing governance without filesystem writes (18.9527ms)
+✖ agents creates a project entry, resolves paths containing spaces and is idempotent (16.3754ms)
+✖ agents and doctor resolve reserved filesystem characters and parentheses in Docs paths (16.3293ms)
+✖ agents preserves project content and CRLF when updating its managed block (15.3308ms)
+✖ agents migrates only recognized contiguous leading legacy sections (16.0665ms)
+✖ agents preserves real Platform and Commerce unheaded history after legacy governance (14.8832ms)
+✖ agents keeps customized legacy text and warns when exact migration boundaries are unknown (18.0349ms)
+✖ agents refuses duplicate, truncated, inline or conflicting managed blocks without writing (16.672ms)
+✖ agents refuses a different registered project for a known checkout before first write (17.1848ms)
+✖ agents recognizes registered OceanWay origins in independently located Git checkouts (16.57ms)
+✖ agents rejects unregistered, historical and routing identifiers (16.3349ms)
+✖ agents refuses symlink destinations and unsafe roots (15.2838ms)
+✖ agents rejects unreadable or escaped template links before updating project files (14.9082ms)
+✖ agents preserves an existing lock and refuses competing writes (16.4181ms)
+✖ agents detects an intervening file edit and preserves that edit (15.4667ms)
+✖ agents CLI checks and writes using structured results and rejects write on other commands (14.73ms)
+✖ lookup accepts a registered new project with no documents and still diagnoses unknown identifiers (15.0432ms)
+✖ doctor strictly validates canonical governance while preserving legacy compatibility (16.6137ms)
+✖ doctor rejects broken installation and missing or wrong project skill entries (14.6835ms)
+✖ doctor catches missing and changed reference files even when skill versions match (14.9201ms)
+✖ doctor CLI returns structured failures and preserves lookup and check commands (17.0107ms)
+✖ doctor reports Docs loader failures and invalid roots without changing files (16.2995ms)
+ℹ tests 54
+ℹ suites 0
+ℹ pass 29
+ℹ fail 25
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 544.2021
+
+✖ failing tests:
+
+test at scripts\workflow-skill.test.mjs:152:1
+✖ doctor verifies a same-source link and complete copied package with readable project entry (22.0532ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-rnlrya\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:153:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-rnlrya\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:173:1
+✖ doctor checks automatic invocation policy in both the source and installed package (18.5695ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-LAlnm9\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:174:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-LAlnm9\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:201:1
+✖ doctor accepts default automatic invocation and distinguishes malformed policy from an omitted setting (22.0033ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-DR6PE9\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:202:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-DR6PE9\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:241:1
+✖ agents read-only check detects missing governance without filesystem writes (18.9527ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-lIpG5C\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:242:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-lIpG5C\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:254:1
+✖ agents creates a project entry, resolves paths containing spaces and is idempotent (16.3754ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-ZpwSJF\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:255:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-ZpwSJF\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:273:1
+✖ agents and doctor resolve reserved filesystem characters and parentheses in Docs paths (16.3293ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-Tvy18w\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:275:21)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-Tvy18w\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:296:1
+✖ agents preserves project content and CRLF when updating its managed block (15.3308ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-yvPKpj\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:297:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-yvPKpj\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:319:1
+✖ agents migrates only recognized contiguous leading legacy sections (16.0665ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-w8pQCN\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:320:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-w8pQCN\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:341:1
+✖ agents preserves real Platform and Commerce unheaded history after legacy governance (14.8832ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-vCm21r\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:342:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-vCm21r\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:359:1
+✖ agents keeps customized legacy text and warns when exact migration boundaries are unknown (18.0349ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-UuClTE\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:360:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-UuClTE\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:372:1
+✖ agents refuses duplicate, truncated, inline or conflicting managed blocks without writing (16.672ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-hepyH0\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:373:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-hepyH0\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:395:1
+✖ agents refuses a different registered project for a known checkout before first write (17.1848ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-vruMFt\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:396:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-vruMFt\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:415:1
+✖ agents recognizes registered OceanWay origins in independently located Git checkouts (16.57ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-ZIhlVM\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:416:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-ZIhlVM\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:431:1
+✖ agents rejects unregistered, historical and routing identifiers (16.3349ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-wyolNb\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:432:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-wyolNb\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:440:1
+✖ agents refuses symlink destinations and unsafe roots (15.2838ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-46BFun\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:441:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-46BFun\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:453:1
+✖ agents rejects unreadable or escaped template links before updating project files (14.9082ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-oKY7qI\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:454:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-oKY7qI\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:467:1
+✖ agents preserves an existing lock and refuses competing writes (16.4181ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-ZpSybY\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:468:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-ZpSybY\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:480:1
+✖ agents detects an intervening file edit and preserves that edit (15.4667ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-yS4csm\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:481:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-yS4csm\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:502:1
+✖ agents CLI checks and writes using structured results and rejects write on other commands (14.73ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-Lyv5Qw\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:503:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-Lyv5Qw\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:519:1
+✖ lookup accepts a registered new project with no documents and still diagnoses unknown identifiers (15.0432ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-4RQWka\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:520:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-4RQWka\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:533:1
+✖ doctor strictly validates canonical governance while preserving legacy compatibility (16.6137ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-sVpXnm\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at agentsFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:222:19)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:534:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-sVpXnm\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:551:1
+✖ doctor rejects broken installation and missing or wrong project skill entries (14.6835ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-o3gruh\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:552:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-o3gruh\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:571:1
+✖ doctor catches missing and changed reference files even when skill versions match (14.9201ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-X6XJ4k\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:572:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-X6XJ4k\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:592:1
+✖ doctor CLI returns structured failures and preserves lookup and check commands (17.0107ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-guClMc\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:593:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-guClMc\\docs root\\scripts\\node_modules\\yaml'
+  }
+
+test at scripts\workflow-skill.test.mjs:610:1
+✖ doctor reports Docs loader failures and invalid roots without changing files (16.2995ms)
+  Error: EPERM: operation not permitted, symlink 'D:\AI-Workspace\projects\oceanway-AI\operations\oceanway-docs\scripts\node_modules\yaml' -> 'C:\Users\admin\AppData\Local\Temp\oceanway-installation-CYKbHR\docs root\scripts\node_modules\yaml'
+      at symlinkSync (node:fs:1869:11)
+      at installationFixture (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:136:3)
+      at TestContext.<anonymous> (file:///D:/AI-Workspace/projects/oceanway-AI/operations/oceanway-docs/scripts/workflow-skill.test.mjs:611:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1201:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:831:18)
+      at Test.postRun (node:internal/test_runner/test:1330:19)
+      at Test.run (node:internal/test_runner/test:1258:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'D:\\AI-Workspace\\projects\\oceanway-AI\\operations\\oceanway-docs\\scripts\\node_modules\\yaml',
+    dest: 'C:\\Users\\admin\\AppData\\Local\\Temp\\oceanway-installation-CYKbHR\\docs root\\scripts\\node_modules\\yaml'
+  }
+[ELIFECYCLE] Command failed with exit code 1.

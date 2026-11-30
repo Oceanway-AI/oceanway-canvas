@@ -9,7 +9,7 @@ import { getDramaJob, type DramaJob, type DramaJobAttempt, type DramaJobTask } f
 import { MediaThumb, useResourceMediaUrl } from "../drama-shared";
 
 export const JOB_KIND_LABEL: Record<DramaJob["kind"], string> = {
-    bible: "作品圣经",
+    bible: "作品设定",
     plan: "分集规划",
     cast_image: "参考图",
     script: "剧本与分镜",
@@ -25,7 +25,7 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
     failed: "失败",
     canceled: "已取消",
     cancelled: "已取消",
-    rejected: "提交被拒绝",
+    rejected: "未能开始生成",
 };
 
 export function JobStatusIcon({ status }: { status: string }) {
@@ -123,8 +123,8 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                         </div>
                     </dl>
                     <div className="drama-jobd-body thin-scrollbar">
-                        {query.isLoading ? <div className="drama-jobd-empty">正在读取请求记录…</div> : null}
-                        {detail && !detail.attempts.length ? <div className="drama-jobd-empty">还没有提交过请求，正在排队。</div> : null}
+                        {query.isLoading ? <div className="drama-jobd-empty">正在加载生成记录…</div> : null}
+                        {detail && !detail.attempts.length ? <div className="drama-jobd-empty">正在排队，稍后开始生成。</div> : null}
                         {detail?.attempts.map((attempt, index) => (
                             <AttemptCard key={`${attempt.taskId || "rejected"}-${attempt.at}`} attempt={attempt} index={detail.attempts.length - index} latest={index === 0} />
                         ))}
@@ -149,7 +149,6 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
                 <span className="drama-jobd-attempt-index">第 {index} 次</span>
                 <JobStatusIcon status={attempt.status} />
                 <strong>{JOB_STATUS_LABEL[attempt.status] || attempt.status}</strong>
-                {task?.stage && attempt.status !== "succeeded" ? <span className="drama-jobd-muted">{task.stage}</span> : null}
                 <span className="ml-auto drama-jobd-muted">
                     {formatJobTime(task?.createdAt || attempt.at)}
                     {elapsed(task?.startedAt, task?.completedAt) ? ` · ${elapsed(task?.startedAt, task?.completedAt)}` : ""}
@@ -158,16 +157,18 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
             <dl className="drama-jobd-grid">
                 <div>
                     <dt>模型</dt>
-                    <dd title={task?.model}>{task?.modelLabel || "—"}</dd>
+                    <dd>{task?.modelLabel || "—"}</dd>
                 </div>
 
                 {task
-                    ? Object.entries(task.params).map(([key, value]) => (
-                          <div key={key}>
-                              <dt>{PARAM_LABEL[key] || key}</dt>
-                              <dd title={value}>{value}</dd>
-                          </div>
-                      ))
+                    ? Object.entries(task.params)
+                          .filter(([key]) => PARAM_LABEL[key])
+                          .map(([key, value]) => (
+                              <div key={key}>
+                                  <dt>{PARAM_LABEL[key]}</dt>
+                                  <dd title={value}>{value}</dd>
+                              </div>
+                          ))
                     : null}
             </dl>
             {attempt.error ? (
@@ -209,13 +210,13 @@ function AttemptResult({ task }: { task: DramaJobTask }) {
         return (
             <details className="drama-disclosure">
                 <summary>
-                    返回结果<span className="drama-jobd-muted">{task.resultText.length} 字</span>
+                    生成内容<span className="drama-jobd-muted">{task.resultText.length} 字</span>
                 </summary>
                 <pre className="drama-jobd-pre thin-scrollbar">{task.resultText}</pre>
             </details>
         );
     }
-    if (!ids.length) return task.mediaStage ? <p className="drama-jobd-muted">结果保存阶段：{task.mediaStage}</p> : null;
+    if (!ids.length) return task.mediaStage ? <p className="drama-jobd-muted">正在整理生成结果…</p> : null;
     return (
         <div className="drama-jobd-results">
             {ids.map((id) =>

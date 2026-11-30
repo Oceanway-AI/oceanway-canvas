@@ -50,8 +50,9 @@ function hasVideo(segment: DramaSegment) {
 /** 还没有尾帧缩略图时，用视频本身的开头画面作封面。 */
 function CoverVideo({ resourceId }: { resourceId: string }) {
     const url = useResourceMediaUrl(resourceId, "playback");
+    const poster = useResourceMediaUrl(resourceId, "poster");
     if (!url) return <span className="drama-sg-cover-empty is-busy" aria-hidden />;
-    return <video className="drama-sg-cover-media" src={`${url}#t=0.1`} muted playsInline preload="metadata" aria-hidden tabIndex={-1} />;
+    return <video className="drama-sg-cover-media" src={`${url}#t=0.1`} poster={poster || undefined} muted playsInline preload="metadata" aria-hidden tabIndex={-1} />;
 }
 
 function writable(segment: DramaSegment) {
@@ -446,33 +447,36 @@ export function Storyboard({ shots, segments, aspectRatio, castById, defaultVide
                     />
                 ))}
             </div>
-            <div className="drama-kbd-hint" aria-label="键盘快捷键">
-                <span>
-                    <kbd>⌘</kbd>
-                    <kbd>A</kbd>全选
-                </span>
-                <span>
-                    <kbd>⌘</kbd>单击 多选
-                </span>
-                <span>
-                    <kbd>⇧</kbd>单击 / <kbd>⇧</kbd>
-                    <kbd>←</kbd>
-                    <kbd>→</kbd> 连选
-                </span>
-                <span>
-                    <kbd>X</kbd>/<kbd>空格</kbd>选中当前
-                </span>
-                <span>
-                    <kbd>J</kbd>
-                    <kbd>K</kbd>/方向键 切换
-                </span>
-                <span>
-                    <kbd>Enter</kbd>打开
-                </span>
-                <span>
-                    <kbd>Esc</kbd>取消选择
-                </span>
-            </div>
+            <details className="drama-keyboard-help">
+                <summary>键盘快捷键</summary>
+                <div className="drama-kbd-hint" aria-label="键盘快捷键">
+                    <span>
+                        <kbd>⌘</kbd>
+                        <kbd>A</kbd>全选
+                    </span>
+                    <span>
+                        <kbd>⌘</kbd>单击 多选
+                    </span>
+                    <span>
+                        <kbd>⇧</kbd>单击 / <kbd>⇧</kbd>
+                        <kbd>←</kbd>
+                        <kbd>→</kbd> 连选
+                    </span>
+                    <span>
+                        <kbd>X</kbd>/<kbd>空格</kbd>选中当前
+                    </span>
+                    <span>
+                        <kbd>J</kbd>
+                        <kbd>K</kbd>/方向键 切换
+                    </span>
+                    <span>
+                        <kbd>Enter</kbd>打开
+                    </span>
+                    <span>
+                        <kbd>Esc</kbd>取消选择
+                    </span>
+                </div>
+            </details>
         </div>
     );
 }
