@@ -1,6 +1,10 @@
 # 原生短剧 UI 交付记录
 
-当前批次为2026-12-01原版交互补齐与整套皮肤复查，继续交付功能分支 `codex/drama-ui-native-20261130` 的源码与本机预览。旧上传记录保留于下文，不包含合并或部署。
+当前源码已于2026-12-01通过 [PR #44](https://github.com/Oceanway-AI/oceanway-canvas/pull/44) 合入 `main`，合并提交为 `ee803acb84438f13d1e30464321dc96923980502`。技术接手先读 [接手说明](HANDOFF.md)，其中列出代码位置、本机启动方式及正式业务联调顺序。
+
+本轮采用 Canvas 原生短剧模块，适配用户认可的 Drama 工作台 UI 和交互。原生后端与创作数据流程保留，前端补齐资产匹配与 @ 引用、自由阶段导航及高级功能折叠。已完成源码/UI交付；正式短剧入口、真实生成及部署尚未启用或验收。
+
+下文保留分阶段证据。其中“仅上传分支”“未合并”和 Windows 全量检查失败只描述当时批次；当前合并状态以上文为准，前端质量检查以以下 Linux 复验为准。合并后查询 GitHub Actions 尚无运行记录，不据此宣称远端 CI 或部署通过。
 
 ## 合并前Linux复验（2026-12-01）
 
@@ -8,7 +12,7 @@
 
 Linux首轮仅剩旧视频恢复夹具失败，在原main `96d83a6b` 独立检出也复现。当前首页按既有合同仅从具名conversation恢复历史，旧夹具却打开裸地址；9fabc6aa只补打开`/create?conversation=legacy`并恢复原URL三行，原断言与业务逻辑均保持。最终检出的源码与原功能分支相同；本轮无后端或预演台改动，脚本按范围未运行对应检查，真实生成/PG/Redis/生产仍未联验。
 
-## v1.4 原版交互与全 UI 复查
+## v1.4 原版交互与全 UI 复查（首次上传批次）
 
 用户指出旧版漏掉分集hover、资产分类和生成操作区，要求“能做到和原来一样的尽量一样”。采用PRD v2.5、FS/REV/WP/PROC v1.4；从29dbfbad继续，原版仍为73f7d7ec。新增与修正均在真实`web/src/pages/projects/`页面。
 
@@ -22,7 +26,7 @@ TC-DU-15 v1.0和五项保真结论见[当前设计QA](../../../design-qa.md)。`
 
 源码提交 `727fdf878b5572091c3fdccd1479ef0bdbc7d101` 已上传原功能分支。最终 `bun run build` 含TypeScript通过，Vite 8.40秒；短剧专项14 pass/0 fail。干净提交执行 `bun scripts/verify-before-push.mjs --jobs 2`，总结为“共 4 项，失败 1 项，用时 218.2s（并行 2）”：format、typecheck、lint通过，完整test出现23条失败记录（含子进程），随后Windows Bun 1.3.14 segmentation fault、退出3，未完成全量测试。格式测试中的2条超时单独复跑9 pass/0 fail，不替代完整test结论。
 
-失败测试与相关Agent/画布/同步模块未在本批次修改；没有把全部失败归为同一根因。仅交付当前不触发CI的功能分支，未建PR、合并main、打tag或部署。正式合并前仍须在支持环境完成完整质量检查；真实身份、生成与PG/Redis未联验。摘要见[本批次检查](interaction-checks.json)，源码和32张当前截图摘要见[本批次清单](interaction-manifest.json)，旧manifest/push-checks仅代表历史版本。
+失败测试与相关Agent/画布/同步模块未在本批次修改；没有把全部失败归为同一根因。当时仅交付不触发CI的功能分支，尚未建PR、合并main、打tag或部署。后续已完成上文 Linux 复验及 PR #44 合并；真实身份、生成与PG/Redis仍未联验。摘要见[本批次检查](interaction-checks.json)，源码和32张当前截图摘要见[本批次清单](interaction-manifest.json)，旧manifest/push-checks仅代表历史版本。
 
 Docs流程登记close通过；redirects与registry通过，docs:test仍为29通过/25项Windows symlink EPERM，docs:check仍为9个已有Platform文档front matter解析失败。保留共享Docs工作树，规范未提交或发布。上述工程检查与本机UI复验分别记录。
 
@@ -70,11 +74,11 @@ bun run vite --config tools/drama-preview/vite.config.ts
 
 这21条失败分布在11个未修改的测试文件；已核对相关Agent、画布、同步和工作流文件与基线无差异。部分静态断言期待LF而工作树为CRLF，另有超时、同步行为及shell脚本失败，不能将全部失败归为同一原因。本轮没有修订这些测试或无关模块。本轮短剧专项在同一提交再次执行为14 pass、0 fail。
 
-因此本交付只上传功能分支，不宣称全量质量检查通过。仓库现有Quality工作流只在PR、特定旧分支或手动调用触发；镜像发布只由main、版本tag或手动调用触发。本次功能分支上传不触发这两项，不创建发布tag或合并main。正式合并前须在支持环境补完质量检查。
+因此该历史批次只上传功能分支，当时不宣称全量质量检查通过。仓库现有Quality工作流只在PR、特定旧分支或手动调用触发；镜像发布只由main、版本tag或手动调用触发。该次功能分支上传未创建发布tag或合并main；后续 Linux 质量检查和实际合并见本页顶部。
 
 ## 未覆盖与接续
 
-正式 Studio 的 short-drama gate 仍关闭，原生后端短剧路由尚未注册。本轮没有验证真实登录、PostgreSQL/Redis、Platform、模型账务、上传、worker 和生产恢复。技术接手后需沿正式入口及原生 API 完成这些联验，才能启用实际短剧业务。
+正式 Studio 的 short-drama gate 仍关闭，原生后端短剧路由尚未注册到 `RegisterStudioAPI`。这些是换皮前已有的正式应用边界，本轮没有新增阶段锁。没有验证真实登录、PostgreSQL/Redis、Platform、模型账务、上传、worker 和生产恢复；源码定位与接续顺序见 [接手说明](HANDOFF.md#正式业务接续顺序)。
 
 真实任务明细的内部字段过滤及异步生成和编辑的竞态只做了源码检查。未做完整屏幕阅读器验收。
 
