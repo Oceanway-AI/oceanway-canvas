@@ -79,5 +79,12 @@
       "matches_source": true,
       "sha256": "104ee8cbb93b97fb652efb4c59e88a6f51a41b9b1462d3f9f9a20a11e071790d"
     }
-  ]
+  ],
+  "specification": {
+    "docs_commit": "d5787e648e77578b08c2487dcca71928b3d4ad13",
+    "prd": "v0.23",
+    "fs": "v0.28",
+    "plan": "PLAT-02-088 v2.2",
+    "common_cases": "v3"
+  }
 }

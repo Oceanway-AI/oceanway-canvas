@@ -1,6 +1,6 @@
 # Studio 模型目录统一读取验证
 
-本批基线为主线 `f9cac51bbe50cd75450c758e9824b11cb9177134`，分支 `codex/studio-catalog-unified-20261203`。复用 WP-STUDIO-023、WP-PLAT-018 与 WP-MEDIA-CAP-001，沿 PLAT-02-088 v2.1 的完整目录、默认、新建/恢复和静默交互规则实施。已读工程 AGENTS、oceanway-devops 开发与交付步骤、现行 Docs 及 React 性能技能。
+本批源码基线为主线 `f9cac51bbe50cd75450c758e9824b11cb9177134`，分支 `codex/studio-catalog-unified-20261203`。复用 WP-STUDIO-023、WP-PLAT-018 与 WP-MEDIA-CAP-001，实施依据为已推送 Docs `d5787e648e77578b08c2487dcca71928b3d4ad13` 的 PRD v0.23、FS v0.28、PLAT-02-088 v2.2 和共同用例 v3，包含完整目录、分域就绪、默认、新建/恢复、静默交互与失败隔离要求。已读工程 AGENTS、oceanway-devops 开发与交付步骤、现行 Docs 及 React 性能技能。
 
 ## 本批实现
 
