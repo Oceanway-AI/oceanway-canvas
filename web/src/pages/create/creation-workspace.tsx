@@ -5,7 +5,7 @@ import { MediaParameterControls } from "@/components/media-parameter-controls";
 import { FrameReferenceSlots, ReferenceSlot, ReferenceStack } from "@/components/reference-slot";
 import type { FrameRole } from "@/lib/media-reference-slots";
 import { nativeMediaProfile, nativeMediaSummary, platformModelDetailPending } from "@/lib/platform-native-media";
-import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
+import { catalogRead, useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-presets";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
@@ -231,11 +231,12 @@ export function CreationComposer(props: ComposerProps) {
     const [trackState, setTrackState] = useState({ canScrollLeft: false, canScrollRight: false, isExpanded: false, isDragging: false });
     const interactionBusy = props.busy || props.referenceReplacementBusy;
     const modelDetailPending = platformModelDetailPending(props.config, props.model);
-    const catalogLoading = useModelCatalogStore((state) => state.status === "loading" || (state.hasMore && !state.error));
-    const catalogError = useModelCatalogStore((state) => state.error);
+    const catalogLoading = useModelCatalogStore((state) => catalogRead(state, props.mode).status === "loading" || (!state.complete && state.hasMore && !state.error));
+    const catalogError = useModelCatalogStore((state) => catalogRead(state, props.mode).error);
+    const catalogVerified = useModelCatalogStore((state) => !state.complete || catalogRead(state, props.mode).verified);
     const modelAvailable = !modelDetailPending && Boolean(props.model && (props.mode === "image" ? props.imageProfile : props.mode === "video" ? props.videoProfile : true));
     const hasOptions = (props.mode === "image" ? props.config.imageModels : props.mode === "video" ? props.config.videoModels : props.config.textModels).length > 0;
-    const canSubmit = modelAvailable && Boolean(props.prompt.trim()) && !props.missingReferenceImages && !interactionBusy;
+    const canSubmit = catalogVerified && modelAvailable && Boolean(props.prompt.trim()) && !props.missingReferenceImages && !interactionBusy;
     const priceChannel = resolveModelChannel(props.config, props.model);
     const canOptimizePrompt = Boolean(props.promptOptimizerProvider) && (props.mode === "image" || props.mode === "video");
     const optimizerReferences = props.references.filter((reference) => reference.active && reference.kind !== "skill");
@@ -554,7 +555,11 @@ export function CreationComposer(props: ComposerProps) {
                                 showOptionPrices
                                 variant="creation"
                             />
-                            {!modelAvailable && !modelDetailPending && !hasOptions ? <span role="status">{catalogLoading ? "正在获取模型目录…" : catalogError || "当前模式暂无可用模型，请选择其他模式或稍后重试"}</span> : null}
+                            {!modelAvailable && !modelDetailPending && !hasOptions ? (
+                                <span role="status" className="sr-only">
+                                    {catalogLoading ? "正在获取模型目录…" : catalogError || "当前模式暂无可用模型，请选择其他模式或稍后重试"}
+                                </span>
+                            ) : null}
                         </>
                     )}
                     {nativeMediaProfile(props.config, props.model) || (props.mode === "video" && props.videoProfile) || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu {...props} /> : null}
@@ -598,17 +603,19 @@ export function CreationComposer(props: ComposerProps) {
                     onClick={interactionBusy ? undefined : props.onSubmit}
                     aria-label={actionLabel}
                     title={
-                        modelDetailPending
-                            ? "正在加载模型参数，请稍候"
-                            : !modelAvailable
-                              ? catalogLoading
-                                  ? "正在获取模型目录，请稍候"
-                                  : "请先选择当前模式的可用模型"
-                              : props.missingReferenceImages
-                                ? props.selectionIssue || "请添加当前协议要求的参考图"
-                                : !canSubmit && !interactionBusy
-                                  ? "输入创作想法后即可生成"
-                                  : actionLabel
+                        !catalogVerified && catalogError
+                            ? catalogError
+                            : modelDetailPending
+                              ? "正在加载模型参数，请稍候"
+                              : !modelAvailable
+                                ? catalogLoading
+                                    ? "正在获取模型目录，请稍候"
+                                    : "请先选择当前模式的可用模型"
+                                : props.missingReferenceImages
+                                  ? props.selectionIssue || "请添加当前协议要求的参考图"
+                                  : !canSubmit && !interactionBusy
+                                    ? "输入创作想法后即可生成"
+                                    : actionLabel
                     }
                 >
                     {showWorkingGlow ? <WorkingGlow active color="var(--creation-text)" radius="var(--button-radius)" /> : null}

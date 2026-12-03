@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"os"
 	"slices"
 	"time"
 
@@ -108,7 +107,7 @@ func (s *Service) StudioWorkspaceContext(ctx context.Context, session platformcl
 		return nil, response, NewAppError(409, "团队成员状态已变化，请重新进入空间")
 	}
 	entry := &StudioWorkspaceEntry{UserID: user.ID, WorkspaceID: w.ID, WorkspaceKind: w.Kind, WorkspaceName: w.Name, MembershipGeneration: w.MembershipGeneration, Supported: w.Kind == "personal", workspace: w}
-	entry.CompleteMediaPicker = entry.Supported && os.Getenv("STUDIO_PERSONAL_PICKER_ENABLED") == "true"
+	entry.CompleteMediaPicker = entry.Supported
 	if user.PlatformSessionID != "" {
 		sum := sha256.Sum256([]byte("studio:picker:" + user.PlatformSessionID))
 		entry.PickerSession = hex.EncodeToString(sum[:])

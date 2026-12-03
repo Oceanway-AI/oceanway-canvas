@@ -37,6 +37,7 @@ func studioWorkspaceFixture(f *studioFixture, selection string) *[]string {
 }
 
 func TestStudioWorkspaceEntryResolvesBeforePersonalData(t *testing.T) {
+	t.Setenv("STUDIO_PERSONAL_PICKER_ENABLED", "false")
 	for _, tt := range []struct {
 		name, query, selection, workspace string
 		status                            int
@@ -64,6 +65,9 @@ func TestStudioWorkspaceEntryResolvesBeforePersonalData(t *testing.T) {
 			}
 			if tt.workspace == "personal-101" && !strings.Contains(response.Body.String(), `"supported":true`) {
 				t.Fatal("existing personal entry must remain usable")
+			}
+			if tt.workspace == "personal-101" && !strings.Contains(response.Body.String(), `"completeMediaPicker":true`) {
+				t.Fatal("personal workspace must always use the complete product catalog")
 			}
 			if !strings.Contains(response.Header().Get("Cache-Control"), "no-store") {
 				t.Fatal("workspace context must not be cached")

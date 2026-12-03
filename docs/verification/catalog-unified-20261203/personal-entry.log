@@ -1,0 +1,19 @@
+bun test v1.3.14 (0d9b296a)
+
+test/personal-catalog-ready.test.ts:
+(pass) slow text last page does not block complete image/video controls [14.55ms]
+(pass) media failure does not invalidate text and a text workspace does not wait for media [1.93ms]
+(pass) an incomplete selectable text summary cannot announce ready or trigger a detail scan [5.10ms]
+(pass) hot updates keep the full old version until the replacement is ready [3.11ms]
+(pass) temporary failure preserves controls and selected drafts but blocks new media submission [3.46ms]
+(pass) confirmed media denial removes only the revoked domain [2.34ms]
+(pass) a revoked catalog during quote preparation prevents the first generation POST [3.32ms]
+(pass) unconfirmed catalog blocks a new media command while an already sent command recovers by its original ID [1.95ms]
+(pass) old identity's late snapshot cannot overwrite the next identity [4.50ms]
+(pass) the actual text picker selects a complete summary locally without loading layout [111.71ms]
+(pass) focus refresh and offline/online reuse the mounted session without removing controls [21.05ms]
+
+ 11 pass
+ 0 fail
+ 56 expect() calls
+Ran 11 tests across 1 file. [2.12s]

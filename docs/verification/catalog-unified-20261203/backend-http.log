@@ -1,0 +1,26 @@
+=== RUN   TestStudioPersonalPickerUsesOnlyAuthenticatedProduct
+--- PASS: TestStudioPersonalPickerUsesOnlyAuthenticatedProduct (0.53s)
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/explicit_team
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/confirmed_team
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/unavailable_default
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/unset_default
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/old_generation
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/not_a_member
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/invalid_generation
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/duplicate_intent
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/array_intent
+=== RUN   TestStudioWorkspaceEntryResolvesBeforePersonalData/malformed_intent
+--- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData (5.44s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/explicit_team (0.54s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/confirmed_team (0.53s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/unavailable_default (0.49s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/unset_default (0.48s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/old_generation (0.61s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/not_a_member (0.79s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/invalid_generation (0.50s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/duplicate_intent (0.52s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/array_intent (0.53s)
+    --- PASS: TestStudioWorkspaceEntryResolvesBeforePersonalData/malformed_intent (0.46s)
+PASS
+ok  	yingce/backend/internal/handler	10.571s

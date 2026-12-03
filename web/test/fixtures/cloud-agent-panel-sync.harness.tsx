@@ -336,6 +336,52 @@ test.each(["completed", "running"] as const)("Platform default does not overwrit
         useUserStore.setState({ platformIdentity: false });
     }
 });
+
+test("new Platform Agent conversations use the current default and catalog failure blocks only new sends", async () => {
+    const { useModelCatalogStore, emptyCatalogRead } = await import("@/stores/use-model-catalog-store");
+    const initial = chat("platform-new-default", makeRun("first", "completed"));
+    const mounted = await mount(initial, [initial]);
+    try {
+        await act(async () => {
+            const channel = createModelChannel({
+                id: "oceanway-platform",
+                scope: "system",
+                models: ["default-text", "chosen-text"],
+                modelDetails: ["default-text", "chosen-text"].map((model) => ({
+                    model,
+                    capability: "text",
+                    channelModelId: model,
+                    platform: { model_name: model, model_type: "text", state: "detail", is_default: model === "default-text", price: { status: "available", version: "p1", rates: {} } },
+                })),
+            });
+            useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config });
+            useUserStore.setState({ platformIdentity: true });
+        });
+        await act(async () => modelPicker.onChange("oceanway-platform::chosen-text"));
+        expect(modelPicker.value).toBe("oceanway-platform::chosen-text");
+        await act(async () => {
+            header.onNew();
+            await settle();
+        });
+        expect(modelPicker.value).toBe("oceanway-platform::default-text");
+        await act(async () => {
+            useModelCatalogStore.setState({ complete: true, text: { status: "ready", verified: false, refreshing: false, error: "offline" } });
+            composer.onPromptChange("Keep this draft");
+        });
+        expect(composer.submitDisabled).toBe(true);
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(createInputs).toHaveLength(0);
+        expect(sendInputs).toHaveLength(0);
+        expect(composer.prompt).toBe("Keep this draft");
+    } finally {
+        await mounted.close();
+        useUserStore.setState({ platformIdentity: false });
+        useModelCatalogStore.setState({ complete: false, text: emptyCatalogRead(), media: emptyCatalogRead() });
+    }
+});
 function configureModels(ambiguous: boolean) {
     const entry = (id: string, model: string, price: number) => createModelChannel({ id, scope: "system", models: [model], modelDetails: [{ model, channelModelId: `${id}-${model}`, capability: "text" }] });
     const channels = [entry("paid-channel", "paid-model", 10_000_000), entry("local-test", "local-agent-test", 0), ...(ambiguous ? [entry("another-test", "local-agent-test", 0)] : [])];

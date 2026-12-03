@@ -1,4 +1,5 @@
 import { createClientUUID } from "@/lib/client-id";
+import { assertCatalogSubmission, catalogRead, useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
 import { App, Button } from "antd";
 import { appQueryClient } from "@/lib/query-client";
@@ -194,6 +195,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const accountIsCurrent = () => getActiveUserScope() === accountScope && useUserStore.getState().user?.id === userId;
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const reducedMotion = useReducedMotion();
     const [view, setView] = useState<AgentPanelView>("chat");
@@ -431,8 +433,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const selectedModel = useMemo(() => {
         if (restoredModelResolution) return restoredModelResolution.model;
         const preferred = config.textModel || config.model || "";
-        return textModels.includes(preferred) ? preferred : textModels[0] || "";
-    }, [config, restoredModelResolution, textModels]);
+        return textModels.includes(preferred) ? preferred : platformIdentity ? "" : textModels[0] || "";
+    }, [config, restoredModelResolution, textModels, platformIdentity]);
     const installedSkills = useMemo(() => skills.filter((skill) => skill.isAdded), [skills]);
     // 消息和输入框共用的引用表：每次渲染都新建会让全部消息重新解析 Markdown。
     const conversationReferences = useMemo(() => [...references, ...buildSkillMentionReferences(installedSkills)], [references, installedSkills]);
@@ -1236,6 +1238,12 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     };
     /** 加入当前对话的队列；队列满时返回 false。队列还没读出时先暂存，读出后补进去。 */
     const enqueueOutboxItem = (item: AgentOutboxItem, options: { atHead?: boolean; ignoreLimit?: boolean } = {}) => {
+        try {
+            assertCatalogSubmission("text");
+        } catch (error) {
+            void appMessage.warning(error instanceof Error ? error.message : "模型目录暂不可用");
+            return false;
+        }
         const conversationId = conversationScope;
         const store = outboxStoreRef.current;
         if (!store || store.conversationId !== conversationId) {
@@ -1474,6 +1482,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             // Editing model settings or prompt must not silently create a new charge.
             if (pending?.request && pending.request.prompt !== value) throw new Error("上一条请求结果待确认，请先原样重试上一条消息，再发送新要求");
             if (!pending?.request) {
+                assertCatalogSubmission("text");
                 if (profileError && !profileError.missingCanvas) throw new Error(profileError.message);
                 const targetIsCurrent = () => {
                     const activeCanvas = useGlobalAgentStore.getState().canvas;
@@ -1511,6 +1520,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 };
                 const fingerprint = JSON.stringify({ scope, parent: run?.id, input });
                 if (pending && pending.fingerprint !== fingerprint) throw new Error("上一条请求尚未确认，请恢复原消息与设置后核对，不能覆盖原幂等记录");
+                assertCatalogSubmission("text");
                 const key = pending?.key || outboxItem?.id || createClientUUID();
                 const next = { fingerprint, key, request: { ...input, idempotencyKey: key }, parentRunId: run?.id, messageId: `user-${key}`, displayText: options?.displayText, canvasReferenceNodeId: options?.canvasReferenceNodeId };
                 // Persist before sending. A failed local save must not submit a request
@@ -1912,8 +1922,8 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     const newConversation = () => {
         if (!canSwitchConversation()) return;
-        if (selectedModel) setModel(selectedModel);
-        else setRestoredModel(null);
+        const initialModel = platformIdentity ? defaultTextModel : selectedModel;
+        setRestoredModel(null);
         const id = nanoid();
         const now = new Date().toISOString();
         const inheritedSkillIds = [...selectedSkillIds];
@@ -1953,7 +1963,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 run: null,
                 draft: "",
                 localNewCanvasId: canvasId || "global",
-                model: selectedModel || undefined,
+                model: initialModel || undefined,
                 permissionMode,
                 skillIds: inheritedSkillIds,
                 createdAt: now,
@@ -2072,8 +2082,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         canvasSyncing: Boolean(canvasId && !cloudHistoryReady),
     });
     // 只拦「发送新一轮」的条件（连接、画布占用、云端同步）在排队时不适用：排队只写本机，条件恢复后自动发出。
+    const catalogVerified = useModelCatalogStore((state) => !state.complete || catalogRead(state, "text").verified);
     const composerSubmitDisabled =
-        composerSubmitMode === "send"
+        (!catalogVerified && !pendingNow?.request) ||
+        (composerSubmitMode === "send"
             ? (otherAgentRunning && !pendingNow?.request) ||
               Boolean(run && connectionStatus !== "connected" && !pendingNow?.request) ||
               !historyHydrated ||
@@ -2081,7 +2093,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
               Boolean(canvasId && !cloudHistoryReady && !pendingNow?.request) ||
               Boolean(cloudOpeningId) ||
               Boolean(modelRestoreError && !pendingNow?.request)
-            : !historyHydrated || !pendingHydrated || !outboxReady || Boolean(cloudOpeningId) || (composerSubmitMode === "queue" && Boolean(modelRestoreError));
+            : !historyHydrated || !pendingHydrated || !outboxReady || Boolean(cloudOpeningId) || (composerSubmitMode === "queue" && Boolean(modelRestoreError)));
     const outboxIsFull = agentOutboxFull(outbox);
     const interjectable = agentRunAcceptsInterjection(run) && connectionStatus === "connected" && !otherAgentRunning && !stopping;
 

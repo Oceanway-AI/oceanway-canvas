@@ -1,0 +1,37 @@
+{
+  "baseline": "f9cac51bbe50cd75450c758e9824b11cb9177134",
+  "checks": {
+    "web_all": {
+      "command": "bun run test",
+      "pass": 3296,
+      "fail": 0,
+      "files": 486,
+      "assertions": 75146
+    },
+    "personal_complete_entry": {
+      "command": "PERSONAL_CATALOG_CHILD=1 bun test test/personal-catalog-ready.test.ts",
+      "pass": 11,
+      "fail": 0,
+      "assertions": 56
+    },
+    "backend_http": {
+      "command": "go test -race ./internal/handler -run TestStudioWorkspaceEntryResolvesBeforePersonalData|TestStudioPersonalPickerUsesOnlyAuthenticatedProduct -count=1 -v",
+      "top_level_pass": 2,
+      "subtest_pass": 10,
+      "skip": 0,
+      "postgres": "16",
+      "redis": "isolated per test"
+    },
+    "typecheck": "pass via production build",
+    "lint": "pass",
+    "format": "pass",
+    "build": "pass, existing chunk/import warnings"
+  },
+  "not_run": [
+    "deployed joint provider and client",
+    "real paid generation",
+    "mobile layout",
+    "100-sample cold/warm P95"
+  ],
+  "package_sha256": "a712780d49a4e165d234b1e89309256baa7d5bee6b94633a28a1af0866948918"
+}

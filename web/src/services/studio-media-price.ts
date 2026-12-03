@@ -9,6 +9,7 @@ import { http } from "@/services/api/request";
 import { validPlatformPoints } from "@/services/platform-budget-confirmation";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { catalogRead, useModelCatalogStore } from "@/stores/use-model-catalog-store";
 
 type EstimateReference = { kind: string; storageKey?: string; role?: string };
 type Estimate = { state: "available" | "unavailable"; points?: string; priceVersion: string; variantId: string };
@@ -60,7 +61,8 @@ export function studioMediaPriceRequest(config: AiConfig, mode: string, prompt: 
 
 export function useStudioMediaPrice(config: AiConfig, mode: string, prompt: string, references: EstimateReference[], projectId?: string) {
     const owner = useUserStore((state) => state.user?.id || "");
-    const input = studioMediaPriceRequest(config, mode, prompt, references, owner, projectId);
+    const verified = useModelCatalogStore((state) => !state.complete || catalogRead(state, mode).verified);
+    const input = verified ? studioMediaPriceRequest(config, mode, prompt, references, owner, projectId) : null;
     const key = input ? JSON.stringify(input) : "";
     const recent = useRef(new Map<string, { label: string; expires: number }>());
     const [display, setDisplay] = useState<PriceDisplay>();

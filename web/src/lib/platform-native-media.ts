@@ -2,6 +2,7 @@ import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/us
 import { slotRange, suppliesAtResolution, suppliesFor, supplyParameterIssue, supplySelection, type MaterialCounts, type NativeSupply } from "./platform-media-supply";
 import { creativeParameterLabel } from "./platform-media-label";
 import { businessRoutes, chooseBusinessRoute, finiteBusinessChoices, materialGroup, publishedParameters } from "./platform-media-business";
+import { platformModelControlsReady } from "./platform-models";
 export { creativeParameterLabel };
 
 export type NativeSchemaField = Record<string, unknown> & { type?: string | string[]; enum?: unknown[]; const?: unknown; title?: string; description?: string };
@@ -93,7 +94,8 @@ function publishedMediaProfile(config: AiConfig, model: string) {
 }
 
 export function platformModelDetailPending(config: AiConfig, model = config.model) {
-    return resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model))?.platform?.state === "summary";
+    const published = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model))?.platform;
+    return published?.state === "summary" && !platformModelControlsReady(published);
 }
 
 export function studioMediaGenerationVariant(config: AiConfig, model = config.model) {

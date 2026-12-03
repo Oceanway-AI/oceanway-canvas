@@ -2,7 +2,7 @@ import { getFeatureAvailability, type AuthSessionPayload } from "@/services/api/
 import { clearStudioPicker, readStudioPicker } from "@/services/api/personal-media-picker";
 import { projectImageParameters, imageParametersForSpec } from "./image-parameters";
 import { getModelCatalog, getModelCatalogPage, getModelCatalogDetail, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog, type PublicLogicalModel } from "@/services/api/logical-models";
-import { platformModelVersion } from "@/lib/platform-models";
+import { platformModelControlsReady, platformModelVersion } from "@/lib/platform-models";
 import { decodeChannelModel, encodeChannelModel } from "@/stores/config-model-options";
 import { localForageStorage } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
@@ -23,7 +23,7 @@ import { clearResourceAccessCache } from "@/services/api/resources";
 import { clearResourceBlobCache } from "@/services/resource-blob-cache";
 import { withGenerationConsumersPaused } from "@/services/generation-consumer-lifecycle";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
-import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
+import { emptyCatalogRead, useModelCatalogStore, type ModelCatalogDomain } from "@/stores/use-model-catalog-store";
 import { getStudioWorkspaceContext } from "@/services/api/studio-workspace";
 import { clearPickerPreview, readPickerPreview, writePickerPreview, type PickerPreviewRow } from "@oceanway/model-picker/preview-cache";
 
@@ -48,6 +48,8 @@ let catalogPagination: { epoch: number; promise: Promise<void> } | null = null;
 const catalogCursors = new Set<string>();
 let startupExtra: { channel: string; name: string } | undefined;
 const catalogDetails = new Map<string, Promise<void>>();
+const personalRequests = new Map<ModelCatalogDomain, Promise<void>>();
+const personalCatalogs = new Map<ModelCatalogDomain, PublicChannelCatalog>();
 
 export async function applyUserSession(payload: AuthSessionPayload) {
     const generation = ++sessionGeneration;
@@ -56,7 +58,9 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     catalogSnapshot = null;
     catalogEpoch++;
     catalogDetails.clear();
-    useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false });
+    personalRequests.clear();
+    personalCatalogs.clear();
+    useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false, text: emptyCatalogRead(), media: emptyCatalogRead() });
     if (!payload.user) {
         clearPickerPreview("studio");
         clearStudioPicker();
@@ -93,6 +97,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
                 throw new Error("暂时无法确认当前空间，请重试。");
             if (!context.supported || context.workspaceKind !== "personal" || context.membershipGeneration !== 0) throw new Error("Studio 团队空间尚未开放。请返回 Console 选择可用空间后重新进入。");
             useUserStore.setState({ workspaceContext: context });
+            useModelCatalogStore.setState({ complete: Boolean(context.completeMediaPicker) });
         } catch (error) {
             if (!isCurrentSession(generation, nextUserId)) return;
             useUserStore.setState({ workspaceError: error instanceof Error ? error.message : "暂时无法确认当前空间，请重试。" });
@@ -101,8 +106,8 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     }
     await switchUserStorageScope(payload.user?.id);
     if (!isCurrentSession(generation, nextUserId)) return;
-    if (payload.user && payload.provider === "platform") {
-        firstPage = firstPersonalCatalog(generation, nextUserId);
+    if (payload.user && payload.provider === "platform" && !useUserStore.getState().workspaceContext?.completeMediaPicker) {
+        firstPage = getModelCatalogPage();
         // The request can reject before local preferences finish hydrating.
         void firstPage.catch(() => undefined);
     }
@@ -161,8 +166,15 @@ async function hydrateUserSessionData(payload: AuthSessionPayload, generation: n
     useConfigStore.getState().invalidateSystemChannels();
     hydratingCatalogGeneration = null;
     if (userId) {
-        const ready = refreshCurrentSessionCatalog(generation, userId, !persistedConfig, firstPage).catch(() => undefined);
-        if (useUserStore.getState().workspaceContext?.completeMediaPicker && /\/(?:create|canvas)(?:\/|$)/.test(window.location.pathname)) await ready;
+        if (useModelCatalogStore.getState().complete) {
+            const text = refreshPersonalDomain("text", generation, userId);
+            const media = refreshPersonalDomain("media", generation, userId);
+            // Each workspace waits only for the controls it initially exposes.
+            const requested = new URLSearchParams(window.location.search).get("mode") || useCreationPreferencesStore.getState().preferences.mode;
+            if (/\/(?:create|canvas)(?:\/|$)/.test(window.location.pathname)) await (requested === "text" ? text : media);
+        } else {
+            void refreshCurrentSessionCatalog(generation, userId, !persistedConfig, firstPage).catch(() => undefined);
+        }
     } else useModelCatalogStore.setState({ status: "idle", error: null });
 
     if (userId) {
@@ -206,39 +218,114 @@ function safeScopedStorageGet(key: string) {
 export function refreshSystemChannels(): Promise<void> {
     const userId = useUserStore.getState().user?.id || "";
     if (!userId || hydratingCatalogGeneration === sessionGeneration) return Promise.resolve();
+    if (useModelCatalogStore.getState().complete) return Promise.all([refreshPersonalDomain("text", sessionGeneration, userId), refreshPersonalDomain("media", sessionGeneration, userId)]).then(() => undefined);
     return refreshCurrentSessionCatalog(sessionGeneration, userId);
 }
 
-async function firstPersonalCatalog(generation: number, userId: string): Promise<ModelCatalogResponse> {
-    const ctx = useUserStore.getState().workspaceContext;
-    if (!ctx?.completeMediaPicker || ctx.workspaceKind !== "personal") return getModelCatalogPage();
-    const current = () => isCurrentSession(generation, userId) && useUserStore.getState().workspaceContext?.pickerSession === ctx.pickerSession;
-    async function textCatalog() {
-        const models: PublicChannelCatalog["models"] = [],
-            cursors = new Set<string>(),
-            names = new Set<string>();
-        let cursor = "",
-            revision = "";
-        for (;;) {
-            if (!current() || cursors.has(cursor) || cursors.size >= 256) throw new Error("模型目录分页响应无效");
-            cursors.add(cursor);
-            const page = await getModelCatalogPage(cursor, { model_type: "text" });
-            const channel = page.channels?.[0];
-            if (page.source !== "platform" || page.channels?.length !== 1 || channel?.id !== "oceanway-platform" || !page.catalogRevision || (revision && page.catalogRevision !== revision)) throw new Error("模型目录响应无效");
-            revision = page.catalogRevision;
-            for (const m of channel.models) {
-                if (m.platform?.model_type !== "text" || names.has(m.modelKey)) throw new Error("模型目录分页包含重复型号");
-                names.add(m.modelKey);
-                models.push(m);
-            }
-            if (!page.hasMore) return { ...page, channels: [{ ...channel, models }] };
-            if (!page.nextCursor) throw new Error("模型目录分页响应无效");
-            cursor = page.nextCursor;
+async function readPersonalTextCatalog(current: () => boolean): Promise<PublicChannelCatalog> {
+    const models: PublicChannelCatalog["models"] = [],
+        cursors = new Set<string>(),
+        names = new Set<string>();
+    let cursor = "",
+        revision = "";
+    for (;;) {
+        if (!current() || cursors.has(cursor) || cursors.size >= 256) throw new Error("模型目录分页响应无效");
+        cursors.add(cursor);
+        const page = await getModelCatalogPage(cursor, { model_type: "text" });
+        const channel = page.channels?.[0];
+        if (page.source !== "platform" || page.channels?.length !== 1 || channel?.id !== "oceanway-platform" || !page.catalogRevision || (revision && page.catalogRevision !== revision)) throw new Error("模型目录响应无效");
+        revision = page.catalogRevision;
+        for (const m of channel.models) {
+            if (m.platform?.model_type !== "text" || names.has(m.modelKey)) throw new Error("模型目录分页包含重复型号");
+            if (m.available && !platformModelControlsReady(m.platform)) throw new Error("文本模型目录尚未完整就绪，请稍后重试");
+            names.add(m.modelKey);
+            models.push(m);
         }
+        if (!page.hasMore) {
+            const prior = new Map(personalCatalogs.get("text")?.models.map((m) => [m.modelKey, m]));
+            const currentModels = models.map((model) => {
+                const detail = prior.get(model.modelKey);
+                if (detail?.platform?.state !== "detail" || !model.platform || platformModelVersion(detail.platform) !== platformModelVersion(model.platform)) return model;
+                return {
+                    ...model,
+                    platform: {
+                        ...detail.platform,
+                        ...model.platform,
+                        state: "detail" as const,
+                        content: { ...detail.platform.content, ...model.platform.content },
+                        media_generation_profile: detail.platform.media_generation_profile,
+                    },
+                };
+            });
+            return { ...channel, models: currentModels };
+        }
+        if (!page.nextCursor) throw new Error("模型目录分页响应无效");
+        cursor = page.nextCursor;
     }
-    const [text, media] = await Promise.all([textCatalog(), readStudioPicker(userId, ctx.pickerSession ?? "", current)]);
-    if (!current()) throw new Error("账号会话或目录已切换");
-    return { ...text, channels: [{ ...text.channels[0], models: [...media, ...text.channels[0].models] }] };
+}
+
+function publishPersonalCatalog() {
+    const models = [...(personalCatalogs.get("media")?.models ?? []), ...(personalCatalogs.get("text")?.models ?? [])];
+    const channel = { id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models };
+    catalogSnapshot = { source: "platform", channels: [channel], hasMore: false };
+    const state = useModelCatalogStore.getState();
+    useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalogSnapshot), state.text.status !== "ready" || state.media.status !== "ready");
+}
+
+function refreshPersonalDomain(domain: ModelCatalogDomain, generation: number, userId: string): Promise<void> {
+    const existing = personalRequests.get(domain);
+    if (existing) return existing;
+    const workspace = useUserStore.getState().workspaceContext;
+    const epoch = catalogEpoch;
+    const current = () => isCurrentSession(generation, userId) && catalogEpoch === epoch && useUserStore.getState().workspaceContext === workspace;
+    const before = useModelCatalogStore.getState()[domain];
+    useModelCatalogStore.setState({ [domain]: { ...before, status: personalCatalogs.has(domain) ? "ready" : "loading", refreshing: true, error: null } });
+    const request = Promise.resolve().then(async () => {
+        try {
+            const channel =
+                domain === "text"
+                    ? await readPersonalTextCatalog(current)
+                    : {
+                          id: "oceanway-platform",
+                          name: "OceanWay",
+                          displayName: "OceanWay",
+                          models: await readStudioPicker(userId, workspace?.pickerSession ?? "", current),
+                      };
+            if (!current()) return;
+            personalCatalogs.set(domain, channel);
+            const online = typeof navigator === "undefined" || navigator.onLine !== false;
+            useModelCatalogStore.setState({ [domain]: { status: "ready", refreshing: false, verified: online, error: online ? null : "模型目录暂时无法确认，请重新读取后提交" } });
+            publishPersonalCatalog();
+        } catch (error) {
+            if (!current()) return;
+            const status = (error as { status?: number }).status;
+            if (status === 401) {
+                catalogEpoch++;
+                personalCatalogs.clear();
+                personalRequests.clear();
+                clearStudioPicker();
+                clearPickerPreview("studio");
+                const denied = { status: "error" as const, refreshing: false, verified: false, error: error instanceof Error ? error.message : "请重新登录" };
+                useModelCatalogStore.setState({ text: denied, media: denied, status: "error" });
+                publishPersonalCatalog();
+                return;
+            }
+            if (status === 403) {
+                personalCatalogs.delete(domain);
+                if (domain === "media") clearStudioPicker();
+                publishPersonalCatalog();
+            }
+            useModelCatalogStore.setState({ [domain]: { status: personalCatalogs.has(domain) ? "ready" : "error", refreshing: false, verified: false, error: error instanceof Error ? error.message : "模型目录读取失败，请重试。" } });
+        } finally {
+            if (personalRequests.get(domain) === request) personalRequests.delete(domain);
+            if (current()) {
+                const { text, media } = useModelCatalogStore.getState();
+                useModelCatalogStore.setState({ status: text.status === "ready" || media.status === "ready" ? "ready" : "error", error: null, hasMore: false, loadingMore: false });
+            }
+        }
+    });
+    personalRequests.set(domain, request);
+    return request;
 }
 
 function refreshCurrentSessionCatalog(generation: number, userId: string, initializeDefaults = false, firstPage?: Promise<ModelCatalogResponse>, continuePages = true): Promise<void> {
@@ -323,7 +410,7 @@ function refreshCurrentSessionCatalog(generation: number, userId: string, initia
 async function loadPlatformCatalog(generation: number, userId: string, cursor = "", firstPage?: Promise<ModelCatalogResponse>): Promise<ModelCatalogResponse> {
     const epoch = catalogEpoch;
     const revision = cursor ? catalogSnapshot?.catalogRevision : undefined;
-    const page = await (firstPage ?? (cursor ? getModelCatalogPage(cursor, useUserStore.getState().workspaceContext?.completeMediaPicker ? { model_type: "text" } : undefined) : firstPersonalCatalog(generation, userId)));
+    const page = await (firstPage ?? getModelCatalogPage(cursor));
     if (!isCurrentSession(generation, userId) || epoch !== catalogEpoch) throw new Error("账号会话或目录已切换");
     if (page.source !== "platform" || !page.catalogRevision || !Array.isArray(page.channels)) throw new Error("模型目录摘要响应无效");
     if (revision && revision !== page.catalogRevision) throw Object.assign(new Error("模型目录已更新，请重新加载"), { status: 409 });
@@ -441,7 +528,7 @@ export function ensurePlatformModelDetail(modelOption: string): Promise<void> {
     const config = useConfigStore.getState().config;
     const channel = resolveModelChannel(config, modelOption);
     const model = channel.modelDetails?.find((item) => item.model === modelOptionName(modelOption))?.platform;
-    if (!model || model.state !== "summary") return Promise.resolve();
+    if (!model || model.state !== "summary" || platformModelControlsReady(model)) return Promise.resolve();
     const generation = sessionGeneration;
     const epoch = catalogEpoch;
     const userId = useUserStore.getState().user?.id || "";
@@ -454,10 +541,16 @@ export function ensurePlatformModelDetail(modelOption: string): Promise<void> {
             const detail = result.model;
             if (detail.modelKey !== model.model_name || detail.platform?.state !== "detail" || platformModelVersion(detail.platform) !== platformModelVersion(model)) throw new Error("模型详情版本不一致，请刷新目录");
             if (!catalogSnapshot?.channels) throw new Error("模型目录尚未加载");
+            const currentModel = catalogSnapshot.channels.find((entry) => entry.id === channel.id)?.models.find((entry) => entry.modelKey === model.model_name)?.platform;
+            if (!currentModel || platformModelVersion(currentModel) !== platformModelVersion(model)) throw new Error("模型目录或账号已更新，请重新选择");
             catalogSnapshot = {
                 ...catalogSnapshot,
                 channels: catalogSnapshot.channels.map((item) => (item.id === channel.id ? { ...item, models: item.models.map((entry) => (entry.modelKey === detail.modelKey ? detail : entry)) } : item)),
             };
+            if (useModelCatalogStore.getState().complete) {
+                const text = personalCatalogs.get("text");
+                if (text) personalCatalogs.set("text", { ...text, models: text.models.map((entry) => (entry.modelKey === detail.modelKey ? detail : entry)) });
+            }
             useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalogSnapshot), Boolean(catalogSnapshot.hasMore));
         })
         .finally(() => {
