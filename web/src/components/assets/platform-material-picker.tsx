@@ -57,7 +57,7 @@ function MaterialPicker({ open, multiple = true, imageReferences = false, title,
             items={[]}
             categoryLabels={{}}
             remoteKind={imageReferences ? "image" : undefined}
-            remoteItemDisabledReason={disabledReason && ((asset) => disabledReason(asset.kind))}
+            remoteItemDisabledReason={(asset) => (asset.metadata?.deliveryState === "pending" ? t("library.picker.notApplicable") : disabledReason?.(asset.kind))}
             title={title ?? (imageReferences ? t("library.assets.platform.reference") : t("library.picker.title"))}
             confirmLabel={confirmLabel ?? ((count) => (imageReferences ? t("library.assets.platform.addReferences", { count }) : t("canvasA.assetPicker.insertSelectedCount", { count })))}
             upload={{ accept: imageReferences ? "image/*" : "image/*,video/*,audio/*", description: t("library.assets.platform.upload"), onUpload: upload }}

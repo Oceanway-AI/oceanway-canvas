@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
@@ -20,6 +21,18 @@ func originalStudioMetadata(asset platformclient.Asset) StudioResourceMeta {
 		meta.DurationMs = asset.File.DurationMs
 	}
 	return meta
+}
+
+func studioPublicOriginalURL(file platformclient.AssetFile) string {
+	address := file.PublicURLs["original"]
+	if address == "" {
+		address = file.PublicURL
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return ""
+	}
+	return address
 }
 
 func (m StudioResourceMeta) withOriginal(original StudioResourceMeta) StudioResourceMeta {
@@ -43,6 +56,7 @@ func (s *Service) reconcileStudioOriginal(ctx context.Context, resource *model.R
 	if !matchesStudioOriginal(ref, asset) || asset.File.ContentType != resource.MimeType || (asset.Kind != resource.Kind && !(asset.Kind == "document" && resource.Kind == "file")) {
 		return NewAppError(502, "素材版本与原文件身份不一致")
 	}
+	resource.PublicURL = studioPublicOriginalURL(asset.File)
 	original := originalStudioMetadata(asset)
 	saved := StudioResourceMeta{Width: resource.Width, Height: resource.Height, DurationMs: resource.DurationMs}
 	if saved.withOriginal(original) == saved {
