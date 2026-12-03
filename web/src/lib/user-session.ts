@@ -114,7 +114,8 @@ export async function applyUserSession(payload: AuthSessionPayload) {
         void firstPage.catch(() => undefined);
     } else if (payload.user && useModelCatalogStore.getState().complete) {
         const workspace = useUserStore.getState().workspaceContext;
-        const current = () => isCurrentSession(generation, nextUserId) && useUserStore.getState().workspaceContext === workspace;
+        const epoch = catalogEpoch;
+        const current = () => isCurrentSession(generation, nextUserId) && catalogEpoch === epoch && useUserStore.getState().workspaceContext === workspace;
         for (const domain of ["text", "media"] as const) {
             const reading = readPersonalDomain(domain, nextUserId, workspace?.pickerSession ?? "", current);
             personalStartupReads.set(domain, reading);
@@ -188,6 +189,7 @@ async function hydrateUserSessionData(payload: AuthSessionPayload, generation: n
         }
     } else useModelCatalogStore.setState({ status: "idle", error: null });
 
+    if (!isCurrentSession(generation, userId)) return;
     if (userId) {
         await initializeRemoteUserDataSession(userId);
     } else {

@@ -10,9 +10,9 @@
     },
     "personal_complete_entry": {
       "command": "PERSONAL_CATALOG_CHILD=1 bun test test/personal-catalog-ready.test.ts",
-      "pass": 12,
+      "pass": 14,
       "fail": 0,
-      "assertions": 61
+      "assertions": 72
     },
     "backend_http": {
       "command": "go test -race ./internal/handler -run TestStudioWorkspaceEntryResolvesBeforePersonalData|TestStudioPersonalPickerUsesOnlyAuthenticatedProduct -count=1 -v",
@@ -30,6 +30,10 @@
       "regression": "personal entry + legacy catalog + session reopen",
       "result": "pass",
       "build": "pass"
+    },
+    "startup_scope_races": {
+      "red": "cold A->B->late A remote owner reset, text401->late media private cache restored, both reproduced",
+      "green": "14 entry scenarios pass; typecheck and adjacent session regressions pass"
     }
   },
   "not_run": [

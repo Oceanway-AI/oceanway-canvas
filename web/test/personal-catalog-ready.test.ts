@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { resolve } from "node:path";
 
 if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
@@ -361,6 +361,62 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
         await refresh;
         expect(models()).toContain("wan-account-2");
         expect(models()).not.toContain("wan-old");
+    });
+
+    test("a cold old session returning after account switch cannot replace remote sync ownership", async () => {
+        const remoteSync = await import("@/services/user-data-sync");
+        const initialized = spyOn(remoteSync, "initializeRemoteUserDataSession");
+        const oldMedia = deferred<unknown>();
+        const waiting = new Promise<void>((resolve) => {
+            const stop = useModelCatalogStore.subscribe((state) => {
+                if (useUserStore.getState().user?.id === "1" && state.media.refreshing) {
+                    stop();
+                    resolve();
+                }
+            });
+        });
+        readMedia = () => oldMedia.promise;
+        try {
+            const alice = applyUserSession({ provider: "platform", user: user("1") });
+            await waiting;
+            readMedia = () => packet(["image-default", "wan-account-2"]);
+            await applyUserSession({ provider: "platform", user: user("2") });
+            expect(initialized.mock.calls.map(([owner]) => owner)).toEqual(["2"]);
+            oldMedia.resolve(await packet(["image-default", "wan-account-1"]));
+            await alice;
+            expect(initialized.mock.calls.map(([owner]) => owner)).toEqual(["2"]);
+            expect(useUserStore.getState().user?.id).toBe("2");
+            expect(useUserStore.getState().hydrated).toBe(true);
+            expect(remoteSync.hasRemoteUserDataSyncSession()).toBe(true);
+            expect(models()).toContain("wan-account-2");
+            expect(models()).not.toContain("wan-account-1");
+        } finally {
+            initialized.mockRestore();
+        }
+    });
+
+    test("text startup unauthorized response prevents a late media startup from restoring private cache", async () => {
+        const lateMedia = deferred<unknown>();
+        const text = deferred<unknown>();
+        readMedia = () => lateMedia.promise;
+        readText = () => text.promise;
+        const denied = new Promise<void>((resolve) => {
+            const stop = useModelCatalogStore.subscribe((state) => {
+                if (state.complete && state.text.status === "error") {
+                    stop();
+                    resolve();
+                }
+            });
+        });
+        const startup = applyUserSession({ provider: "platform", user: user() });
+        text.reject(new ApiError("session revoked", { status: 401 }));
+        await denied;
+        expect(dom.sessionStorage.getItem("studio:personal-media-picker:v2")).toBeNull();
+        lateMedia.resolve(await packet());
+        await startup;
+        expect(models()).not.toContain("wan-last");
+        expect(dom.sessionStorage.getItem("studio:personal-media-picker:v2")).toBeNull();
+        expect(useModelCatalogStore.getState().media.verified).toBe(false);
     });
 
     test("the actual text picker selects a complete summary locally without loading layout", async () => {
