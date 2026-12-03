@@ -15,6 +15,7 @@ import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { GenerationTask } from "@/services/api/task-center";
 import { synchronizeGenerationSpec } from "@/lib/canvas/generation-contract";
+import { canvasModelDraft, canvasModelDraftKey } from "@/lib/canvas/canvas-model-parameter-drafts";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasModelParameters, type CanvasNodeTypeId, type ConnectionHandle, type Position, type StoryboardColumn, type StoryboardRow } from "@/types/canvas";
 
 export function createCanvasNode(type: CanvasNodeTypeId, position: Position, metadata?: CanvasNodeMetadata): CanvasNodeData {
@@ -330,12 +331,12 @@ function resetGenerationParamsOnModelSwitch(node: CanvasNodeData, patch: Partial
         delete reset.videoStartFrameNodeId;
         delete reset.videoEndFrameNodeId;
         const drafts = { ...node.metadata?.modelParameterDrafts, ...patch.modelParameterDrafts };
-        if (previousModel && !patch.modelParameterDrafts?.[previousModel]) {
-            drafts[previousModel] = Object.fromEntries(
+        if (previousModel && !canvasModelDraft(patch.modelParameterDrafts, previousModel)) {
+            drafts[canvasModelDraftKey(previousModel)] = Object.fromEntries(
                 NODE_MODEL_GENERATION_PARAMS.filter((key) => key !== "videoStartFrameNodeId" && key !== "videoEndFrameNodeId" && node.metadata?.[key] !== undefined).map((key) => [key, node.metadata![key]]),
             ) as CanvasModelParameters;
         }
-        return { ...reset, ...drafts[patch.model], ...patch, modelParameterDrafts: drafts };
+        return { ...reset, ...canvasModelDraft(drafts, patch.model), ...patch, modelParameterDrafts: drafts };
     }
     return { ...reset, ...patch };
 }

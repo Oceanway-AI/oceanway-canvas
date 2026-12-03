@@ -1,0 +1,44 @@
+bun test v1.3.14 (0d9b296a)
+
+test/platform-native-image-size-ui.test.tsx:
+(pass) native image settings preserve exact dimensions across interactions and canvas recovery [2688.70ms]
+
+test/canvas-node-config-reset.test.ts:
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > Wan dotted model IDs retain 10-second drafts through real operation generation and server path semantics [3.38ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > already split stored Wan draft keys remain recoverable [0.11ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > Platform A to B to A restores each exact model draft and keeps prompt and bound media [0.23ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > Platform model restoration never overrides a same-action explicit parameter [0.08ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 切换模型标识时清理旧模型的能力档位参数，回落全局配置 [0.06ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 视频参数随模型切换一并清理 [0.03ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 音频参数随模型切换一并清理 [0.03ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 同一模型标识的参数调整不受影响 [0.06ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 非模型 patch（仅调整参数）不触发清理 [0.30ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 模型切换时同批显式参数仍优先于清理 [0.09ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 内容型字段不随模型切换清理 [0.08ms]
+
+test/canvas-native-reference-routing.test.ts:
+(pass) canonical logical-model node drafts survive switching away and back without changing prompt or reference roles [3.50ms]
+(pass) canonical parameters win over missing or stale flat mirrors in model draft persistence [1.28ms]
+(pass) video keeps its model and frame slots as empty and connected requests switch contracts [4.46ms]
+(pass) config keeps its model and frame slots as empty and connected requests switch contracts [2.21ms]
+(pass) an image configuration with a plain prompt includes attached media in the immediate and saved batch input [0.34ms]
+
+test/canvas-operations-build.test.ts:
+(pass) 画布 operations 生成 > 生成任务时间戳更新携带taskId身份前置条件 [1.13ms]
+(pass) 画布 operations 生成 > 任务换绑和首次绑定保留真实旧任务基线 [0.11ms]
+(pass) 画布 operations 生成 > 同任务清空更新时间不新增人工任务fence [0.03ms]
+(pass) 画布 operations 生成 > 没有taskId的普通metadata更新不增加任务前置条件 [0.03ms]
+(pass) 画布 operations 生成 > 节点可选字段的 undefined 在 JSON 请求中保留为 null 基线和删除值 [0.07ms]
+(pass) 画布 operations 生成 > 旧 journal 的空节点补丁从原快照恢复，保留 mutationId 和有效请求 [0.24ms]
+(pass) 画布 operations 生成 > 新画布只发 create_canvas，不追加会与创建字段冲突的 set_field [0.02ms]
+(pass) 画布 operations 生成 > 已有画布改标题时带上 beforeValue [0.02ms]
+(pass) 画布 operations 生成 > 修复旧 journal：移除新画布中重复的 set_field，保留 mutationId [0.03ms]
+(pass) 画布 operations 生成 > 修复旧 journal：移除空 projectId 到缺省值的语义 no-op [0.02ms]
+(pass) 画布 operations 生成 > 修复旧 journal：缺失的可选字段基线编码为 null [0.04ms]
+(pass) 画布 operations 生成 > 服务端缺省可选字段 (undefined) 与本地归一化值 (null / 空数组) 不产生空转 set_field 或哈希不一致 [1.70ms]
+(pass) 画布 operations 生成 > resourceIdFromStorageKey 同时兼容标准 resource:<id> 前缀与前端防御性 32 位 hex 裸资源 ID [0.03ms]
+
+ 30 pass
+ 0 fail
+ 130 expect() calls
+Ran 30 tests across 4 files. [2.92s]

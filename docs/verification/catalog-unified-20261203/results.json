@@ -65,6 +65,20 @@
         "live canvas save/reopen with new metadata",
         "mobile/P95"
       ]
+    },
+    "wan_saved_draft": {
+      "observed_source": "59a1ea26ae72834524609333fef9ce62edb8fa44",
+      "root_cause": "dotted model ID split into canvas operation path segments",
+      "targeted": {
+        "pass": 30,
+        "fail": 0,
+        "files": 4,
+        "assertions": 130
+      },
+      "nested_controls": 26,
+      "typecheck": "pass",
+      "lint": "pass",
+      "live_recheck": "pending redeploy"
     }
   },
   "not_run": [

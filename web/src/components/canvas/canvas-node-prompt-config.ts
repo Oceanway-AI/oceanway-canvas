@@ -4,6 +4,7 @@ import { type CanvasNodeData, type CanvasNodeMetadata, CanvasNodeType } from "@/
 import { type AiConfig, defaultConfig } from "@/stores/use-config-store";
 import type { ModelRequirements } from "@/lib/model-selection";
 import { nativeDraftRouteKey, nativeMediaProfile, nativeMediaVariant } from "@/lib/platform-native-media";
+import { canvasModelDraftKey } from "@/lib/canvas/canvas-model-parameter-drafts";
 import { buildGenerationConfig, type CanvasGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import type { ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import type { CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
@@ -67,7 +68,7 @@ export function nativeCanvasModelPatch(config: AiConfig, node: CanvasNodeData, m
         model,
         modelParameterDrafts: {
             ...node.metadata?.modelParameterDrafts,
-            [config.model]: {
+            [canvasModelDraftKey(config.model)]: {
                 nativeParameters: config.nativeParameters,
                 nativeVariantId: config.nativeVariantId,
                 nativeImageChoiceId: config.nativeImageChoiceId,
