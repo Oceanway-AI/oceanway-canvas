@@ -57,7 +57,23 @@ PLAT-04-015 v0.32、PLAT-02-065 v1.26、REV-MEDIA-009，
 - manifest 提供方：`260290eaeeae9ad6ee8aaf40d934711d810cbb53`。
 
 本仓不使用 vendor，独立构建需要读取正式私有 Go 模块。
-正式版本复验与推送前检查结果接续记录，不将候选结果改写为正式验证。
+正式版本复验直接使用 go.mod/sum：
+
+- `b5623416` 清洁工作树执行
+  `bun scripts/verify-before-push.mjs --jobs 2`，最终
+  **共 12 项，失败 0 项，用时 340.7s**。Web 484 文件、
+  3290 tests，后端四个 app 分片及 rest 全部通过；
+  类型、lint、改动格式、Go 格式和依赖检查通过。
+- 原完整检查发现 `StudioLibraryFile` 旧票可以没有 refresh_at，
+  新 helper 误增加要求使原 `TestStudioAccountLibraryBrowseAndEdit`
+  返回 502。修复为仅该路由保持原 expiry 校验，批量访问仍要求
+  refresh_at，原断言和新增 helper 边界 race 均通过。
+- 首轮使用关键词式 PG DSN，三个旧 URL-only 夹具解析失败；
+  保留日志后换为隔离 Unix socket PostgreSQL URL，未改测试。
+  结果目录 `.local/public-materials/rc12-verify-*` 保留各批次。
+- 素材与旧库路由专项 race、app/handler/assets vet 通过。
+- 推送前脚本按范围未跑预演 E2E，本机无 golangci-lint v2.5.0；
+  两项不算通过，PR CI 接续对应检查。
 
 ## 运行基线与剩余项
 
@@ -65,4 +81,10 @@ PLAT-04-015 v0.32、PLAT-02-065 v1.26、REV-MEDIA-009，
 `96d83a6b05843478168b6d156fdfe9eb4f468148`、schema 102。
 后端镜像标签仍为旧版本，实际程序来自该版本只读挂载。
 本批未部署、未改云配置、未调用真实生成、未重试旧任务。
-真实匿名 CDN、跨日、浏览器全交互及正式 SDK 采用由联合批次完成。
+主线 PR46 固定正式 SDK；真实匿名 CDN、跨日、浏览器全交互由
+联合批次完成。本轮 ow-test 发布另建
+`codex/public-materials-studio-test-20261203`，从实际运行
+`96d83a6b` 仅接入素材、rc.12 和打包文件，测试源码
+`c2126c764e6c9ad8183264219aa9002b0a40ca1a`；不包含尚未部署的
+主线 PR44/45 工作台改动。该测试源码的前端素材24例、类型及
+隔离PG16素材专项race另行通过，不能用主线完整结果替代。
