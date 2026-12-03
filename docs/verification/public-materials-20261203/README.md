@@ -1,5 +1,22 @@
 # 公开素材接线候选
 
+## 测试运行版分支
+
+本页所在分支为 `codex/public-materials-studio-test-20261203`，
+从 ow-test 实际运行 `96d83a6b05843478168b6d156fdfe9eb4f468148`
+接入本轮素材代码和正式 rc.12。下方 `33db2f09` 和候选结果属于
+主线 PR 分支的历史批次；本测试运行版不包含 PR44/45 的新工作台。
+Pi runtime、数据库结构和 schema102 保持运行基线。
+`deploy/public-materials-native.Dockerfile` 仅用于 ow-build 纯打包，
+先 `web-release`，清场后再 `binary-release`，两次独立租约
+避免 Go 与 Web 依赖同时占用缓存。本机专项和实际结果单独接续。
+
+本运行基线本机复验：5 文件 24 个前端素材测试、类型检查、
+app/handler 素材专项 PG16 race（5.279s、9.619s）和三个
+受影响 Go 包 vet 通过。专项含 `AccountLibraryBrowseAndEdit`
+旧票回归：库文件重定向保持只要求有效 expiry，批量访问仍要求
+原 refresh 字段。未改旧断言或业务权限。构建结果另见接收回执。
+
 采用 Docs `2d8520dffc9724547ff43d0f422e2e6910af8d98`、
 PLAT-04-015 v0.32、PLAT-02-065 v1.26、REV-MEDIA-009，
 接续 WP-MEDIA-CAP-001 MATERIAL-CONSUMERS-01。
