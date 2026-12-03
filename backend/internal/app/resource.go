@@ -37,14 +37,16 @@ func normalizedResourceProvider(provider string) string {
 func (s *Service) Resources(userID string, limit int) ([]model.Resource, error) {
 	resources, err := s.repo.Resources(userID, limit)
 	for index := range resources {
-		resources[index].PublicURL = ""
+		if resources[index].Provider != "platform" {
+			resources[index].PublicURL = ""
+		}
 	}
 	return resources, err
 }
 
 func (s *Service) Resource(userID string, id string) (*model.Resource, error) {
 	resource, err := s.repo.ResourceForUser(userID, id)
-	if resource != nil {
+	if resource != nil && resource.Provider != "platform" {
 		resource.PublicURL = ""
 	}
 	return resource, err

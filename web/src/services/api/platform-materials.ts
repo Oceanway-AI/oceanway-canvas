@@ -20,7 +20,15 @@ export type PlatformMaterialAsset = {
     height?: number;
     durationMs?: number;
     version: { version_id: string; asset_id: string; file_id: string };
-    file: { file_id: string; byte_length: string; content_type: string; sha256: string };
+    file: {
+        file_id: string;
+        byte_length: string;
+        content_type: string;
+        sha256: string;
+        public_url?: string;
+        public_urls?: Partial<Record<"original" | "thumbnail" | "preview" | "poster" | "playback" | "download", string>>;
+        delivery_state?: "pending" | "ready";
+    };
 };
 export type PlatformMaterialStorage = { limit_bytes: string; used_bytes: string; reserved_bytes: string; remaining_bytes: string; over_limit: boolean };
 type Ticket = { part_number: number; method: string; url: string; headers: Record<string, string>; expires_at: string };
@@ -100,13 +108,21 @@ export function getPlatformMaterialStorage(signal?: AbortSignal) {
     return http.get<PlatformMaterialStorage>("/materials/storage", { signal });
 }
 
+export function publicPlatformMaterialURL(asset: PlatformMaterialAsset, variant: "original" | "thumbnail" | "preview" | "poster" | "playback" | "download") {
+    const value = asset.file.public_urls?.[variant] || (variant === "original" ? asset.file.public_url : undefined);
+    if (!value || !URL.canParse(value)) return undefined;
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.hash ? value : undefined;
+}
+
 export async function getPlatformMaterialAccess(asset: PlatformMaterialAsset, download = false, signal?: AbortSignal) {
     const variant = download ? "original" : asset.kind === "video" || asset.kind === "audio" ? "playback" : "preview";
-    const result = await http.post<{ protocol: string; results: Array<{ item_id: string; status: string; asset_id: string; version_id: string; file_id: string; requested_variant: string; actual_variant: string; url: string; expires_at: string }> }>(
-        "/materials/access",
-        { items: [{ item_id: "view", asset_id: asset.asset_id, version_id: asset.version.version_id, purpose: download ? "download" : "display", variant }] },
-        { signal },
-    );
+    const published = publicPlatformMaterialURL(asset, download ? "download" : variant);
+    if (published) return { url: published, public_url: published, actual_variant: variant, requested_variant: variant };
+    const result = await http.post<{
+        protocol: string;
+        results: Array<{ item_id: string; status: string; asset_id: string; version_id: string; file_id: string; requested_variant: string; actual_variant: string; url: string; public_url?: string; expires_at: string }>;
+    }>("/materials/access", { items: [{ item_id: "view", asset_id: asset.asset_id, version_id: asset.version.version_id, purpose: download ? "download" : "display", variant }] }, { signal });
     const access = result.results?.[0];
     if (
         result.protocol !== "oceanway.materials.v2" ||
@@ -118,13 +134,12 @@ export async function getPlatformMaterialAccess(asset: PlatformMaterialAsset, do
         access.version_id !== asset.version.version_id ||
         access.file_id !== asset.file.file_id ||
         access.actual_variant !== variant ||
-        !Number.isFinite(Date.parse(access.expires_at)) ||
-        Date.parse(access.expires_at) <= Date.now()
+        (!access.public_url && (!Number.isFinite(Date.parse(access.expires_at)) || Date.parse(access.expires_at) <= Date.now()))
     )
         throw new Error("素材暂时不可访问，请稍后重试");
-    const url = new URL(access.url);
+    const url = new URL(access.public_url || access.url);
     if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("素材访问地址无效");
-    return access;
+    return { ...access, url: url.href };
 }
 export async function adoptPlatformMaterial(assetId: string, versionId: string, meta?: ResourceUploadMeta) {
     const data = await http.post<{ resource: RemoteResource }>("/resources/adopt", { assetId, versionId, width: meta?.width, height: meta?.height, durationMs: meta?.durationMs });

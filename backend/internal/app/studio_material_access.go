@@ -45,10 +45,8 @@ func (s *Service) StudioMaterialBrowseAccess(ctx context.Context, session platfo
 		if access.Status != "ready" {
 			continue
 		}
-		u, urlErr := url.Parse(access.URL)
-		expires, expErr := time.Parse(time.RFC3339, access.ExpiresAt)
-		refresh, refreshErr := time.Parse(time.RFC3339, access.RefreshAt)
-		if urlErr != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || expErr != nil || refreshErr != nil || !expires.After(time.Now()) || refresh.After(expires) || access.Revision == "" || access.FileID == "" || access.ActualVariant != item.Variant {
+		_, _, _, addressErr := studioMaterialAddress(access, time.Now(), true)
+		if addressErr != nil || access.Revision == "" || access.FileID == "" || access.ActualVariant != item.Variant {
 			return empty, result.Response, NewAppError(502, "素材访问凭据无效")
 		}
 	}
@@ -101,7 +99,7 @@ func (s *Service) StudioResourceAccess(ctx context.Context, user *model.User, se
 		case "copy", "download", "browser-process":
 			variant = "original"
 			if purpose == "copy" {
-				purpose = "download"
+				purpose = "browser-process"
 			}
 		default:
 			results[i].Error = &ResourceAccessFailure{Code: 403, Reason: "resource_purpose_unavailable", Message: "该素材用途暂不可用"}
@@ -136,10 +134,8 @@ func (s *Service) StudioResourceAccess(ctx context.Context, user *model.User, se
 			results[i].Error = studioMaterialAccessFailure(access.Error)
 			continue
 		}
-		u, err := url.Parse(access.URL)
-		expires, expiryErr := time.Parse(time.RFC3339, access.ExpiresAt)
-		refresh, refreshErr := time.Parse(time.RFC3339, access.RefreshAt)
-		if access.FileID != files[access.ItemID] || err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || expiryErr != nil || refreshErr != nil || !expires.After(now) || refresh.After(expires) || access.Revision == "" {
+		address, expires, refresh, addressErr := studioMaterialAddress(access, now, true)
+		if access.FileID != files[access.ItemID] || addressErr != nil || access.Revision == "" {
 			return nil, c.response, NewAppError(502, "素材访问凭据无效")
 		}
 		fallback := ""
@@ -147,7 +143,7 @@ func (s *Service) StudioResourceAccess(ctx context.Context, user *model.User, se
 			fallback = *access.FallbackReason
 		}
 		results[i].Error = nil
-		results[i].Access = &ResourceAccess{ResourceID: requests[i].ResourceID, RequestedVariant: assets.ResourceVariant(access.RequestedVariant), ActualVariant: assets.ResourceVariant(access.ActualVariant), URL: access.URL, Delivery: assets.DeliveryCDN, IssuedAt: now, ExpiresAt: &expires, RefreshAt: refresh, Revision: access.Revision, FallbackReason: fallback}
+		results[i].Access = &ResourceAccess{ResourceID: requests[i].ResourceID, RequestedVariant: assets.ResourceVariant(access.RequestedVariant), ActualVariant: assets.ResourceVariant(access.ActualVariant), URL: address, PublicURL: access.PublicURL, Delivery: assets.DeliveryCDN, IssuedAt: now, ExpiresAt: expires, RefreshAt: refresh, Revision: access.Revision, FallbackReason: fallback}
 	}
 	return results, c.response, nil
 }
@@ -200,10 +196,35 @@ func (s *Service) StudioLibraryFile(ctx context.Context, user *model.User, sessi
 		return "", result.Response, NotFound("素材文件尚未就绪或不可访问")
 	}
 	item := result.Data.Results[0]
-	u, err := url.Parse(item.URL)
-	expires, expiryErr := time.Parse(time.RFC3339, item.ExpiresAt)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || expiryErr != nil || !expires.After(time.Now()) {
+	address, _, _, err := studioMaterialAddress(item, time.Now(), false)
+	if err != nil {
 		return "", result.Response, NewAppError(502, "素材访问凭据无效")
 	}
-	return item.URL, result.Response, nil
+	return address, result.Response, nil
+}
+
+func studioMaterialAddress(item platformclient.AccessResult, now time.Time, requireRefresh bool) (string, *time.Time, time.Time, error) {
+	address := item.URL
+	if item.PublicURL != "" {
+		address = item.PublicURL
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return "", nil, time.Time{}, NewAppError(502, "素材访问凭据无效")
+	}
+	if item.PublicURL != "" {
+		return address, nil, time.Time{}, nil
+	}
+	expires, expiryErr := time.Parse(time.RFC3339, item.ExpiresAt)
+	if expiryErr != nil || !expires.After(now) {
+		return "", nil, time.Time{}, NewAppError(502, "素材访问凭据无效")
+	}
+	var refresh time.Time
+	if requireRefresh {
+		refresh, err = time.Parse(time.RFC3339, item.RefreshAt)
+		if err != nil || refresh.After(expires) {
+			return "", nil, time.Time{}, NewAppError(502, "素材访问凭据无效")
+		}
+	}
+	return address, &expires, refresh, nil
 }

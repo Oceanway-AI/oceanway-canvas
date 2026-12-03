@@ -60,7 +60,8 @@ export async function saveAdoptedLibraryAsset(payload: InsertAssetPayload, folde
     return id;
 }
 
-export async function preparePlatformMaterialInsert(asset: { asset_id: string; title: string; kind: string; version: { version_id: string } }): Promise<InsertAssetPayload> {
+export async function preparePlatformMaterialInsert(asset: { asset_id: string; title: string; kind: string; version: { version_id: string }; file?: { delivery_state?: string } }): Promise<InsertAssetPayload> {
+    if (asset.file?.delivery_state === "pending") throw new Error("素材尚未就绪");
     if (!["image", "video", "audio"].includes(asset.kind)) throw new Error("该素材类型暂不能插入画布");
     const scope = getActiveUserScope();
     const resource = await adoptPlatformMaterial(asset.asset_id, asset.version.version_id);
@@ -74,7 +75,13 @@ export async function preparePlatformMaterialInsert(asset: { asset_id: string; t
     return { ...common, kind: "audio", url, durationMs: resource.durationMs };
 }
 
-export function insertLibraryAsset(asset: { id: string; title: string; kind: string; primaryVersionId?: string }) {
+export function insertLibraryAsset(asset: { id: string; title: string; kind: string; primaryVersionId?: string; metadata?: Record<string, unknown> }) {
     if (!asset.primaryVersionId) throw new Error("未找到所选素材版本");
-    return preparePlatformMaterialInsert({ asset_id: asset.id, title: asset.title, kind: asset.kind, version: { version_id: asset.primaryVersionId } });
+    return preparePlatformMaterialInsert({
+        asset_id: asset.id,
+        title: asset.title,
+        kind: asset.kind,
+        version: { version_id: asset.primaryVersionId },
+        file: { delivery_state: typeof asset.metadata?.deliveryState === "string" ? asset.metadata.deliveryState : undefined },
+    });
 }
