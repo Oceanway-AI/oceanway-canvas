@@ -34,6 +34,11 @@
     "startup_scope_races": {
       "red": "cold A->B->late A remote owner reset, text401->late media private cache restored, both reproduced",
       "green": "14 entry scenarios pass; typecheck and adjacent session regressions pass"
+    },
+    "final_shared_package": {
+      "frozen_install": "pass",
+      "installed_file_parity": 6,
+      "targeted": "7 top-level tests pass, zero failures across personal-catalog-ready, picker-price-contract, model-catalog-refresh; nested entry 14 scenarios and legacy catalog 39 scenarios counted separately"
     }
   },
   "not_run": [
@@ -42,5 +47,37 @@
     "mobile layout",
     "100-sample cold/warm P95"
   ],
-  "package_sha256": "a712780d49a4e165d234b1e89309256baa7d5bee6b94633a28a1af0866948918"
+  "package_sha256": "372932e56153efd75cf765cae991b18e3205b96cd842a7eb4916ca577c16d748",
+  "package_source_parity": [
+    {
+      "file": "package.json",
+      "matches_source": true,
+      "sha256": "d991c66e428017d13be120fdddb7d6d52ebd8bfb7788f3dafcdf89d9902a8cb2"
+    },
+    {
+      "file": "model-picker.tsx",
+      "matches_source": true,
+      "sha256": "7dab2c28bb8da121910177afc5e478bcce2aa82f6188282372c1f443f253717d"
+    },
+    {
+      "file": "preview-cache.ts",
+      "matches_source": true,
+      "sha256": "80fa9cc1e19cc784be440562c02a0511345fe9539b69f8c88451d3f6bdef52f1"
+    },
+    {
+      "file": "price-ranges.ts",
+      "matches_source": true,
+      "sha256": "7688bd92c00a494dcf91c4ce7913d0bbe672c2389e94c19a111c27ba3883be34"
+    },
+    {
+      "file": "style.css",
+      "matches_source": true,
+      "sha256": "c8f18a171386227e4049ed06c000445d8cc63d1f8408455c56fff3d21c7cb2ab"
+    },
+    {
+      "file": "video-unit-price.ts",
+      "matches_source": true,
+      "sha256": "104ee8cbb93b97fb652efb4c59e88a6f51a41b9b1462d3f9f9a20a11e071790d"
+    }
+  ]
 }
