@@ -48,6 +48,7 @@ type ResourceAccess struct {
 	RequestedVariant ResourceVariant `json:"requestedVariant"`
 	ActualVariant    ResourceVariant `json:"actualVariant"`
 	URL              string          `json:"url"`
+	PublicURL        string          `json:"publicUrl,omitempty"`
 	Delivery         DeliveryMode    `json:"delivery"`
 	IssuedAt         time.Time       `json:"issuedAt"`
 	ExpiresAt        *time.Time      `json:"expiresAt"`

@@ -583,7 +583,8 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
 
     const downloadImage = async (asset: LibraryAsset) => {
         if (platform && asset.primaryVersionId) {
-            await downloadBrowserMedia({ fileName: asset.title, url: platformMaterialFileURL(asset.id, asset.primaryVersionId, "original") });
+            const published = asset.metadata?.publicDownloadURL;
+            await downloadBrowserMedia({ fileName: asset.title, url: typeof published === "string" ? published : platformMaterialFileURL(asset.id, asset.primaryVersionId, "original") });
             return;
         }
         if (asset.kind !== "image" && asset.kind !== "video" && asset.kind !== "audio" && asset.kind !== "model") return;

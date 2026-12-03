@@ -84,6 +84,7 @@ export type ResourceAccess = {
     requestedVariant: ResourceAccessVariant;
     actualVariant: ResourceAccessVariant;
     url: string;
+    publicUrl?: string;
     delivery: "cdn" | "origin" | "platform-local" | "platform-proxy";
     issuedAt: string;
     expiresAt?: string;
@@ -131,6 +132,7 @@ function shouldPersistDisplayAccess(value: ResourceAccess) {
 }
 
 function resourceAccessCacheExpiry(value: ResourceAccess, now = Date.now()) {
+    if (value.publicUrl) return now + 365 * 24 * 60 * 60_000;
     const expiresAt = value.expiresAt ? new Date(value.expiresAt).getTime() : Number.NaN;
     if (Number.isFinite(expiresAt) && expiresAt <= now + 1_000) return now;
     const refreshAt = value.refreshAt ? new Date(value.refreshAt).getTime() : Number.NaN;
@@ -353,6 +355,11 @@ async function completeResourceAccessBatchEntry(entry: PendingResourceAccess, it
     if (entry.generation !== accessGeneration || entry.scope !== getActiveUserScope()) throw resourceAccessAbortError();
     if (!item?.access?.url) throw new ApiError(item?.error?.msg || "后端未返回资源访问地址", { code: item?.error?.code, reason: item?.error?.reason });
     const value = item.access;
+    if (value.publicUrl) {
+        const publicURL = new URL(value.publicUrl);
+        if (publicURL.protocol !== "https:" || publicURL.username || publicURL.password || publicURL.hash) throw new ApiError("资源访问地址无效");
+        value.url = value.publicUrl;
+    }
     const cachedEntry = { value, expiresAt: resourceAccessCacheExpiry(value) } satisfies CachedResourceAccess;
     if (cachedEntry.expiresAt > Date.now()) {
         accessCache.set(entry.key, cachedEntry);

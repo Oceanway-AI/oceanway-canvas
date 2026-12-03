@@ -1,4 +1,4 @@
-import { getPlatformMaterials, platformMaterialFileURL, type PlatformMaterialAsset } from "@/services/api/platform-materials";
+import { getPlatformMaterials, platformMaterialFileURL, publicPlatformMaterialURL, type PlatformMaterialAsset } from "@/services/api/platform-materials";
 import { uploadResourceFile } from "@/services/api/resources";
 import { readUploadImageSize } from "@/lib/canvas/canvas-file-upload";
 import { probeMediaMetadata } from "@/lib/media-metadata";
@@ -8,7 +8,7 @@ import type { LibraryAsset } from "@/pages/assets/asset-library-format";
 export function platformLibraryAsset(item: PlatformMaterialAsset): LibraryAsset {
     const id = item.asset_id;
     const version = item.version.version_id;
-    const file = (variant: Parameters<typeof platformMaterialFileURL>[2]) => platformMaterialFileURL(id, version, variant);
+    const file = (variant: Parameters<typeof platformMaterialFileURL>[2]) => publicPlatformMaterialURL(item, variant) || platformMaterialFileURL(id, version, variant);
     const ready = item.state === "ready";
     const base = {
         id,
@@ -22,6 +22,9 @@ export function platformLibraryAsset(item: PlatformMaterialAsset): LibraryAsset 
         updatedAt: item.updated_at,
         metadata: {
             platformMaterial: true,
+            deliveryState: item.file.delivery_state,
+            publicOriginalURL: publicPlatformMaterialURL(item, "original"),
+            publicDownloadURL: publicPlatformMaterialURL(item, "download"),
             projectName: (item.projects || [])
                 .map((project) => project.title)
                 .filter(Boolean)
