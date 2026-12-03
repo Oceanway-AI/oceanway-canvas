@@ -10,9 +10,9 @@
     },
     "personal_complete_entry": {
       "command": "PERSONAL_CATALOG_CHILD=1 bun test test/personal-catalog-ready.test.ts",
-      "pass": 11,
+      "pass": 12,
       "fail": 0,
-      "assertions": 56
+      "assertions": 61
     },
     "backend_http": {
       "command": "go test -race ./internal/handler -run TestStudioWorkspaceEntryResolvesBeforePersonalData|TestStudioPersonalPickerUsesOnlyAuthenticatedProduct -count=1 -v",
@@ -25,7 +25,12 @@
     "typecheck": "pass via production build",
     "lint": "pass",
     "format": "pass",
-    "build": "pass, existing chunk/import warnings"
+    "build": "pass, existing chunk/import warnings",
+    "startup_followup": {
+      "regression": "personal entry + legacy catalog + session reopen",
+      "result": "pass",
+      "build": "pass"
+    }
   },
   "not_run": [
     "deployed joint provider and client",

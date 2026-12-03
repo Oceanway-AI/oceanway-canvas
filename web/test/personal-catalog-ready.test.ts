@@ -197,6 +197,33 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
         expect(platformAgentImagePolicy(text)?.max_images_per_inspection).toBe(2);
     });
 
+    test("catalog reads overlap slow local draft hydration and publish only after hydration", async () => {
+        const restored = deferred<void>();
+        const started = deferred<void>();
+        const previous = localforage.getItem;
+        localforage.getItem = async <T>(key: string) => {
+            if (useUserStore.getState().workspaceContext?.pickerSession) {
+                started.resolve();
+                await restored.promise;
+            }
+            return previous<T>(key);
+        };
+        try {
+            const loading = applyUserSession({ provider: "platform", user: user() });
+            await started.promise;
+            expect(reads).toContain("/model-catalog/media-snapshot");
+            expect(reads).toContain("/model-catalog/summaries");
+            expect(useUserStore.getState().hydrated).toBe(false);
+            expect(models()).not.toContain("wan-last");
+            restored.resolve();
+            await loading;
+            expect(models()).toContain("wan-last");
+        } finally {
+            restored.resolve();
+            localforage.getItem = previous;
+        }
+    });
+
     test("media failure does not invalidate text and a text workspace does not wait for media", async () => {
         const media = deferred<unknown>();
         readMedia = () => media.promise;

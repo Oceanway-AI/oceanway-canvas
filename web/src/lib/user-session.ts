@@ -50,6 +50,7 @@ let startupExtra: { channel: string; name: string } | undefined;
 const catalogDetails = new Map<string, Promise<void>>();
 const personalRequests = new Map<ModelCatalogDomain, Promise<void>>();
 const personalCatalogs = new Map<ModelCatalogDomain, PublicChannelCatalog>();
+const personalStartupReads = new Map<ModelCatalogDomain, Promise<PublicChannelCatalog>>();
 
 export async function applyUserSession(payload: AuthSessionPayload) {
     const generation = ++sessionGeneration;
@@ -60,6 +61,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     catalogDetails.clear();
     personalRequests.clear();
     personalCatalogs.clear();
+    personalStartupReads.clear();
     useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false, text: emptyCatalogRead(), media: emptyCatalogRead() });
     if (!payload.user) {
         clearPickerPreview("studio");
@@ -110,6 +112,15 @@ export async function applyUserSession(payload: AuthSessionPayload) {
         firstPage = getModelCatalogPage();
         // The request can reject before local preferences finish hydrating.
         void firstPage.catch(() => undefined);
+    } else if (payload.user && useModelCatalogStore.getState().complete) {
+        const workspace = useUserStore.getState().workspaceContext;
+        const current = () => isCurrentSession(generation, nextUserId) && useUserStore.getState().workspaceContext === workspace;
+        for (const domain of ["text", "media"] as const) {
+            const reading = readPersonalDomain(domain, nextUserId, workspace?.pickerSession ?? "", current);
+            personalStartupReads.set(domain, reading);
+            // Local preferences may still be restoring when a read fails.
+            void reading.catch(() => undefined);
+        }
     }
     installRemoteUserDataAutoSync();
     try {
@@ -272,6 +283,12 @@ function publishPersonalCatalog() {
     useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalogSnapshot), state.text.status !== "ready" || state.media.status !== "ready");
 }
 
+async function readPersonalDomain(domain: ModelCatalogDomain, userId: string, pickerSession: string, current: () => boolean): Promise<PublicChannelCatalog> {
+    if (domain === "text") return readPersonalTextCatalog(current);
+    const models = await readStudioPicker(userId, pickerSession, current);
+    return { id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models };
+}
+
 function refreshPersonalDomain(domain: ModelCatalogDomain, generation: number, userId: string): Promise<void> {
     const existing = personalRequests.get(domain);
     if (existing) return existing;
@@ -279,18 +296,12 @@ function refreshPersonalDomain(domain: ModelCatalogDomain, generation: number, u
     const epoch = catalogEpoch;
     const current = () => isCurrentSession(generation, userId) && catalogEpoch === epoch && useUserStore.getState().workspaceContext === workspace;
     const before = useModelCatalogStore.getState()[domain];
+    const startupRead = personalStartupReads.get(domain);
+    personalStartupReads.delete(domain);
     useModelCatalogStore.setState({ [domain]: { ...before, status: personalCatalogs.has(domain) ? "ready" : "loading", refreshing: true, error: null } });
     const request = Promise.resolve().then(async () => {
         try {
-            const channel =
-                domain === "text"
-                    ? await readPersonalTextCatalog(current)
-                    : {
-                          id: "oceanway-platform",
-                          name: "OceanWay",
-                          displayName: "OceanWay",
-                          models: await readStudioPicker(userId, workspace?.pickerSession ?? "", current),
-                      };
+            const channel = await (startupRead ?? readPersonalDomain(domain, userId, workspace?.pickerSession ?? "", current));
             if (!current()) return;
             personalCatalogs.set(domain, channel);
             const online = typeof navigator === "undefined" || navigator.onLine !== false;
@@ -303,6 +314,7 @@ function refreshPersonalDomain(domain: ModelCatalogDomain, generation: number, u
                 catalogEpoch++;
                 personalCatalogs.clear();
                 personalRequests.clear();
+                personalStartupReads.clear();
                 clearStudioPicker();
                 clearPickerPreview("studio");
                 const denied = { status: "error" as const, refreshing: false, verified: false, error: error instanceof Error ? error.message : "请重新登录" };
