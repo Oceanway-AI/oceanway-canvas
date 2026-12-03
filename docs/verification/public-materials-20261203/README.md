@@ -39,10 +39,25 @@ PLAT-04-015 v0.32、PLAT-02-065 v1.26、REV-MEDIA-009，
   临时 PG 已停止，测试 schema 由 testdb 清理；未连接共享数据库。
 - app/handler/assets 的 Go vet 通过。
 
-Go 验证使用 Git 忽略的 `.local/public-materials/candidate.mod`，
+上述候选阶段 Go 验证使用 Git 忽略的 `.local/public-materials/candidate.mod`，
 仅该文件 replace 到 Platform 候选 SDK（公开字段 `25be7938`，
-已发行 rc.11 能力保留 `6a0443eb`）。正式 go.mod/sum 未改变。
-下一步须在真实 rc.12 tag 可取得后固定版本、重新核对模块并复验。
+已发行 rc.11 能力保留 `6a0443eb`）。该阶段正式 go.mod/sum 未改变。
+
+## 正式 SDK 固定
+
+正式 `platformclient/v1.0.0-rc.12` 已下载并固定到 `backend/go.mod`
+和 `go.sum`，后续验证直接使用这两个文件，不使用临时 modfile。
+来源清单为 `contracts/platformclient-source.json`：
+
+- tag 源码：`c6729e209c3699bb42318f7fed4e9c94a62a5da1`。
+- 模块校验和：`h1:pwt7dfaeoiH9DIvEmZWP46xjVlNzSXNS4d4N8+cNAMI=`。
+- GoMod 校验和：`h1:bNGb+1LnSL/X/hNdSFqXzKE5olaJAhYrJxsEwBSXZZQ=`。
+- 合同 manifest SHA-256：
+  `c4678b3b08705c5f12af2893f7cca22049f8efcee30ed5701adeae0621cfb875`。
+- manifest 提供方：`260290eaeeae9ad6ee8aaf40d934711d810cbb53`。
+
+本仓不使用 vendor，独立构建需要读取正式私有 Go 模块。
+正式版本复验与推送前检查结果接续记录，不将候选结果改写为正式验证。
 
 ## 运行基线与剩余项
 
