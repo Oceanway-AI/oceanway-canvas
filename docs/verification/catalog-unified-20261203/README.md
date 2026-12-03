@@ -17,7 +17,7 @@
 | 范围 | 结果 |
 | --- | --- |
 | Web 全量 | `bun run test` 3296 项通过，0 失败，486 文件，75146 断言。子进程用例不重复累加。 |
-| 个人完整目录入口 | 实际 `applyUserSession`、HTTP client、Zustand store、ModelPicker 与 AuthSessionHydrator 的隔离浏览器环境覆盖慢文本末页、媒体故障、全量原子更新、未完整文本声明、失权、跨账号迟到、原媒体命令恢复、报价竞态、文本点击零详情、focus/online 更新。 |
+| 个人完整目录入口 | 实际 `applyUserSession`、HTTP client、Zustand store、ModelPicker 与 AuthSessionHydrator 的隔离 Happy DOM 环境覆盖慢文本末页、媒体故障、全量原子更新、未完整文本声明、失权、跨账号迟到、原媒体命令恢复、报价竞态、文本点击零详情、focus/online 更新。 |
 | Agent 面板 | 原真实面板夹具 35 项通过，包含新增对话默认、目录失败阻止新发送并保留草稿。 |
 | 后端 HTTP | 独立 PostgreSQL 16 与每测试独立 Redis，`go test -race ./internal/handler -run 'TestStudioWorkspaceEntryResolvesBeforePersonalData\|TestStudioPersonalPickerUsesOnlyAuthenticatedProduct' -count=1 -v`，2 项顶层和 10 项工作区子例通过，0 skip。临时 PG 已停止。 |
 | 静态与制品 | 类型检查、ESLint、改动文件 Prettier、`git diff --check` 和生产构建通过。构建保留既有动态/静态导入混用及大 chunk 提示。 |
@@ -29,3 +29,13 @@
 独立审阅补验两项启动竞态。冷态 A 等媒体时切 B，再返回 A，旧版会重新初始化 A 的远端同步；文本启动 401 后媒体迟到，旧版会重新写入私有快照缓存。两项先复现失败，再通过目录等待后的身份复查和启动读取代次校验修复。14 项真实入口场景及相邻会话恢复回归通过。
 
 公共包最终归档与 Platform 公共源逐文件核对完全相同，末次变动为格式化换行。价格合同与真实选择器入口专项重新通过。
+
+## MP30 跨型号草稿接续
+
+本批继续沿同一工作包与规范，核对创作器和画布真实入口。原创作器只保存每类最后一组账号参数，原画布换模型时清除节点参数，因此 A→B→A 会丢失 A 的编辑。创作任务现在按类型及精确型号保存自己的原生参数和业务意图；画布沿原节点 metadata 保存每型号参数，仍通过原 generationSpec 编译请求。新型号不携带旧型号 schema 字段。提示词、素材连线及首尾帧身份保留，不兼容的显式值继续由原供给校验提示重新选择。
+
+真实 CreatePage、ModelPicker 与 MediaParameterControls 的隔离 Happy DOM 夹具已操作视频 A 的 8 秒→B 的 12 秒→A 的 8 秒，核对提示词保留。把 A 的夹具能力收紧为仅 4 秒后，原 8 秒草稿保留并显示不支持提示，全程未生成。图片/视频同名型号的草稿隔离、具名任务恢复、新任务隔离及画布节点 A/B 参数序列化均通过。节点还覆盖只有 canonical generationSpec 和包含陈旧/缺失平面参数镜像的存量记录。
+
+独立审阅发现并修复平面旧参数覆盖 canonical 草稿的问题。原首尾帧专项暴露一次补写 model 导致角色重排，已撤掉该补写并保留原合同映射，通过原参考顺序断言。38 项专项通过，包含真实创作页18项子场景；类型、lint及生产构建通过。后续实际候选应用与服务的免费验收按 [接续步骤](joint-browser-check.md)执行，另登记网络尝试数、真实节点保存、移动布局与P95。
+
+MP30 最终全量 Web 为 3301 项通过、0 失败、486 文件、75165 断言。唯一中间全量失败来自新增 type 导入让既有源码字符串断言不匹配，已改为独立 type 导入并通过原断言。全量复跑覆盖最终业务改动。`canvas-project-domain.ts` 保留既有无关格式，仅格式化本次修改区域，其余改动文件按 Prettier 处理。

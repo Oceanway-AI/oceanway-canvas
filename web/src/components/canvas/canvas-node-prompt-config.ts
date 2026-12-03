@@ -3,7 +3,7 @@
 import { type CanvasNodeData, type CanvasNodeMetadata, CanvasNodeType } from "@/types/canvas";
 import { type AiConfig, defaultConfig } from "@/stores/use-config-store";
 import type { ModelRequirements } from "@/lib/model-selection";
-import { nativeDraftRouteKey, nativeMediaVariant } from "@/lib/platform-native-media";
+import { nativeDraftRouteKey, nativeMediaProfile, nativeMediaVariant } from "@/lib/platform-native-media";
 import { buildGenerationConfig, type CanvasGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import type { ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import type { CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
@@ -59,6 +59,22 @@ export function nativeCanvasParameterPatch(config: AiConfig, selectedMode: strin
     if (key === "nativeVariantId" && mode === "image") return { nativeImageChoiceId: routeKey, nativeVariantId: value, nativeParameters: config.nativeParameters };
     if (key === "nativeVariantId") return { nativeModeVariantId: routeKey, nativeVariantId: value, nativeParameters: config.nativeParameters };
     return { nativeModeVariantId: routeKey, nativeVariantId: config.nativeVariantId, nativeParameters: value };
+}
+
+export function nativeCanvasModelPatch(config: AiConfig, node: CanvasNodeData, model: string): Partial<CanvasNodeMetadata> {
+    if (!nativeMediaProfile(config, config.model)) return { model };
+    return {
+        model,
+        modelParameterDrafts: {
+            ...node.metadata?.modelParameterDrafts,
+            [config.model]: {
+                nativeParameters: config.nativeParameters,
+                nativeVariantId: config.nativeVariantId,
+                nativeImageChoiceId: config.nativeImageChoiceId,
+                nativeModeVariantId: node.metadata?.nativeModeVariantId,
+            },
+        },
+    };
 }
 
 export function audioConfigPatch(key: CanvasAudioSettingKey, value: string) {

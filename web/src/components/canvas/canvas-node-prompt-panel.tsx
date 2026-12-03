@@ -57,7 +57,7 @@ import { usePluginStore } from "@/stores/use-plugin-store";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
 import { ConnectedReferenceShelf, ReferenceToolsPopover, referenceShelfHeading } from "./canvas-node-prompt-references";
 import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, estimatePromptContentHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
-import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, nativeCanvasParameterPatch, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
+import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, nativeCanvasModelPatch, nativeCanvasParameterPatch, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
 
 export { buildNodeConfig } from "./canvas-node-prompt-config";
 
@@ -348,6 +348,10 @@ export function CanvasNodePromptPanel({
     const removeMotionToolMention = () => updatePromptFromCurrent((currentPrompt) => removeToolMentions(currentPrompt, "motion"));
 
     const changeModel = (model: string) => {
+        if (nativeMediaProfile(config, model)) {
+            onConfigChange(node.id, nativeCanvasModelPatch(config, node, model));
+            return;
+        }
         if (mode !== "image") {
             onConfigChange(node.id, { model });
             return;

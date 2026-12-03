@@ -286,6 +286,24 @@ export type CanvasDramaRef = {
     baseResourceId?: string;
 };
 
+export type CanvasModelParameters = {
+    nativeParameters?: string;
+    nativeVariantId?: string;
+    nativeModeVariantId?: string;
+    nativeImageChoiceId?: string;
+    size?: string;
+    imageResolution?: string;
+    imageParameters?: string;
+    imageSizeSource?: "user" | "default" | "reference";
+    quality?: string;
+    transparentBackground?: string;
+    count?: number;
+    seconds?: string;
+    vquality?: string;
+    generateAudio?: string;
+    watermark?: string;
+};
+
 export type CanvasNodeMetadata = {
     agentDraftRunId?: string;
     platformOutputIndex?: number;
@@ -377,6 +395,8 @@ export type CanvasNodeMetadata = {
     nativeImageChoiceId?: string;
     /** User-selected video mode. An empty reference slot can use the sibling text request. */
     nativeModeVariantId?: string;
+    /** Parameters belong to the exact model selected on this node. */
+    modelParameterDrafts?: Record<string, CanvasModelParameters>;
     transparentBackground?: string;
     count?: number;
     textCount?: number;

@@ -51,7 +51,16 @@ export type CreationMessage = {
     mediaRecoverable?: boolean;
     generationEffectKeys?: string[];
 };
-export type CreationConversation = { id: string; title: string; updatedAt: string; canvasId?: string; messages: CreationMessage[]; selectedModels?: Partial<Record<CreationMode, string>> };
+export type CreationModelDraft = Pick<CreationSettings, "nativeParameters" | "nativeVariantId" | "nativeImageChoiceId" | "nativeModeVariantId">;
+export type CreationConversation = {
+    id: string;
+    title: string;
+    updatedAt: string;
+    canvasId?: string;
+    messages: CreationMessage[];
+    selectedModels?: Partial<Record<CreationMode, string>>;
+    modelDrafts?: Partial<Record<CreationMode, Record<string, CreationModelDraft>>>;
+};
 
 export const modeLabels: Record<CreationMode, string> = {
     get text() {

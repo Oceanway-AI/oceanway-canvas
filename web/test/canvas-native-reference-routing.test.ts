@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
-import { buildNodeConfig, nativeCanvasParameterPatch } from "@/components/canvas/canvas-node-prompt-config";
+import { buildNodeConfig, nativeCanvasModelPatch, nativeCanvasParameterPatch } from "@/components/canvas/canvas-node-prompt-config";
 import { createCanvasBatchInputSnapshot } from "@/lib/canvas/canvas-batch-input-snapshot";
 import { applyNodeConfigPatch } from "@/lib/canvas/canvas-project-domain";
 import { buildGenerationConfig, buildVideoGenerationMetadata } from "@/lib/canvas/canvas-project-generation";
@@ -55,6 +55,32 @@ const empty = { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, chara
 function makeNode(id: string, type: CanvasNodeType, metadata: CanvasNodeData["metadata"]): CanvasNodeData {
     return { id, type, title: id, position: { x: 0, y: 0 }, width: 220, height: 150, metadata };
 }
+
+test("canonical logical-model node drafts survive switching away and back without changing prompt or reference roles", () => {
+    const selected = { ...config, model: "oceanway-platform::selected", nativeVariantId: "frames", nativeParameters: '{"/resolution":"480p","/ratio":"adaptive"}' };
+    let node = makeNode("canonical-draft", CanvasNodeType.Video, generationSpecMetadata(specFromConfig("video", "保留镜头", selected, [{ id: "first", nodeId: "first", mediaType: "image", role: "first-frame", order: 0, resolution: "latest" }])));
+    const requirements = { capability: "video" as const, input: { ...empty, imageCount: 1 } };
+    const original = buildNodeConfig(config, node, "video", requirements);
+    node = applyNodeConfigPatch(node, nativeCanvasModelPatch(original, node, "oceanway-platform::other"));
+    const other = buildNodeConfig(config, node, "video", requirements);
+    node = applyNodeConfigPatch(node, nativeCanvasParameterPatch(other, "frames", "nativeParameters", '{"/resolution":"720p","/ratio":"adaptive"}', "video"));
+    node = applyNodeConfigPatch(node, nativeCanvasModelPatch(buildNodeConfig(config, node, "video", requirements), node, "oceanway-platform::selected"));
+    const restored = buildNodeConfig(config, JSON.parse(JSON.stringify(node)), "video", requirements);
+    expect(JSON.parse(restored.nativeParameters!)).toEqual({ "/resolution": "480p", "/ratio": "adaptive" });
+    expect(node.metadata?.composerContent).toBe("保留镜头");
+    expect(node.metadata?.generationSpec?.referenceBindings).toMatchObject([{ nodeId: "first", role: "first-frame" }]);
+});
+
+test("canonical parameters win over missing or stale flat mirrors in model draft persistence", () => {
+    for (const flat of [undefined, '{"/resolution":"720p"}']) {
+        const selected = { ...config, model: "oceanway-platform::selected", nativeVariantId: "text", nativeParameters: '{"/resolution":"480p","/ratio":"9:16"}' };
+        let node = makeNode("mixed-legacy", CanvasNodeType.Video, { ...generationSpecMetadata(specFromConfig("video", "镜头", selected)), model: selected.model, nativeParameters: flat });
+        const requirements = { capability: "video" as const, input: empty };
+        node = applyNodeConfigPatch(node, nativeCanvasModelPatch(buildNodeConfig(config, node, "video", requirements), node, "oceanway-platform::other"));
+        node = applyNodeConfigPatch(node, nativeCanvasModelPatch(buildNodeConfig(config, node, "video", requirements), node, selected.model));
+        expect(JSON.parse(buildNodeConfig(config, node, "video", requirements).nativeParameters!)).toEqual({ "/resolution": "480p", "/ratio": "9:16" });
+    }
+});
 
 test.each([CanvasNodeType.Video, CanvasNodeType.Config])("%s keeps its model and frame slots as empty and connected requests switch contracts", async (type) => {
     const selected = { ...config, model: "oceanway-platform::selected", nativeVariantId: "frames" };

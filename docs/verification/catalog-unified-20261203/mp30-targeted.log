@@ -1,0 +1,56 @@
+bun test v1.3.14 (0d9b296a)
+
+test/platform-native-media.test.ts:
+(pass) native protocol choices describe the published reference inputs without model-name inference [1.80ms]
+(pass) creation mode choices hide duplicate protocols and keep the selected native route [0.24ms]
+(pass) summary models remain discoverable but cannot submit without complete detail [0.93ms]
+(pass) loaded detail pins capability and connection versions in task admission [1.01ms]
+(pass) task inputs preserve an explicitly picked tail frame, canvas frame bindings and ordered legacy attachments [0.63ms]
+(pass) native selection preserves exact values and ignores legacy video controls [1.07ms]
+(pass) reopening an editable draft restores a published endpoint and retains explicit parameters [0.40ms]
+(pass) reissued legacy video draft keeps the entire valid request with 0 images in creation and canvas [2.51ms]
+(pass) reissued legacy video draft keeps the entire valid request with 1 images in creation and canvas [0.77ms]
+(pass) a stable material mode restores the original endpoint or an equivalent published business mode [0.59ms]
+(pass) an unavailable combination keeps the saved values editable without mixing the 720p capacity into 1080p [0.11ms]
+(pass) selected protocol owns reference capacity without merging alternatives [0.22ms]
+(pass) video draft keeps the selected reference mode while controls and submission follow the effective request [0.42ms]
+(pass) saved canvas, editor and executor submit the same native parameters [0.27ms]
+(pass) creation history preferences and Agent approval retain native values [0.10ms]
+(pass) TC-STUDIO-IMG-REF-001: image picker, canvas, estimate and admission follow attachments [1.29ms]
+(pass) stale parameters stay editable and are rejected at admission while explicit zero is valid [0.10ms]
+(pass) TC-STUDIO-IMG-REF-002: optional single endpoint, text-only supply and incomplete summaries [0.35ms]
+(pass) one published v1 image command owns all selected outputs even without native editor details [0.47ms]
+(pass) standard Studio estimates use only the current original pins and the same published native parameters as submission [0.26ms]
+
+test/platform-native-image-size-ui.test.tsx:
+(pass) native image settings preserve exact dimensions across interactions and canvas recovery [2106.80ms]
+
+test/canvas-node-config-reset.test.ts:
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > Platform A to B to A restores each exact model draft and keeps prompt and bound media [0.38ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > Platform model restoration never overrides a same-action explicit parameter [0.07ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 切换模型标识时清理旧模型的能力档位参数，回落全局配置 [0.04ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 视频参数随模型切换一并清理 [0.03ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 音频参数随模型切换一并清理 [0.02ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 同一模型标识的参数调整不受影响 [0.03ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 非模型 patch（仅调整参数）不触发清理 [0.18ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 模型切换时同批显式参数仍优先于清理 [0.06ms]
+(pass) applyNodeConfigPatch 模型切换清理生成参数 > 内容型字段不随模型切换清理 [0.04ms]
+
+test/creation-entry.test.ts:
+(pass) a bare create navigation never resumes the latest model, while a named task restores its choice [0.07ms]
+(pass) each task keeps image and video parameter drafts by exact model without sharing schemas [0.04ms]
+
+test/canvas-native-reference-routing.test.ts:
+(pass) canonical logical-model node drafts survive switching away and back without changing prompt or reference roles [0.82ms]
+(pass) canonical parameters win over missing or stale flat mirrors in model draft persistence [0.53ms]
+(pass) video keeps its model and frame slots as empty and connected requests switch contracts [4.56ms]
+(pass) config keeps its model and frame slots as empty and connected requests switch contracts [1.14ms]
+(pass) an image configuration with a plain prompt includes attached media in the immediate and saved batch input [0.26ms]
+
+test/creation-platform-capabilities.test.ts:
+(pass) 创作首页支持 Platform 单模式/空目录与过期模型偏好 [3719.40ms]
+
+ 38 pass
+ 0 fail
+ 231 expect() calls
+Ran 38 tests across 6 files. [6.09s]

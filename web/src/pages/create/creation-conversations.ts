@@ -6,7 +6,7 @@ import type { GenerationTask } from "@/services/api/task-center";
 import { studioGenerationOutputs } from "@/services/studio-generation-outputs";
 import { taskEarlyPreviews } from "@/services/task-early-previews";
 import { creationAttachmentKind, type CreationAttachment } from "./creation-assets";
-import type { CreationConversation, CreationMessage, CreationShotRailEntry } from "./creation-types";
+import type { CreationConversation, CreationMessage, CreationMode, CreationModelDraft, CreationShotRailEntry } from "./creation-types";
 
 type CreationRuntime = typeof import("./creation-runtime");
 export type PersistedCreationTask = GenerationTask & { creationResultUrls?: string[]; creationResultStorageKeys?: string[]; creationError?: string };
@@ -19,6 +19,11 @@ export function newConversation(): CreationConversation {
 export function creationEntry<T extends { id: string }>(rows: T[], requested: string | null, fresh: T) {
     const active = (requested && rows.find((r) => r.id === requested)) || rows.find((r) => r.id === fresh.id) || fresh;
     return { active, rows: rows.some((r) => r.id === active.id) ? rows : [active, ...rows] };
+}
+
+export function rememberCreationModelDraft(conversation: CreationConversation, mode: CreationMode, model: string, draft: CreationModelDraft): CreationConversation {
+    if (!model) return conversation;
+    return { ...conversation, modelDrafts: { ...conversation.modelDrafts, [mode]: { ...conversation.modelDrafts?.[mode], [model]: draft } } };
 }
 
 export function newMessage(role: CreationMessage["role"], content: string, extra: Partial<CreationMessage> = {}): CreationMessage {

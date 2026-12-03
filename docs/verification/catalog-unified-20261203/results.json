@@ -39,6 +39,32 @@
       "frozen_install": "pass",
       "installed_file_parity": 6,
       "targeted": "7 top-level tests pass, zero failures across personal-catalog-ready, picker-price-contract, model-catalog-refresh; nested entry 14 scenarios and legacy catalog 39 scenarios counted separately"
+    },
+    "mp30_model_drafts": {
+      "base_commit": "94a0901ff661389b9ed5bbbc2a83c756e7c57f41",
+      "targeted": {
+        "pass": 38,
+        "fail": 0,
+        "files": 6,
+        "assertions": 231,
+        "includes": "18 real CreatePage Happy DOM scenarios counted within wrapper, not additive"
+      },
+      "full_web": {
+        "pass": 3301,
+        "fail": 0,
+        "files": 486,
+        "assertions": 75165
+      },
+      "typecheck": "pass",
+      "lint": "pass",
+      "build": "pass, pre-existing chunk warnings",
+      "format": "changed files formatted; pre-existing unrelated canvas-project-domain formatting retained",
+      "review": "canonical draft supersedes stale flat mirrors; canonical reference bindings preserved",
+      "not_run": [
+        "real candidate backend text/Agent execution",
+        "live canvas save/reopen with new metadata",
+        "mobile/P95"
+      ]
     }
   },
   "not_run": [

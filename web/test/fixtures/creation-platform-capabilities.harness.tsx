@@ -6,6 +6,7 @@ for (const [key, value] of Object.entries({
     document: dom.document,
     navigator: dom.navigator,
     HTMLElement: dom.HTMLElement,
+    HTMLTextAreaElement: dom.HTMLTextAreaElement,
     HTMLAnchorElement: dom.HTMLAnchorElement,
     SVGElement: dom.SVGElement,
     Element: dom.Element,
@@ -55,6 +56,115 @@ globalThis.fetch = (async (url: string | URL | Request) => {
     return Response.json({ entries: [], sources: {} });
 }) as typeof fetch;
 afterAll(() => dom.happyDOM.abort());
+
+test("the real creator preserves separate native drafts through A to B to A and reports changed capability conflicts", async () => {
+    const { systemChannelModelChannels } = await import("@/lib/user-session");
+    const { setActiveUserScope } = await import("@/lib/user-scope");
+    const { readCreationConversationSnapshot } = await import("@/services/creation-conversation-snapshot");
+    const userId = "native-drafts";
+    setActiveUserScope(userId);
+    const model = (name: string, pointer: string, durations: number[]) => ({
+        id: name,
+        modelKey: name,
+        displayName: name,
+        capability: "video",
+        protocol: "newapi",
+        available: true,
+        platform: {
+            model_name: name,
+            model_type: "video",
+            model_series: "Draft",
+            logical_model: name,
+            state: "detail",
+            invocation_status: "available",
+            is_default: name === "video-a",
+            price: { status: "available", version: "p1", rates: {} },
+            media_generation_profile: {
+                default_variant: "native-" + name,
+                variants: [
+                    {
+                        id: "native-" + name,
+                        gateway_protocol: "newapi.video",
+                        defaults: { [pointer]: durations[0] },
+                        specifications_schema: { type: "object", properties: { [pointer]: { type: "integer", enum: durations } } },
+                        native_request_variant: { id: name, protocol: "newapi.video", path: "/v1/videos", modes: ["async"], request_schema: {}, native_reference_inputs: [] },
+                    },
+                ],
+            },
+        },
+    });
+    const rows = [model("video-a", "/duration", [4, 8]), model("video-b", "/seconds", [6, 12])];
+    const channels = systemChannelModelChannels([{ id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models: rows as unknown as import("@/services/api/logical-models").PublicChannelModel[] }]);
+    useConfigStore.setState({ config: { ...defaultConfig, channels, model: "oceanway-platform::video-a", videoModel: "oceanway-platform::video-a", videoModels: rows.map((r) => "oceanway-platform::" + r.modelKey), imageModels: [], textModels: [] } });
+    useUserStore.setState({ platformIdentity: true, hydrated: true, user: { id: userId, username: userId, displayName: userId, role: "user", status: "active" } });
+    useModelCatalogStore.setState({ complete: false, status: "ready", hasMore: false, error: null });
+    useCreationPreferencesStore.setState({ preferences: { mode: "video" }, hydrated: true });
+    writeCreationConversationSnapshot(userId, [{ id: "native-draft", title: "Draft", messages: [], updatedAt: "2026-12-03", selectedModels: { video: "oceanway-platform::video-a" } }]);
+    const oldUrl = window.location.href;
+    window.history.replaceState(null, "", "/create?conversation=native-draft");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const chooseModel = async (name: string) => {
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="选择视频模型"]')!.click());
+        const group = [...document.querySelectorAll<HTMLButtonElement>('[data-pane="models"] button')].find((button) => button.textContent?.includes(name));
+        if (group) await act(async () => group.click());
+        await act(async () => document.querySelector<HTMLButtonElement>(`[data-model-picker-item][data-model-id="${name}"]`)!.click());
+    };
+    const chooseDuration = async (seconds: number) => {
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="时长："]')!.click());
+        const button = [...document.querySelectorAll<HTMLButtonElement>(".studio-video-choices button")].find((item) => item.textContent === `${seconds}秒`);
+        expect(button).not.toBeUndefined();
+        await act(async () => button!.click());
+    };
+    try {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <App>
+                        <MemoryRouter>
+                            <CreatePage />
+                        </MemoryRouter>
+                    </App>
+                </QueryClientProvider>,
+            ),
+        );
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(host.querySelector('button[aria-label^="时长："]')).not.toBeNull();
+        const editor = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="创作提示词，回车发送，Shift+回车换行"]')!;
+        expect(editor).not.toBeNull();
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, "value")!.set!.call(editor, "保持这个镜头提示词");
+            editor.dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+        await chooseDuration(8);
+        await chooseModel("video-b");
+        expect(host.querySelector('button[aria-label="时长：8秒"]')).toBeNull();
+        await chooseDuration(12);
+        await chooseModel("video-a");
+        expect(host.querySelector('button[aria-label="时长：8秒"]')).not.toBeNull();
+        expect(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="创作提示词，回车发送，Shift+回车换行"]')?.value).toBe("保持这个镜头提示词");
+        const task = readCreationConversationSnapshot<import("@/pages/create/creation-types").CreationConversation>(userId)!.find((r) => r.id === "native-draft")!;
+        expect(JSON.parse(task.modelDrafts!.video!["oceanway-platform::video-a"].nativeParameters!)).toEqual({ "/duration": 8 });
+        expect(JSON.parse(task.modelDrafts!.video!["oceanway-platform::video-b"].nativeParameters!)).toEqual({ "/seconds": 12 });
+        const changedRows = [model("video-a", "/duration", [4]), rows[1]];
+        await act(async () =>
+            useConfigStore
+                .getState()
+                .mergeSystemChannels(systemChannelModelChannels([{ id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models: changedRows as unknown as import("@/services/api/logical-models").PublicChannelModel[] }])),
+        );
+        expect(host.textContent).toContain("所选值");
+        expect(readCreationConversationSnapshot<import("@/pages/create/creation-types").CreationConversation>(userId)!.find((r) => r.id === "native-draft")!.modelDrafts!.video!["oceanway-platform::video-a"].nativeParameters).toContain("8");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+        client.clear();
+        window.history.replaceState(null, "", oldUrl);
+    }
+});
 
 test("旧视频重试卡片重开后退出假重连，保留原提示词、不自动重发", async () => {
     const userId = "legacy-retry-fixture";

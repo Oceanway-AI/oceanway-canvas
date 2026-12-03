@@ -15,6 +15,31 @@ function imageNode(metadata: Record<string, unknown> = {}): CanvasNodeData {
 }
 
 describe("applyNodeConfigPatch 模型切换清理生成参数", () => {
+    test("Platform A to B to A restores each exact model draft and keeps prompt and bound media", () => {
+        const modelA = "oceanway-platform::video-a";
+        const modelB = "oceanway-platform::video-b";
+        let node = imageNode({ model: modelA, nativeParameters: '{"/duration":10,"/resolution":"1080p"}', nativeVariantId: "a", composerContent: "保持镜头与素材", videoStartFrameNodeId: "first", videoEndFrameNodeId: "last" });
+        node = applyNodeConfigPatch(node, { model: modelB });
+        expect(node.metadata?.nativeParameters).toBeUndefined();
+        expect(node.metadata?.videoStartFrameNodeId).toBe("first");
+        node = applyNodeConfigPatch(node, { nativeParameters: '{"/seconds":6}', nativeVariantId: "b" });
+        node = applyNodeConfigPatch(node, { model: modelA });
+        expect(node.metadata?.nativeParameters).toBe('{"/duration":10,"/resolution":"1080p"}');
+        expect(node.metadata?.nativeVariantId).toBe("a");
+        expect(node.metadata?.composerContent).toBe("保持镜头与素材");
+        expect(node.metadata?.videoEndFrameNodeId).toBe("last");
+        const restored = JSON.parse(JSON.stringify(node)) as CanvasNodeData;
+        const next = applyNodeConfigPatch(restored, { model: modelB });
+        expect(next.metadata?.nativeParameters).toBe('{"/seconds":6}');
+        expect(next.metadata?.nativeVariantId).toBe("b");
+    });
+
+    test("Platform model restoration never overrides a same-action explicit parameter", () => {
+        let node = imageNode({ model: "oceanway-platform::a", nativeParameters: '{"/n":2}' });
+        node = applyNodeConfigPatch(node, { model: "oceanway-platform::b" });
+        node = applyNodeConfigPatch(node, { model: "oceanway-platform::a", nativeParameters: '{"/n":3}' });
+        expect(node.metadata?.nativeParameters).toBe('{"/n":3}');
+    });
     test("切换模型标识时清理旧模型的能力档位参数，回落全局配置", () => {
         const node = imageNode({
             model: "default::gpt-image-2",
