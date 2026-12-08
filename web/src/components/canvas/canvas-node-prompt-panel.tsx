@@ -24,7 +24,7 @@ import { modelRequestOptions, defaultImageParamsForModel, type ModelRequirements
 import { referenceImageSizeSelection, type ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
+import { catalogRead, useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { CanvasAudioSettingsPopover } from "./canvas-audio-settings-popover";
@@ -57,7 +57,7 @@ import { usePluginStore } from "@/stores/use-plugin-store";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
 import { ConnectedReferenceShelf, ReferenceToolsPopover, referenceShelfHeading } from "./canvas-node-prompt-references";
 import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, estimatePromptContentHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
-import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, nativeCanvasParameterPatch, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
+import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, nativeCanvasModelPatch, nativeCanvasParameterPatch, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
 
 export { buildNodeConfig } from "./canvas-node-prompt-config";
 
@@ -231,7 +231,8 @@ export function CanvasNodePromptPanel({
     };
     const profile = modelCapabilityConfigFor(config, config.model);
     const modelDetailPending = platformModelDetailPending(config);
-    const catalogLoading = useModelCatalogStore((state) => state.status === "loading");
+    const catalogLoading = useModelCatalogStore((state) => catalogRead(state, mode).status === "loading");
+    const catalogVerified = useModelCatalogStore((state) => !state.complete || catalogRead(state, mode).verified);
     const modelAvailable = !modelDetailPending && selectableModelsByCapability(config, mode).includes(config.model) && (mode === "image" ? Boolean(profile.image) : mode === "video" ? Boolean(profile.video) : true);
     const resolvedRequirements: ModelRequirements = {
         ...requirements,
@@ -274,7 +275,7 @@ export function CanvasNodePromptPanel({
     };
     const missingFrame = frameSlots.some((slot) => !slot.attachment && variant?.native_request_variant.native_reference_inputs.some((ref) => ref.role === slot.role && (ref.min_items || 0) > 0));
     const incompatibleReference = native && nativeSelectionIssue(config, selectedCounts);
-    const isSubmitDisabled = !modelAvailable || !prompt.trim() || missingFrame || Boolean(incompatibleReference);
+    const isSubmitDisabled = !catalogVerified || !modelAvailable || !prompt.trim() || missingFrame || Boolean(incompatibleReference);
     const canExpandPrompt = mode === "image" || mode === "video";
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;
     const isPortraitTexture = mode === "image" && Boolean(node.metadata?.portraitTexture);
@@ -347,6 +348,10 @@ export function CanvasNodePromptPanel({
     const removeMotionToolMention = () => updatePromptFromCurrent((currentPrompt) => removeToolMentions(currentPrompt, "motion"));
 
     const changeModel = (model: string) => {
+        if (nativeMediaProfile(config, model)) {
+            onConfigChange(node.id, nativeCanvasModelPatch(config, node, model));
+            return;
+        }
         if (mode !== "image") {
             onConfigChange(node.id, { model });
             return;
@@ -529,7 +534,7 @@ export function CanvasNodePromptPanel({
                         showConfiguredModelName
                     />
                     {!modelAvailable && !modelDetailPending ? (
-                        <span role="status" className="text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
+                        <span role="status" className="sr-only">
                             {catalogLoading ? "正在获取模型目录…" : "当前模式暂无可用模型"}
                         </span>
                     ) : null}

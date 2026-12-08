@@ -1,0 +1,22 @@
+bun test v1.3.14 (0d9b296a)
+
+test/personal-catalog-ready.test.ts:
+(pass) slow text last page does not block complete image/video controls [19.19ms]
+(pass) catalog reads overlap slow local draft hydration and publish only after hydration [1.47ms]
+(pass) media failure does not invalidate text and a text workspace does not wait for media [2.20ms]
+(pass) an incomplete selectable text summary cannot announce ready or trigger a detail scan [2.74ms]
+(pass) hot updates keep the full old version until the replacement is ready [2.21ms]
+(pass) temporary failure preserves controls and selected drafts but blocks new media submission [1.66ms]
+(pass) confirmed media denial removes only the revoked domain [1.25ms]
+(pass) a revoked catalog during quote preparation prevents the first generation POST [3.03ms]
+(pass) unconfirmed catalog blocks a new media command while an already sent command recovers by its original ID [1.35ms]
+(pass) old identity's late snapshot cannot overwrite the next identity [5.90ms]
+(pass) a cold old session returning after account switch cannot replace remote sync ownership [1.11ms]
+(pass) text startup unauthorized response prevents a late media startup from restoring private cache [0.68ms]
+(pass) the actual text picker selects a complete summary locally without loading layout [105.74ms]
+(pass) focus refresh and offline/online reuse the mounted session without removing controls [23.26ms]
+
+ 14 pass
+ 0 fail
+ 72 expect() calls
+Ran 14 tests across 1 file. [1248.00ms]

@@ -71,7 +71,8 @@ import {
 import { loadCreationRuntime, type CreationRuntime } from "./creation-runtime-loader";
 import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } from "./creation-library";
 import { defaultCreationMode, modeLabels, type CreationConversation, type CreationMessage, type CreationMode, type CreationRetryContext, type CreationSettings, type CreationShotRailEntry, type CreationStatus } from "./creation-types";
-import { creationEntry, studioCreationOutputSnapshot } from "./creation-conversations";
+import type { CreationModelDraft } from "./creation-types";
+import { creationEntry, rememberCreationModelDraft, studioCreationOutputSnapshot } from "./creation-conversations";
 import {
     attachCreationTaskContexts,
     completedCreationGenerationTask,
@@ -278,12 +279,12 @@ function CreationPageSession() {
     const imageProfile = useMemo(() => (selectedModel && !detailPending ? modelCapabilityConfigFor(config, selectedModel).image : undefined), [config, selectedModel, detailPending]);
     const videoProfile = useMemo(() => (selectedModel && !detailPending ? modelCapabilityConfigFor(config, selectedModel).video : undefined), [config, selectedModel, detailPending]);
     const nativeProfile = preferredNativeProfile ?? nativeMediaProfile(config, selectedModel);
-    const nativeSaved = mode === "video" ? savedNativePreferences.video : savedNativePreferences.image;
-    const nativeCreation = nativeProfile
-        ? nativeCreationSettings(config, selectedModel, nativeSaved?.model === selectedModel ? nativeSaved : {}, mediaRoleCounts(attachments.map((item) => ({ kind: creationAttachmentKind(item), role: "role" in item ? item.role : undefined }))))
-        : undefined;
+    const accountNativeSaved = mode === "video" ? savedNativePreferences.video : savedNativePreferences.image;
+    const taskNativeSaved = activeConversation?.modelDrafts?.[mode]?.[selectedModel];
+    const nativeSaved: CreationModelDraft = taskNativeSaved ?? (accountNativeSaved?.model === selectedModel ? accountNativeSaved : {});
+    const nativeCreation = nativeProfile ? nativeCreationSettings(config, selectedModel, nativeSaved, mediaRoleCounts(attachments.map((item) => ({ kind: creationAttachmentKind(item), role: "role" in item ? item.role : undefined })))) : undefined;
     const nativeSettings: { nativeParameters?: string; nativeVariantId?: string } = nativeCreation?.settings || {};
-    const nativeImageChoiceId = mode === "image" && savedNativePreferences.image?.model === selectedModel ? savedNativePreferences.image.nativeImageChoiceId : undefined;
+    const nativeImageChoiceId = mode === "image" ? nativeSaved.nativeImageChoiceId : undefined;
     const generationConfig = useMemo(
         () => (nativeProfile ? { ...config, model: selectedModel, ...nativeSettings, nativeImageChoiceId } : mode === "video" && videoProfile ? creationVideoConfig(config, selectedModel, { ratio, seconds, videoQuality }) : config),
         [config, mode, ratio, seconds, selectedModel, videoQuality, videoProfile, nativeSettings.nativeParameters, nativeSettings.nativeVariantId, nativeImageChoiceId, Boolean(nativeProfile)],
@@ -1475,7 +1476,7 @@ function CreationPageSession() {
         setPrompt(item.content);
         setAttachments(item.attachments ? [...item.attachments] : []);
         setDraftReferences(item.references ? [...item.references] : []);
-        if (item.model) updateActive((conversation) => ({ ...conversation, selectedModels: { ...conversation.selectedModels, [nextMode]: item.model } }));
+        if (item.model) updateActive((conversation) => ({ ...rememberCreationModelDraft(conversation, nextMode, item.model!, nextSettings || {}), selectedModels: { ...conversation.selectedModels, [nextMode]: item.model } }));
         if (!nextSettings) return;
         setRatio(nextSettings.ratio);
         setSeconds(nextSettings.seconds);
@@ -1652,7 +1653,12 @@ function CreationPageSession() {
         imageProfile,
         videoProfile,
         config: generationConfig,
-        onModelChange: (value: string) => updateActive((conversation) => ({ ...conversation, selectedModels: { ...conversation.selectedModels, [mode]: value } })),
+        onModelChange: (value: string) =>
+            updateActive((conversation) => {
+                const current = nativeProfile ? rememberCreationModelDraft(conversation, mode, selectedModel, { ...nativeSettings, nativeImageChoiceId, nativeModeVariantId: nativeDraftRouteKey(nativeCreation?.referenceVariant) }) : conversation;
+                const next = nativeMediaProfile(config, value) && !current.modelDrafts?.[mode]?.[value] ? rememberCreationModelDraft(current, mode, value, {}) : current;
+                return { ...next, selectedModels: { ...next.selectedModels, [mode]: value } };
+            }),
         ratio,
         setRatio: setComposerRatio,
         seconds,
@@ -1667,13 +1673,15 @@ function CreationPageSession() {
         nativeModeVariantId: nativeCreation?.referenceVariant?.id,
         onNativeSettingsChange: (key: "nativeParameters" | "nativeVariantId", value: string) => {
             const remember = mode === "video" ? rememberVideoSettings : rememberImageSettings;
+            let draft: CreationModelDraft;
             if (key === "nativeVariantId") {
                 const routeKey = nativeDraftRouteKey(nativeProfile?.variants.find((v) => v.id === value)) ?? value;
-                if (mode === "image") rememberImageSettings({ model: selectedModel, nativeVariantId: value, nativeImageChoiceId: routeKey, nativeParameters: nativeSettings.nativeParameters || "{}" });
-                else rememberVideoSettings({ model: selectedModel, nativeVariantId: value, nativeModeVariantId: routeKey, nativeParameters: nativeSettings.nativeParameters || "{}" });
+                draft = { nativeVariantId: value, ...(mode === "image" ? { nativeImageChoiceId: routeKey } : { nativeModeVariantId: routeKey }), nativeParameters: nativeSettings.nativeParameters || "{}" };
             } else {
-                remember({ model: selectedModel, nativeVariantId: nativeSettings.nativeVariantId, nativeModeVariantId: nativeDraftRouteKey(nativeCreation?.referenceVariant), ...(mode === "image" ? { nativeImageChoiceId } : {}), nativeParameters: value });
+                draft = { nativeVariantId: nativeSettings.nativeVariantId, nativeModeVariantId: nativeDraftRouteKey(nativeCreation?.referenceVariant), ...(mode === "image" ? { nativeImageChoiceId } : {}), nativeParameters: value };
             }
+            updateActive((conversation) => rememberCreationModelDraft(conversation, mode, selectedModel, draft));
+            remember({ model: selectedModel, ...draft });
         },
         setImageParameters: (value: string) => {
             setImageParameters(value);

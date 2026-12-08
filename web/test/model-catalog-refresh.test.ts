@@ -658,7 +658,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         expect(useModelCatalogStore.getState().error).toContain("fixture unavailable");
         loadCatalog = async () => catalog("fresh-model");
         await refreshSystemChannels();
-        expect(useModelCatalogStore.getState()).toEqual({ status: "ready", error: null, preview: [], hasMore: false, loadingMore: false });
+        expect(useModelCatalogStore.getState()).toMatchObject({ status: "ready", error: null, preview: [], hasMore: false, loadingMore: false, complete: false });
         expect(modelNames()).toEqual(["fresh-model", "custom-text"]);
     });
 
@@ -756,7 +756,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         await refreshSystemChannels();
         old.reject(new Error("old session failure"));
         await pending;
-        expect(useModelCatalogStore.getState()).toEqual({ status: "ready", error: null, preview: [], hasMore: false, loadingMore: false });
+        expect(useModelCatalogStore.getState()).toMatchObject({ status: "ready", error: null, preview: [], hasMore: false, loadingMore: false, complete: false });
         expect(modelNames()).toEqual(["new-session-model", "custom-text"]);
     });
 
@@ -775,7 +775,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         await applyUserSession({ provider: "platform", user: null });
         old.resolve(catalog("logged-out-model"));
         await pending;
-        expect(useModelCatalogStore.getState()).toEqual({ status: "idle", error: null, preview: [], hasMore: false, loadingMore: false });
+        expect(useModelCatalogStore.getState()).toMatchObject({ status: "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false });
         expect(modelNames()).not.toContain("logged-out-model");
         expect(useConfigStore.getState().config.channels.every((channel) => channel.scope !== "system")).toBe(true);
     });

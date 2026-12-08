@@ -9,7 +9,7 @@ import { ModelPicker } from "@/components/model-picker";
 import { nativeMediaProfile, nativeMediaVariant, nativeSelectionIssue } from "@/lib/platform-native-media";
 import { requestFrameImages } from "@/lib/media-reference-slots";
 import { mediaRoleCounts } from "@/lib/platform-media-supply";
-import { buildNodeConfig as buildModelNodeConfig, nativeCanvasParameterPatch } from "./canvas-node-prompt-config";
+import { buildNodeConfig as buildModelNodeConfig, nativeCanvasModelPatch, nativeCanvasParameterPatch } from "./canvas-node-prompt-config";
 
 import {
     configuredModelMatchesCapability,
@@ -386,7 +386,7 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
                             />
                         ) : native && (mode === "image" || mode === "video") ? (
                             <div className="canvas-media-controls">
-                                <ModelPicker config={config} value={config.model} capability={mode} requirements={requirements} variant="creation" onChange={(model) => onConfigChange(node.id, { model })} />
+                                <ModelPicker config={config} value={config.model} capability={mode} requirements={requirements} variant="creation" onChange={(model) => onConfigChange(node.id, nativeCanvasModelPatch(config, node, model))} />
                                 <MediaParameterControls
                                     key={config.model}
                                     canvas

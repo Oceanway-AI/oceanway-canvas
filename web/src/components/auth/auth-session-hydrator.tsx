@@ -11,6 +11,8 @@ import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader"
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore } from "@/stores/use-user-store";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
+import { markCatalogDisconnected } from "@/stores/use-model-catalog-store";
+import { getStudioWorkspaceContext } from "@/services/api/studio-workspace";
 
 export function AuthSessionHydrator({ children }: { children: ReactNode }) {
     const hydrated = useUserStore((state) => state.hydrated);
@@ -40,10 +42,35 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
                     const { applyUserSession } = await import("@/lib/user-session");
                     if (active && requestVersion === version && useUserStore.getState().user?.id === userId) await applyUserSession(session);
                 } else if (userId) {
+                    const workspace = await getStudioWorkspaceContext();
+                    if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
+                    const previous = useUserStore.getState().workspaceContext;
+                    const { refreshSystemChannels, applyUserSession } = await import("@/lib/user-session");
+                    if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
+                    if (
+                        !previous ||
+                        workspace.userId !== previous.userId ||
+                        workspace.workspaceId !== previous.workspaceId ||
+                        workspace.membershipGeneration !== previous.membershipGeneration ||
+                        workspace.pickerSession !== previous.pickerSession ||
+                        workspace.completeMediaPicker !== previous.completeMediaPicker ||
+                        workspace.supported !== previous.supported
+                    ) {
+                        await applyUserSession(session);
+                    } else {
+                        void refreshSystemChannels().catch(() => undefined);
+                    }
                     await appQueryClient.invalidateQueries({ queryKey: ["studio-account-summary", userId] });
                 }
-            } catch {
-                // A temporary transport failure does not establish a new identity.
+            } catch (error) {
+                if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
+                if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+                    const { revokeWorkspaceCatalog } = await import("@/lib/user-session");
+                    if (active && requestVersion === version && useUserStore.getState().user?.id === userId) revokeWorkspaceCatalog(error);
+                } else {
+                    // A temporary transport failure does not establish a new identity.
+                    markCatalogDisconnected();
+                }
             }
         };
         const refresh = () => {
@@ -63,12 +90,16 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
         window.addEventListener("pageshow", refresh);
         document.addEventListener("visibilitychange", refresh);
         window.addEventListener("storage", storage);
+        window.addEventListener("online", refresh);
+        window.addEventListener("offline", markCatalogDisconnected);
         return () => {
             active = false;
             window.removeEventListener("focus", refresh);
             window.removeEventListener("pageshow", refresh);
             document.removeEventListener("visibilitychange", refresh);
             window.removeEventListener("storage", storage);
+            window.removeEventListener("online", refresh);
+            window.removeEventListener("offline", markCatalogDisconnected);
         };
     }, [platformIdentity, userId]);
 

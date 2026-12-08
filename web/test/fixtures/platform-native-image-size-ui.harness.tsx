@@ -22,6 +22,7 @@ for (const [key, value] of Object.entries({
     SVGElement: dom.SVGElement,
     ShadowRoot: dom.ShadowRoot,
     Event: dom.Event,
+    CustomEvent: dom.CustomEvent,
     MouseEvent: dom.MouseEvent,
     MutationObserver: dom.MutationObserver,
     ResizeObserver: dom.ResizeObserver,
@@ -39,7 +40,10 @@ const { defaultConfig } = await import("@/stores/use-config-store");
 const { systemChannelModelChannels } = await import("@/lib/user-session");
 const { backendProviderConfig } = await import("@/services/api/generation-task");
 const { nativeCreationSettings } = await import("@/lib/platform-native-media");
-const { buildNodeConfig } = await import("@/components/canvas/canvas-node-prompt-config");
+const { buildNodeConfig, nativeCanvasModelPatch, nativeCanvasParameterPatch } = await import("@/components/canvas/canvas-node-prompt-config");
+const { applyNodeConfigPatch } = await import("@/lib/canvas/canvas-project-domain");
+const { buildCanvasOperations } = await import("@/services/user-data-sync");
+const { ModelPicker } = await import("@/components/model-picker");
 const { buildGenerationConfig } = await import("@/lib/canvas/canvas-project-generation");
 const { specFromConfig, generationSpecMetadata } = await import("@/lib/canvas/generation-contract");
 const { CanvasNodeType } = await import("@/types/canvas");
@@ -146,6 +150,98 @@ afterAll(() => {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
         else Reflect.deleteProperty(globalThis, key);
     }
+});
+
+test("Wan model picker and duration controls keep 10 seconds after synchronized A to B to A", async () => {
+    const names = ["wan-3.0-ch03", "wan-3.0-ch01"];
+    const rows = names.map((name) => {
+        const variant = {
+            id: name + "-variant",
+            gateway_protocol: "modelark.video",
+            defaults: { "/duration": 5 },
+            specifications_schema: { type: "object", properties: { "/duration": { type: "integer", enum: [5, 10] } } },
+            native_request_variant: {
+                id: name,
+                protocol: "modelark.video",
+                path: "/api/v3/contents/generations/tasks",
+                modes: ["async"],
+                request_schema: {},
+                native_reference_inputs: [{ id: "reference", pointer: "/content", transport: "content-array", role: "reference_image", max_items: 3 }],
+            },
+        };
+        return {
+            id: name,
+            modelKey: name,
+            displayName: name,
+            capability: "video",
+            available: true,
+            platform: {
+                model_name: name,
+                model_type: "video",
+                state: "detail",
+                model_series: "Wan",
+                logical_model: "wan-3.0",
+                invocation_status: "available",
+                price: { status: "available", version: "p1", rates: {} },
+                media_generation_profile: { default_variant: variant.id, variants: [variant] },
+            },
+        } as unknown as PublicChannelModel;
+    });
+    const config = { ...defaultConfig, channels: systemChannelModelChannels([{ id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models: rows }]), videoModel: "oceanway-platform::" + names[0] };
+    const project = (node: CanvasNodeData) => ({ id: "wan-sync", nodes: [node], connections: [], chatSessions: [], activeChatId: null }) as unknown as import("@/stores/canvas/use-canvas-store").CanvasProject;
+    let remote: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "Video", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { model: config.videoModel, composerContent: "Keep prompt", modelParameterDrafts: {} } };
+    const save = (next: CanvasNodeData) => {
+        for (const operation of buildCanvasOperations(project(remote), project(next))) {
+            if (operation.type !== "patch_node") throw new Error("unexpected operation");
+            for (const [path, value] of Object.entries(JSON.parse(JSON.stringify(operation.patch)))) {
+                const parts = path.split(".");
+                let target = remote as unknown as Record<string, unknown>;
+                for (const part of parts.slice(0, -1)) {
+                    if (!target[part] || typeof target[part] !== "object") target[part] = {};
+                    target = target[part] as Record<string, unknown>;
+                }
+                if (value === null) delete target[parts.at(-1)!];
+                else target[parts.at(-1)!] = value;
+            }
+        }
+        remote = JSON.parse(JSON.stringify(remote));
+        return remote;
+    };
+    function Generator() {
+        const [node, setNode] = useState(remote);
+        const editor = buildNodeConfig(config, node, "video", { capability: "video", input: { textCount: 1, imageCount: 2, videoCount: 0, audioCount: 0, characterCount: 0 } });
+        const variant = rows.find((row) => editor.model.endsWith("::" + row.modelKey))!.platform!.media_generation_profile!;
+        const patch = (value: import("@/types/canvas").CanvasNodeMetadata) => setNode(save(applyNodeConfigPatch(node, value)));
+        return (
+            <>
+                <ModelPicker config={editor} capability="video" value={editor.model} onChange={(model) => patch(nativeCanvasModelPatch(editor, node, model))} />
+                <MediaParameterControls
+                    mode="video"
+                    canvas
+                    config={editor}
+                    variants={variant.variants as NativeMediaVariant[]}
+                    references={{ reference_image: 2 }}
+                    onChange={(key, value) => patch(nativeCanvasParameterPatch(editor, editor.nativeModeVariantId, key, value, "video"))}
+                />
+            </>
+        );
+    }
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<Generator />));
+    const choices = await openDock("时长");
+    await act(async () => choices("10秒").click());
+    expect(host.querySelector('button[aria-label="时长：10秒"]')).not.toBeNull();
+    const selectModel = async (name: string) => {
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click());
+        await act(async () => document.querySelector<HTMLButtonElement>(`[data-model-picker-item][data-model-id="${name}"]`)!.click());
+    };
+    await selectModel(names[1]);
+    await selectModel(names[0]);
+    expect(host.querySelector('button[aria-label="时长：10秒"]')).not.toBeNull();
+    expect(remote.metadata?.composerContent).toBe("Keep prompt");
+    expect(remote.metadata?.nativeParameters).toBe('{"/duration":10}');
 });
 
 test.each(["settings", "create", "canvas"])("%s renders independent resolution and ratio presets with editable output counts", async (surface) => {

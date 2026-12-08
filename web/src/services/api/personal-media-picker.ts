@@ -186,7 +186,8 @@ export async function readStudioPicker(user: string, session: string, current: (
         }
         return studioPickerRows(next);
     } catch (error) {
-        if (current()) clearStudioPicker();
+        const status = (error as { status?: number }).status;
+        if (current() && (status === 401 || status === 403 || (error instanceof Error && error.message === invalid().message))) clearStudioPicker();
         throw error;
     }
 }

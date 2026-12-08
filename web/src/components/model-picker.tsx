@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { Popover } from "antd";
 import { publishedReferenceCapacity } from "@/lib/platform-native-media";
 import { ModelPickerPanel } from "@oceanway/model-picker";
@@ -14,6 +14,7 @@ import {
     platformFeatureSummaries,
     platformHealthLabel,
     platformHealthTone,
+    platformModelControlsReady,
     type PlatformModelHealth,
 } from "@/lib/platform-models";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
+import { catalogRead, useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { ensurePlatformModelDetail, loadRemainingModelCatalog, refreshSystemChannels } from "@/lib/user-session";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelTags } from "@/components/model-tags";
@@ -74,8 +75,9 @@ export function ModelPicker({
 }: ModelPickerProps) {
     const platformIdentity = useUserStore((state) => state.platformIdentity);
     const completeMedia = useUserStore((state) => state.workspaceContext?.completeMediaPicker) && (capability === "image" || capability === "video");
-    const catalogStatus = useModelCatalogStore((state) => state.status);
-    const catalogError = useModelCatalogStore((state) => state.error);
+    const catalogStatus = useModelCatalogStore((state) => catalogRead(state, capability || "image").status);
+    const catalogError = useModelCatalogStore((state) => catalogRead(state, capability || "image").error);
+    const catalogVerified = useModelCatalogStore((state) => !state.complete || catalogRead(state, capability || "image").verified);
     const hasMore = useModelCatalogStore((state) => state.hasMore);
     const loadingMore = useModelCatalogStore((state) => state.loadingMore);
     const preview = useModelCatalogStore((state) => state.preview);
@@ -108,7 +110,8 @@ export function ModelPicker({
     const resolvedCurrent = isDirectSystemModel(config, storedCurrent) ? storedCurrent : resolveCompatibleModel(config, storedCurrent, selectionRequirements) || storedCurrent;
     // 旧画布可能保存过已下架或前端历史内置模型；它们不能重新进入当前可选目录。
     const current = options.includes(resolvedCurrent) ? resolvedCurrent : "";
-    const currentPlatformState = current ? resolveModelChannel(config, current).modelDetails?.find((item) => item.model === modelOptionName(current))?.platform?.state : undefined;
+    const currentPlatform = current ? resolveModelChannel(config, current).modelDetails?.find((item) => item.model === modelOptionName(current))?.platform : undefined;
+    const currentPlatformState = platformModelControlsReady(currentPlatform) ? "detail" : currentPlatform?.state;
     useEffect(() => {
         if (!current || currentPlatformState !== "summary") {
             setCurrentDetailLoading(false);
@@ -135,7 +138,7 @@ export function ModelPicker({
             return;
         }
         const selected = resolveModelChannel(config, readySelection.model).modelDetails?.find((item) => item.model === modelOptionName(readySelection.model));
-        if (selected?.platform?.state === "summary") return;
+        if (selected?.platform?.state === "summary" && !platformModelControlsReady(selected.platform)) return;
         setReadySelection(null);
         const reason = modelDisabledReason?.(readySelection.model) || modelCompatibilityError(config, readySelection.model, selectionRequirements);
         if (reason) {
@@ -149,9 +152,10 @@ export function ModelPicker({
         const request = ++detailRequest.current;
         const userId = useUserStore.getState().user?.id || "";
         setDetailError("");
-        if (completeMedia) {
+        const published = resolveModelChannel(config, model).modelDetails?.find((r) => r.model === modelOptionName(model))?.platform;
+        if (completeMedia || platformModelControlsReady(published)) {
             const row = resolveModelChannel(config, model).modelDetails?.find((r) => r.model === modelOptionName(model))?.platform;
-            if (row?.state !== "detail") return;
+            if (!platformModelControlsReady(row)) return;
             const reason = modelDisabledReason?.(model) || modelCompatibilityError(config, model, selectionRequirements);
             if (reason) {
                 setDetailError(reason);
@@ -293,7 +297,8 @@ export function ModelPicker({
                     showConfiguredModelName={showConfiguredModelName}
                     label={logicalGroup.kind === "product" ? modelGroup.label : undefined}
                     requirements={requirements}
-                    showPrice={showOptionPrices}
+                    showPrice={showOptionPrices && catalogVerified}
+                    catalogVerified={catalogVerified}
                     disabledReason={disabledReason}
                     showDescription
                 />
@@ -352,12 +357,12 @@ export function ModelPicker({
                                 </div>
                             )}
                             {detailLoading && (
-                                <div role="status" className="canvas-model-picker-empty">
+                                <div role="status" className="sr-only">
                                     正在加载模型参数…
                                 </div>
                             )}
                             {platformIdentity && !completeMedia && catalogStatus === "ready" && hasMore && (
-                                <div className={catalogError ? "canvas-model-picker-catalog-error" : "canvas-model-picker-empty"}>
+                                <div className={catalogError ? "canvas-model-picker-catalog-error" : "sr-only"}>
                                     {catalogError && <span role="alert">{catalogError}</span>}
                                     {loadingMore || !catalogError ? (
                                         <span role="status">正在加载模型目录…</span>
@@ -368,7 +373,7 @@ export function ModelPicker({
                                     )}
                                 </div>
                             )}
-                            {platformIdentity && catalogStatus === "error" && (
+                            {platformIdentity && catalogError && (
                                 <div className="canvas-model-picker-catalog-error" role="alert">
                                     <span>{catalogError || "模型目录加载失败"}</span>
                                     <button type="button" onClick={() => void refreshSystemChannels().catch(() => {})}>
@@ -377,7 +382,7 @@ export function ModelPicker({
                                 </div>
                             )}
                             {platformIdentity && !completeMedia && catalogStatus === "loading" && (
-                                <div role="status" className="canvas-model-picker-empty">
+                                <div role="status" className="sr-only">
                                     正在获取模型目录…
                                     {!modelFilter && options.length === 0 && (
                                         <ul>
@@ -431,10 +436,10 @@ export function ModelPicker({
                     className={cn("canvas-composer-model-picker", fullWidth ? "w-full" : "min-w-36 max-w-full", className)}
                     aria-haspopup="dialog"
                     aria-expanded={open}
-                    aria-busy={selectionLoading}
+                    aria-busy={selectionLoading || catalogStatus === "loading"}
                     data-model-id={current ? modelOptionName(current) : undefined}
                     aria-label={placeholder}
-                    title={current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder}
+                    title={detailError || catalogError || (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder)}
                     onKeyDown={handleTriggerKeyDown}
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-2">
@@ -456,18 +461,22 @@ export function ModelPicker({
                             )}
                         </span>
                         {isCurrentCustomChannel ? <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人</span> : null}
-                        {showSelectedPrice ? <ModelPrice price={currentPrice} /> : null}
+                        {showSelectedPrice && catalogVerified ? <ModelPrice price={currentPrice} /> : null}
                     </span>
-                    <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
+                    {detailError || catalogError ? (
+                        <AlertCircle className="canvas-model-picker-chevron text-red-500" aria-label={detailError || catalogError || undefined} />
+                    ) : (
+                        <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
+                    )}
                 </button>
             </Popover>
             {!open && detailLoading && (
-                <span role="status" className="text-xs text-muted-foreground">
+                <span role="status" className="sr-only">
                     正在加载模型参数…
                 </span>
             )}
             {!open && detailError && (
-                <span role="alert" className="text-xs text-red-500">
+                <span role="alert" className="sr-only">
                     {detailError}
                 </span>
             )}
@@ -523,6 +532,7 @@ export function ModelLabel({
     showConfiguredModelName,
     label,
     showPrice,
+    catalogVerified = true,
     disabledReason,
     showDescription,
 }: {
@@ -535,6 +545,7 @@ export function ModelLabel({
     label?: string;
     requirements?: ModelRequirements;
     showPrice: boolean;
+    catalogVerified?: boolean;
     disabledReason?: string;
     showDescription: boolean;
 }) {
@@ -543,7 +554,7 @@ export function ModelLabel({
     const logicalCost = channel.modelDetails?.find((item) => item.model === modelOptionName(model));
     const platform = logicalCost?.platform;
     const presentation = platform?.presentation;
-    const platformStatus = platform && <PlatformHealthIndicator health={presentation?.health} available={Boolean(logicalCost?.available) && presentation?.availability.state !== "unavailable"} compact />;
+    const platformStatus = platform && <PlatformHealthIndicator health={presentation?.health} available={Boolean(logicalCost?.available) && presentation?.availability.state !== "unavailable"} confirmed={catalogVerified} compact />;
     if (platform) {
         const title = platform.content?.display_name?.trim() || modelChannelLabel(config, model);
         const publishedTags = presentation?.tags ?? platform.content?.tags ?? logicalCost?.tags?.map((tag) => tag.text) ?? [];
@@ -850,14 +861,14 @@ function healthBucketLabel(bucket: NonNullable<PlatformModelHealth["buckets"]>[n
     return `${new Date(bucket.timestamp * 1000).toLocaleString()}：${bucket.success_rate === null ? "无样本" : `${bucket.success_rate}%`}，${bucket.success_count}/${bucket.sample_count}`;
 }
 
-function PlatformHealthIndicator({ health, available, compact = false }: { health?: PlatformModelHealth; available: boolean; compact?: boolean }) {
-    const current = available ? "可调用" : "不可调用";
+function PlatformHealthIndicator({ health, available, confirmed = true, compact = false }: { health?: PlatformModelHealth; available: boolean; confirmed?: boolean; compact?: boolean }) {
+    const current = !confirmed ? "暂不可用" : available ? "可调用" : "不可调用";
     const statusTag = (
-        <span className="model-tag canvas-model-picker-variant-status" data-color={available ? "green" : undefined} data-callable={available}>
+        <span className="model-tag canvas-model-picker-variant-status min-w-[4em]" data-color={confirmed && available ? "green" : undefined} data-callable={confirmed && available}>
             {current}
         </span>
     );
-    if (health?.state !== "ready" || health.sample_count <= 0 || health.success_rate == null) return statusTag;
+    if (!confirmed || health?.state !== "ready" || health.sample_count <= 0 || health.success_rate == null) return statusTag;
     const label = platformHealthLabel(health);
     const title = `${current}；近 24 小时生成成功率：${label}`;
     const content = (

@@ -1,0 +1,21 @@
+{
+  "observed_running_source": "59a1ea26ae72834524609333fef9ce62edb8fa44",
+  "canvas_id": "OjmbhQW_Y9mNNq-IwFPEn",
+  "node_id": "video-1796304542022-gwhqu",
+  "read_method": "read-only SQL on current Studio database, selected metadata fields only",
+  "model": "oceanway-platform::wan-3.0-ch03",
+  "nativeParameters": "{\"/duration\":10}",
+  "canonical_options_nativeParameters": "{\"/duration\":10}",
+  "modelParameterDrafts": {
+    "oceanway-platform::wan-3": {
+      "0-ch01": {
+        "nativeParameters": "{}"
+      },
+      "0-ch03": {
+        "nativeParameters": "{\"/duration\":10}"
+      }
+    }
+  },
+  "root_cause": "model IDs containing dot became path segments during incremental canvas synchronization",
+  "business_data_modified": false
+}

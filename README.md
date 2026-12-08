@@ -39,7 +39,7 @@ bun run dev
 
 ## 部署
 
-个人媒体目录候选默认关闭。仅在 Platform 已具备 `studio-native.v1` 编辑表单、可选 0072 迁移和运行中的投影 worker 后，才对测试实例设置 `STUDIO_PERSONAL_PICKER_ENABLED=true`。宿主用固定版本的服务端 SDK 访问产品快照，不能改用 Console `/me` 端点。关闭开关并重新进入可恢复原目录；不删除偏好、草稿或已有任务。本次源码接入不代表共享站点已切换。
+Platform 个人工作区统一使用完整媒体目录。部署前须确认提供方具备 `studio-native.v1` 编辑表单、0072 迁移和运行中的投影 worker，并通过产品身份的快照读取验证。宿主用固定版本的服务端 SDK 访问产品快照。文本目录与图片/视频表单独立准备，后台更新校验完成后原子应用。暂时无法确认当前目录时保留草稿和已加载控件，暂停新提交；退出或明确失权清除对应目录。测试与生产的实际采用版本按发布记录登记。
 
 源码热更新使用 `docker-compose.dev.yml`，源码构建使用 `docker-compose.local.yml` 或 `docker-compose.server.yml`。配置 `.env.example` 中的服务连接和 Platform 必填项后启动相应编排。
 

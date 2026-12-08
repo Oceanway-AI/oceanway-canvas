@@ -15,7 +15,8 @@ import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { GenerationTask } from "@/services/api/task-center";
 import { synchronizeGenerationSpec } from "@/lib/canvas/generation-contract";
-import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeTypeId, type ConnectionHandle, type Position, type StoryboardColumn, type StoryboardRow } from "@/types/canvas";
+import { canvasModelDraft, canvasModelDraftKey } from "@/lib/canvas/canvas-model-parameter-drafts";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type CanvasModelParameters, type CanvasNodeTypeId, type ConnectionHandle, type Position, type StoryboardColumn, type StoryboardRow } from "@/types/canvas";
 
 export function createCanvasNode(type: CanvasNodeTypeId, position: Position, metadata?: CanvasNodeMetadata): CanvasNodeData {
     const builtinSpec = type in NODE_DEFAULT_SIZE ? getNodeSpec(type as CanvasNodeType) : undefined;
@@ -283,6 +284,8 @@ const NODE_MODEL_GENERATION_PARAMS: ReadonlyArray<keyof CanvasNodeMetadata> = [
     "size",
     "imageSizeSource",
     "quality",
+    "imageResolution",
+    "imageParameters",
     "transparentBackground",
     "count",
     "seconds",
@@ -308,8 +311,8 @@ export function applyNodeConfigPatch(node: CanvasNodeData, patch: Partial<Canvas
     const nextPatch = resetGenerationParamsOnModelSwitch(node, safePatch);
     const next = synchronizeGenerationSpec(node, nextPatch);
     const spec = node.type === CanvasNodeType.Video ? NODE_DEFAULT_SIZE[CanvasNodeType.Video] : NODE_DEFAULT_SIZE[CanvasNodeType.Image];
-    const size = typeof safePatch.size === "string" && !node.metadata?.content && !node.metadata?.manualSize
-        ? node.type === CanvasNodeType.Image ? imageNodeSizeFromRatio(safePatch.size) : nodeSizeFromRatio(safePatch.size, spec.width, spec.height) : null;
+    const size =
+        typeof nextPatch.size === "string" && !node.metadata?.content && !node.metadata?.manualSize ? (node.type === CanvasNodeType.Image ? imageNodeSizeFromRatio(nextPatch.size) : nodeSizeFromRatio(nextPatch.size, spec.width, spec.height)) : null;
     return size && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) ? { ...next, ...size, position: { x: node.position.x + node.width / 2 - size.width / 2, y: node.position.y + node.height / 2 - size.height / 2 } } : next;
 }
 
@@ -322,6 +325,18 @@ function resetGenerationParamsOnModelSwitch(node: CanvasNodeData, patch: Partial
     const reset: Partial<CanvasNodeMetadata> = {};
     for (const key of NODE_MODEL_GENERATION_PARAMS) {
         reset[key] = undefined;
+    }
+    const previousModel = node.metadata?.model;
+    if (previousModel?.startsWith("oceanway-platform::") || patch.model.startsWith("oceanway-platform::")) {
+        delete reset.videoStartFrameNodeId;
+        delete reset.videoEndFrameNodeId;
+        const drafts = { ...node.metadata?.modelParameterDrafts, ...patch.modelParameterDrafts };
+        if (previousModel && !canvasModelDraft(patch.modelParameterDrafts, previousModel)) {
+            drafts[canvasModelDraftKey(previousModel)] = Object.fromEntries(
+                NODE_MODEL_GENERATION_PARAMS.filter((key) => key !== "videoStartFrameNodeId" && key !== "videoEndFrameNodeId" && node.metadata?.[key] !== undefined).map((key) => [key, node.metadata![key]]),
+            ) as CanvasModelParameters;
+        }
+        return { ...reset, ...canvasModelDraft(drafts, patch.model), ...patch, modelParameterDrafts: drafts };
     }
     return { ...reset, ...patch };
 }

@@ -123,8 +123,6 @@ export function CanvasNodePanelOverlay({
     const panelRef = useRef<HTMLDivElement>(null);
     const resizeMotion = useCanvasNodeResizeMotion();
     const { bringToFront, zIndex } = useCanvasOverlayLayer(`node-panel:${node.id}`, "var(--z-modal-overlay)");
-    const initialWidth = resolveNodePanelWidth(node, viewport, panelWidth);
-    const initialPosition = getNodePanelPosition(node, viewport, { width: containerRef.current?.clientWidth || 0, height: containerRef.current?.clientHeight || 0 }, initialWidth, panelHeight, dragOffset);
 
     useLayoutEffect(() => {
         bringToFront();
@@ -137,6 +135,7 @@ export function CanvasNodePanelOverlay({
         let liveViewport = viewport;
         let liveDragOffset = dragOffset;
         let availableBounds = canvasOverlayBounds({ width: container.clientWidth, height: container.clientHeight });
+        panel.style.width = `${Math.min(resolveNodePanelWidth(node, viewport, panelWidth), Math.max(0, availableBounds.right - availableBounds.left))}px`;
         let measuredHeight = panel.scrollHeight || panelHeight;
         const update = (nextViewport: ViewportTransform) => {
             liveViewport = nextViewport;
@@ -187,7 +186,9 @@ export function CanvasNodePanelOverlay({
             data-popover-anchor-container
             data-canvas-wheel-scroll
             className={`thin-scrollbar absolute max-w-[calc(100%_-_24px)] ${allowOverflow ? "overflow-visible" : "overflow-y-auto"}`}
-            style={{ left: 0, top: 0, transform: `translate3d(${initialPosition.left}px, ${initialPosition.top}px, 0)`, width: initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
+            // The layout effect owns measured geometry. React renders must not
+            // replace it with the nominal height after a container resize.
+            style={{ left: 0, top: 0, zIndex }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDownCapture={bringToFront}
             onFocusCapture={bringToFront}

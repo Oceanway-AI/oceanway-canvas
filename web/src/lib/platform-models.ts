@@ -1,8 +1,11 @@
+import { publishedPriceRanges, type PublishedPriceItem } from "@oceanway/model-picker/price-ranges";
+
 export type PlatformPrice = {
     status: string;
     version: string;
     rate_unit?: string;
     rates: Record<string, string>;
+    display_items?: PublishedPriceItem[];
     [key: string]: unknown;
 };
 
@@ -11,6 +14,7 @@ export type PlatformModel = {
     state?: "summary" | "detail";
     price_version?: string;
     text_capability_revision?: string;
+    text_capability_complete?: boolean;
     invocation_status?: string;
     image_input_policy?: PlatformAgentImagePolicy;
     capability_revision?: string;
@@ -50,7 +54,7 @@ export type PlatformAgentImagePolicy = {
 /** Only a current authorized detail may enable vision; these are separate stages, not a total image count. */
 export function platformAgentImagePolicy(model: PlatformModel): PlatformAgentImagePolicy | undefined {
     const policy = model.image_input_policy;
-    if (model.state !== "detail" || model.model_type !== "text" || model.invocation_status !== "published_text" || !model.text_capability_revision || !policy) return undefined;
+    if (!platformModelControlsReady(model) || model.model_type !== "text" || model.invocation_status !== "published_text" || !model.text_capability_revision || !policy) return undefined;
     const ceilings: PlatformAgentImagePolicy = {
         max_images_per_inspection: 16,
         max_image_observations_per_run: 16,
@@ -67,6 +71,10 @@ export function platformAgentImagePolicy(model: PlatformModel): PlatformAgentIma
         return { ...policy, max_images_per_inspection: Math.min(policy.max_images_per_inspection, legacy.max_images) };
     }
     return { ...policy };
+}
+
+export function platformModelControlsReady(model?: PlatformModel): boolean {
+    return model?.state === "detail" || Boolean(model?.state === "summary" && model.model_type === "text" && model.invocation_status === "published_text" && model.text_capability_complete === true && model.text_capability_revision);
 }
 
 export type PlatformModelVariantSummary = {
@@ -176,13 +184,18 @@ export function spokenPlatformPrice(label: string) {
 
 export function platformModelPriceLabel(model: PlatformModel) {
     if (model.price.status === "unavailable") return "价格暂不可用";
-    if (model.presentation) return platformPriceRangesLabel(model.presentation.price_summary) || "按实际规格报价";
+    const ranges = platformModelPriceRanges(model);
+    if (ranges.length) return platformPriceRangesLabel(ranges);
     return platformPriceLabel(model.price);
+}
+
+function platformModelPriceRanges(model: PlatformModel): PlatformPriceRange[] {
+    return model.presentation?.price_summary?.length ? model.presentation.price_summary : publishedPriceRanges(model.price.display_items, { model_name: model.model_name, price_version: model.price.version });
 }
 
 export function platformModelPriceDetails(model: PlatformModel) {
     if (model.model_type !== "video" || model.price.status === "unavailable") return platformModelPriceLabel(model);
-    const rows = (model.presentation?.price_summary ?? []).flatMap((range) => {
+    const rows = platformModelPriceRanges(model).flatMap((range) => {
         if (!range.conditions.some((condition) => Object.keys(condition.specification ?? {}).length)) return [platformPriceRangesLabel([range])];
         return range.conditions.map((condition) => priceConditionLabel(range, condition));
     });

@@ -1,6 +1,6 @@
 import { canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
-import { platformAgentImagePolicy } from "@/lib/platform-models";
+import { platformAgentImagePolicy, platformModelControlsReady } from "@/lib/platform-models";
 import { modelOptionName, resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 
 export const IMAGE_TO_PREVIS_AGENT_INSTRUCTION = [
@@ -32,7 +32,7 @@ export function modelSupportsImageInspection(config: AiConfig, model: string) {
 export function imageInspectionUnavailableReason(config: AiConfig, model: string) {
     const detail = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model));
     if (detail?.platform) {
-        if (detail.platform.state === "summary") return "正在读取当前模型的图片输入能力";
+        if (detail.platform.state === "summary" && !platformModelControlsReady(detail.platform)) return "正在读取当前模型的图片输入能力";
         const legacy = detail.platform.content?.text_capability;
         if (legacy && (legacy.max_images === 0 || legacy.max_image_bytes === 0)) return "当前平台模型未开放图片输入，请选择支持图片输入的文本模型";
         if (!detail.platform.image_input_policy || !detail.platform.text_capability_revision) return "当前模型支持图片输入，平台尚未配置输入限额，配置完成后可读取图片";

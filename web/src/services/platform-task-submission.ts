@@ -4,6 +4,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { ApiError } from "@/services/api/request";
 import type { CreateTaskInput, GenerationTask } from "@/services/api/task-center";
 import { validPlatformBudget, validPlatformPoints } from "./platform-budget-confirmation";
+import { assertCatalogSubmission } from "@/stores/use-model-catalog-store";
 
 type SubmissionDependencies = {
     preview?(input: CreateTaskInput): Promise<{ previewUserId: string; previewBinding: string; capability_revision?: string; connection_revision?: number; price_version: string; wallet_points: string; allowed: boolean; combination_supported: boolean }>;
@@ -45,6 +46,7 @@ export async function submitPlatformTask(input: CreateTaskInput, deps: Submissio
     assertStudioGenerationCommand(commandId);
     if (input.platform && (input.platform.mediaGenerationV1 || input.type === "canvas_image" || input.type === "canvas_video")) return submitMediaCommand(input, scope, commandId, deps, assertScope);
     let task: GenerationTask;
+    if (input.platform) assertCatalogSubmission(input.type || "text");
     try {
         task = await deps.create({ ...input, commandId });
     } catch (error) {
@@ -123,8 +125,10 @@ async function submitMediaCommand(input: CreateTaskInput, owner: string, command
         const sent = sentCommands.get(key) ?? (typeof window === "undefined" ? null : window.localStorage.getItem(key));
         if (sent && sent !== digest) throw new Error("此任务命令已用于不同的创作意图");
         if (!sent) {
+            assertCatalogSubmission(input.type || "text");
             const prepared = input.platform!.mediaGenerationV1 ? { ...input, commandId, platform: { ...input.platform!, expectedUserId: owner } } : await prepareQuotedCommand({ ...input, commandId }, owner, deps, assertScope);
             assertScope();
+            assertCatalogSubmission(input.type || "text");
             if (typeof window !== "undefined") window.localStorage.setItem(key, digest);
             sentCommands.set(key, digest);
             try {

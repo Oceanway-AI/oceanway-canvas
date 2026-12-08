@@ -1,0 +1,130 @@
+{
+  "baseline": "f9cac51bbe50cd75450c758e9824b11cb9177134",
+  "checks": {
+    "web_all": {
+      "command": "bun run test",
+      "pass": 3296,
+      "fail": 0,
+      "files": 486,
+      "assertions": 75146
+    },
+    "personal_complete_entry": {
+      "command": "PERSONAL_CATALOG_CHILD=1 bun test test/personal-catalog-ready.test.ts",
+      "pass": 14,
+      "fail": 0,
+      "assertions": 72
+    },
+    "backend_http": {
+      "command": "go test -race ./internal/handler -run TestStudioWorkspaceEntryResolvesBeforePersonalData|TestStudioPersonalPickerUsesOnlyAuthenticatedProduct -count=1 -v",
+      "top_level_pass": 2,
+      "subtest_pass": 10,
+      "skip": 0,
+      "postgres": "16",
+      "redis": "isolated per test"
+    },
+    "typecheck": "pass via production build",
+    "lint": "pass",
+    "format": "pass",
+    "build": "pass, existing chunk/import warnings",
+    "startup_followup": {
+      "regression": "personal entry + legacy catalog + session reopen",
+      "result": "pass",
+      "build": "pass"
+    },
+    "startup_scope_races": {
+      "red": "cold A->B->late A remote owner reset, text401->late media private cache restored, both reproduced",
+      "green": "14 entry scenarios pass; typecheck and adjacent session regressions pass"
+    },
+    "final_shared_package": {
+      "frozen_install": "pass",
+      "installed_file_parity": 6,
+      "targeted": "7 top-level tests pass, zero failures across personal-catalog-ready, picker-price-contract, model-catalog-refresh; nested entry 14 scenarios and legacy catalog 39 scenarios counted separately"
+    },
+    "mp30_model_drafts": {
+      "base_commit": "94a0901ff661389b9ed5bbbc2a83c756e7c57f41",
+      "targeted": {
+        "pass": 38,
+        "fail": 0,
+        "files": 6,
+        "assertions": 231,
+        "includes": "18 real CreatePage Happy DOM scenarios counted within wrapper, not additive"
+      },
+      "full_web": {
+        "pass": 3301,
+        "fail": 0,
+        "files": 486,
+        "assertions": 75165
+      },
+      "typecheck": "pass",
+      "lint": "pass",
+      "build": "pass, pre-existing chunk warnings",
+      "format": "changed files formatted; pre-existing unrelated canvas-project-domain formatting retained",
+      "review": "canonical draft supersedes stale flat mirrors; canonical reference bindings preserved",
+      "not_run": [
+        "real candidate backend text/Agent execution",
+        "live canvas save/reopen with new metadata",
+        "mobile/P95"
+      ]
+    },
+    "wan_saved_draft": {
+      "observed_source": "59a1ea26ae72834524609333fef9ce62edb8fa44",
+      "root_cause": "dotted model ID split into canvas operation path segments",
+      "targeted": {
+        "pass": 30,
+        "fail": 0,
+        "files": 4,
+        "assertions": 130
+      },
+      "nested_controls": 26,
+      "typecheck": "pass",
+      "lint": "pass",
+      "live_recheck": "pending redeploy"
+    }
+  },
+  "not_run": [
+    "deployed joint provider and client",
+    "real paid generation",
+    "mobile layout",
+    "100-sample cold/warm P95"
+  ],
+  "package_sha256": "372932e56153efd75cf765cae991b18e3205b96cd842a7eb4916ca577c16d748",
+  "package_source_parity": [
+    {
+      "file": "package.json",
+      "matches_source": true,
+      "sha256": "d991c66e428017d13be120fdddb7d6d52ebd8bfb7788f3dafcdf89d9902a8cb2"
+    },
+    {
+      "file": "model-picker.tsx",
+      "matches_source": true,
+      "sha256": "7dab2c28bb8da121910177afc5e478bcce2aa82f6188282372c1f443f253717d"
+    },
+    {
+      "file": "preview-cache.ts",
+      "matches_source": true,
+      "sha256": "80fa9cc1e19cc784be440562c02a0511345fe9539b69f8c88451d3f6bdef52f1"
+    },
+    {
+      "file": "price-ranges.ts",
+      "matches_source": true,
+      "sha256": "7688bd92c00a494dcf91c4ce7913d0bbe672c2389e94c19a111c27ba3883be34"
+    },
+    {
+      "file": "style.css",
+      "matches_source": true,
+      "sha256": "c8f18a171386227e4049ed06c000445d8cc63d1f8408455c56fff3d21c7cb2ab"
+    },
+    {
+      "file": "video-unit-price.ts",
+      "matches_source": true,
+      "sha256": "104ee8cbb93b97fb652efb4c59e88a6f51a41b9b1462d3f9f9a20a11e071790d"
+    }
+  ],
+  "specification": {
+    "docs_commit": "d5787e648e77578b08c2487dcca71928b3d4ad13",
+    "prd": "v0.23",
+    "fs": "v0.28",
+    "plan": "PLAT-02-088 v2.2",
+    "common_cases": "v3"
+  }
+}
