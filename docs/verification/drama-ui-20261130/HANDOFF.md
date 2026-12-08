@@ -1,5 +1,7 @@
 # 原生漫剧工作台技术接手说明
 
+> 2026-12-08：用户要求撤销 PR #44。本次回退恢复其合并前的短剧业务源码；本文保留原交付证据，仅适用于固定历史提交 `ee803acb`，不代表当前 main 或运行环境。回退范围见 [回退记录](../revert-pr44-20261208/README.md)。
+
 核对日期：2026-12-01。本文为已交付源码的代码地图和运行交接说明，关联 `WP-STUDIO-021`，不新增业务规范。
 
 ## 一句话说明
@@ -31,13 +33,13 @@ git pull --ff-only origin main
 git merge-base --is-ancestor ee803acb84438f13d1e30464321dc96923980502 HEAD
 ```
 
-最后一条退出码为 0，说明当前版本包含本轮 UI。若自己已有未提交工作，先保留该工作，另开检出核对。
+最后一条退出码为 0，只证明历史合并提交在祖先链中；发生回退后不能据此判断当前 UI 仍存在。复现本文应独立检出固定 `ee803acb`，不要改变当前主线。若自己已有未提交工作，先保留该工作，另开检出核对。
 
 来源 UI 仓库固定参考为 `Oceanway-AI/oceanway-drama` 的 `73f7d7ecaf770a9680e874d6e997943bc139e8c9`；Canvas 改造前基线为 `96d83a6b05843478168b6d156fdfe9eb4f468148`。正式产品继续维护 Canvas，来源仓库仅供视觉对照及开发预览的示例媒体。
 
 ## 先复现已确认的界面
 
-按 [本机预览说明](../../../web/tools/drama-preview/README.md) 准备同级 `oceanway-drama/`，从 Canvas 的 `web/` 执行：
+按 [本机预览说明](https://github.com/Oceanway-AI/oceanway-canvas/blob/ee803acb84438f13d1e30464321dc96923980502/web/tools/drama-preview/README.md) 准备同级 `oceanway-drama/`，从 Canvas 的 `web/` 执行：
 
 ```powershell
 bun install --frozen-lockfile
@@ -103,6 +105,6 @@ bun run vite --config tools/drama-preview/vite.config.ts
 
 沿用 Docs 中 `PDOC-STUDIO-03-002` v2.5、`FS-STUDIO-002` v1.4、`REV-STUDIO-005` v1.4、`WP-STUDIO-021` v1.4 和 `PROC-STUDIO-021-001` v1.4。本轮源码说明对应 `DU-T06 / TC-DU-11` 工程交接，不改变需求与验收定义。
 
-Docs 的这些修订目前仍在本地工作树，尚未提交/发布；共享 Docs 存在另行登记的检查失败，不能假定远端已有最新规范。规范接手时由文档维护者提供上述确切版本及后续发布提交。已发布到代码仓的 UI 源码、[交付记录](README.md)、[预览说明](../../../web/tools/drama-preview/README.md)、[设计验收](../../../design-qa.md) 和实际证据可以直接使用。
+Docs 的这些修订目前仍在本地工作树，尚未提交/发布；共享 Docs 存在另行登记的检查失败，不能假定远端已有最新规范。规范接手时由文档维护者提供上述确切版本及后续发布提交。已发布到代码仓的 UI 源码、[交付记录](README.md)、[预览说明](https://github.com/Oceanway-AI/oceanway-canvas/blob/ee803acb84438f13d1e30464321dc96923980502/web/tools/drama-preview/README.md)、[设计验收](../../../design-qa.md) 和实际证据可以直接使用。
 
 本次交接类型为源码交付接续说明；已读 BDOC-03-002、项目入口及 oceanway-devops 开发与交付步骤，检索 registry 与原生工作台/原 WP 后复用既有 ID。下一动作由接手技术沿本页“正式业务接续顺序”推进，在原规范体系记录实际联调范围和结果。

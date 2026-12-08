@@ -32,8 +32,6 @@ export function FinalView({
     const [exportingDraft, setExportingDraft] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const url = useResourceMediaUrl(episode.finalResourceId, "playback");
-    const poster = useResourceMediaUrl(episode.finalResourceId, "poster");
-    const [frameWidth, frameHeight] = aspectRatio.split(":").map(Number);
     const readySegments = segments.filter((segment) => segment.videoResourceId && (segment.videoStatus === "ready" || segment.videoStatus === "stale")).length;
     const starts: number[] = [];
     segments.reduce((cursor, segment) => {
@@ -45,11 +43,11 @@ export function FinalView({
         void downloadResource(episode.finalResourceId, `${title}-第${episode.number}集.mp4`).catch((error) => message.error(error instanceof Error ? error.message : "下载失败"));
     };
     return (
-        <div className={`drama-finalv ${frameWidth > frameHeight ? "is-landscape" : ""}`}>
+        <div className="drama-finalv">
             <div className="drama-finalv-stage">
                 <div className="drama-finalv-player" style={{ aspectRatio: aspectRatioValue(aspectRatio) }}>
                     {url ? (
-                        <video ref={videoRef} key={url} src={url} poster={poster || undefined} controls playsInline />
+                        <video ref={videoRef} key={url} src={url} controls playsInline />
                     ) : (
                         <div className="drama-finalv-empty">
                             <Film className="size-6" aria-hidden />
@@ -69,7 +67,7 @@ export function FinalView({
                                 onOpenSegment(segment.index);
                             }}
                         >
-                            <MediaThumb resourceId={segment.tailFrameResourceId || segment.videoResourceId} alt={segment.title} fallback={<span className="drama-filmstrip-empty" />} />
+                            <MediaThumb resourceId={segment.tailFrameResourceId} alt={segment.title} fallback={<span className="drama-filmstrip-empty" />} />
                             <span>
                                 第 {segment.index + 1} 段 · {secondsLabel(segment.durationMs)}
                             </span>

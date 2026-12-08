@@ -75,7 +75,7 @@ export function ScriptView({
     const { modal } = App.useApp();
     const { episode, shots, chapters } = detail;
     const format = sourceFormatOf(episode.sourceFormat);
-    const [sourceOpen, setSourceOpen] = useState(false);
+    const [sourceOpen, setSourceOpen] = useState(true);
     const current = shots.find((shot) => shot.id === currentId);
     const scenes = useMemo(() => groupScenes(shots), [shots]);
     const segmentSizes = useMemo(() => {
@@ -134,26 +134,23 @@ export function ScriptView({
                         </div>
                     </div>
                     <p className="drama-scriptv-synopsis">{episode.synopsis || "改编完成后显示本集梗概。"}</p>
-                    <details className="drama-scriptv-details">
-                        <summary>剧情节奏与分镜设置</summary>
-                        <div className="drama-scriptv-beats">
-                            <div>
-                                <span>开场钩子</span>
-                                <p>{episode.hook || "—"}</p>
-                            </div>
-                            <div>
-                                <span>结尾悬念</span>
-                                <p>{episode.cliffhanger || "—"}</p>
-                            </div>
+                    <div className="drama-scriptv-beats">
+                        <div>
+                            <span>开场钩子</span>
+                            <p>{episode.hook || "—"}</p>
                         </div>
-                        <div className="drama-scriptv-rules">
-                            <span>分镜规则</span>
-                            <b>{storyboardSummary(storyboard)}</b>
-                            <span>
-                                · 实际 {shots.length} 镜 · {(shots.reduce((sum, shot) => sum + shot.durationMs, 0) / 1000).toFixed(0)} 秒
-                            </span>
+                        <div>
+                            <span>结尾悬念</span>
+                            <p>{episode.cliffhanger || "—"}</p>
                         </div>
-                    </details>
+                    </div>
+                    <div className="drama-scriptv-rules">
+                        <span>分镜规则</span>
+                        <b>{storyboardSummary(storyboard)}</b>
+                        <span>
+                            · 实际 {shots.length} 镜 · {(shots.reduce((sum, shot) => sum + shot.durationMs, 0) / 1000).toFixed(0)} 秒
+                        </span>
+                    </div>
                     {detail.dialogueCheck ? <DialogueCheckNotice check={detail.dialogueCheck} busy={busy} onRescript={confirmRescript} /> : null}
                 </section>
 
@@ -242,7 +239,7 @@ export function ScriptView({
                     <div className="drama-scriptv-pending">
                         <Clapperboard className="size-7" />
                         <strong>{empty.title}</strong>
-                        <span>{empty.text} 点击“对照原文”可查看本集原文。</span>
+                        <span>{empty.text} 右侧可以先读本集对应的小说原文。</span>
                         {empty.action}
                     </div>
                 )}

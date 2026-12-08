@@ -21,7 +21,6 @@ export function QueueBar({ projectId, summary, retrying, onRetry, onJump }: { pr
         () => (jobsQuery.data?.jobs || []).filter((job) => filter === "all" || (filter === "failed" ? job.status === "failed" || Boolean(job.error && job.status === "queued") : job.status === "running" || job.status === "queued")),
         [filter, jobsQuery.data],
     );
-    if (!open && !failedItems && !Object.values(jobCounts).some((count) => count > 0)) return null;
     return (
         <div className="drama-queue">
             <div className="drama-queue-bar">
@@ -65,7 +64,7 @@ export function QueueBar({ projectId, summary, retrying, onRetry, onJump }: { pr
                                 {label}
                             </button>
                         ))}
-                        <span className="ml-auto drama-queue-hint">点击查看生成详情</span>
+                        <span className="ml-auto drama-queue-hint">点击任一行查看请求详情</span>
                     </div>
                     <div className="drama-queue-list thin-scrollbar" role="list">
                         {jobs.map((job) => (
@@ -92,7 +91,7 @@ export function QueueBar({ projectId, summary, retrying, onRetry, onJump }: { pr
                         {jobsQuery.isLoading ? (
                             <div className="drama-queue-empty">正在读取队列…</div>
                         ) : !jobs.length ? (
-                            <div className="drama-queue-empty">{filter === "failed" ? "没有失败的任务" : filter === "active" ? "没有进行中的任务" : "还没有生成记录"}</div>
+                            <div className="drama-queue-empty">{filter === "failed" ? "没有失败的工作" : filter === "active" ? "没有进行中的工作" : "还没有调度记录"}</div>
                         ) : null}
                     </div>
                 </div>

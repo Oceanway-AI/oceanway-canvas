@@ -24,7 +24,7 @@ export function segmentState(segment: DramaSegment): { tone: SegmentTone; label:
     const writing = segment.promptStatus === "queued" || segment.promptStatus === "running";
     if (segment.promptStatus === "failed") return { tone: "failed", label: "提示词撰写失败" };
     // 视频已入库但尾帧等后处理失败：视频本身可看，重试只重新处理已有视频。
-    if (segment.videoStatus === "failed") return segment.videoReprocessable ? { tone: "failed", label: "视频整理失败" } : { tone: "failed", label: "视频生成失败" };
+    if (segment.videoStatus === "failed") return segment.videoReprocessable ? { tone: "failed", label: "视频后处理失败" } : { tone: "failed", label: "视频生成失败" };
     // 撰写作业已排队但还没提交（同时生成数或账号上限已满）：显示真实原因，不冒充“撰写中”。
     if (writing && segment.promptJob?.status === "queued" && segment.promptJob.wait) return { tone: "blocked", label: videoWaitLabel(segment.promptJob.wait), detail: segment.promptJob.wait };
     if (writing) return { tone: "busy", label: "撰写提示词中" };
@@ -32,12 +32,12 @@ export function segmentState(segment: DramaSegment): { tone: SegmentTone; label:
     if (segment.promptStatus === "stale" && !segment.custom) return { tone: "stale", label: "提示词已过期" };
     // 已请求但调度还没提交：显示真实的等待原因，不冒充“生成中”。
     if (segment.videoStatus === "queued" && segment.videoWait) return { tone: "blocked", label: videoWaitLabel(segment.videoWait), detail: segment.videoWait };
-    if (segment.videoStatus === "queued" && segment.videoJob?.status !== "running") return { tone: "busy", label: "排队中" };
+    if (segment.videoStatus === "queued" && segment.videoJob?.status !== "running") return { tone: "busy", label: "排队提交中" };
     if (mediaBusy(segment.videoStatus)) {
         if (segment.request.firstFramePending) return { tone: "blocked", label: "等待上一段" };
         // 按班次出片的渠道会先候车，显示上游给出的真实阶段，而不是笼统的“生成中”。
         const stage = segment.videoJob?.status === "running" ? segment.videoJob.providerStage : undefined;
-        return stage ? { tone: "busy", label: stage, detail: `生成进度：${stage}` } : { tone: "busy", label: "生成视频中" };
+        return stage ? { tone: "busy", label: stage, detail: `上游进度：${stage}` } : { tone: "busy", label: "生成视频中" };
     }
     if (segment.videoStatus === "ready") return { tone: "ready", label: "视频已生成" };
     if (segment.videoStatus === "stale") return { tone: "stale", label: "视频需重新生成" };
@@ -66,15 +66,14 @@ export function SegmentStatus({ segment }: { segment: DramaSegment }) {
     );
 }
 
-export function SegmentVideo({ segment, aspectRatio, className = "", showPoster = false }: { segment: DramaSegment; aspectRatio: string; className?: string; showPoster?: boolean }) {
+export function SegmentVideo({ segment, aspectRatio, className = "" }: { segment: DramaSegment; aspectRatio: string; className?: string }) {
     const viewable = segment.videoStatus === "ready" || segment.videoStatus === "stale" || segment.videoStatus === "failed";
     const url = useResourceMediaUrl(viewable ? segment.videoResourceId : undefined, "playback");
-    const poster = useResourceMediaUrl(showPoster && viewable ? segment.videoResourceId : undefined, "poster");
     const state = segmentState(segment);
     return (
         <div className={`drama-sg-video ${className}`} style={{ aspectRatio: aspectRatioValue(aspectRatio) }}>
             {url ? (
-                <video key={url} src={url} poster={poster || undefined} controls playsInline preload="metadata" />
+                <video key={url} src={url} controls playsInline preload="metadata" />
             ) : (
                 <span className={`drama-sg-video-empty ${state.tone === "busy" ? "is-busy" : ""}`}>
                     <Film className="size-5" aria-hidden />
@@ -133,7 +132,7 @@ export function SegmentInputs({ segment, castById, compact = false, frameOnly = 
                             <span className="drama-sg-input-text">
                                 <b>{ref.name}</b>
                                 <small>
-                                    {CAST_KIND_LABEL[ref.kind]} · {ref.sent ? "已选用" : `未附图：${reason}`}
+                                    {CAST_KIND_LABEL[ref.kind]} · {ref.sent ? "随请求发送" : `未附图：${reason}`}
                                 </small>
                             </span>
                         )}

@@ -1,5 +1,7 @@
 # 原生短剧工作台 UI 对照验收
 
+> 2026-12-08：PR #44 的业务源码按用户要求撤回；以下为原固定提交的历史视觉验收，不代表当前 main。见 [回退记录](docs/verification/revert-pr44-20261208/README.md)。
+
 2026-12-01 · Product Design · FS-STUDIO-002 v1.4 / WP-STUDIO-021 v1.4
 
 final result: passed

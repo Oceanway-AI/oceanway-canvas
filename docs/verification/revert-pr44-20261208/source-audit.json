@@ -1,0 +1,196 @@
+{
+  "base": "4b30156c0ee2425ef573e0a08469ddd31e7e85a7",
+  "reverted_merge": "ee803acb84438f13d1e30464321dc96923980502",
+  "reverted_parent": "96d83a6b05843478168b6d156fdfe9eb4f468148",
+  "web_files": [
+    {
+      "path": "web/src/lib/drama/asset-match.test.ts",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/lib/drama/asset-match.ts",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/asset-scheme.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/create.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/detail.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/drama-model-picker.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/drama-shared.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/drama-workbench.css",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/index.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/prompt-skill.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/advanced-section.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/asset-match-dialog.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/console-layout.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/console-player.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-card-preview.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-console.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-overview.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/episode-rail.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/final-view.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/genesis.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/job-detail.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/panels.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/queue-bar.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/script-view.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/script-window.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/src/pages/projects/studio/segment-dialog.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/segment-parts.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/segment-references.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/storyboard.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/pages/projects/studio/take-list.tsx",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/src/services/api/drama.ts",
+      "matches_pre_pr44": true,
+      "removed": false
+    },
+    {
+      "path": "web/tools/drama-preview/README.md",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/tools/drama-preview/index.html",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/tools/drama-preview/main.tsx",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/tools/drama-preview/preview.css",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/tools/drama-preview/seed.ts",
+      "matches_pre_pr44": true,
+      "removed": true
+    },
+    {
+      "path": "web/tools/drama-preview/vite.config.ts",
+      "matches_pre_pr44": true,
+      "removed": true
+    }
+  ],
+  "pr47_changed_paths_untouched": true,
+  "backend_untouched": true,
+  "retained_test_fixture": "web/test/fixtures/creation-platform-capabilities.harness.tsx",
+  "historical_evidence_retained": true
+}
