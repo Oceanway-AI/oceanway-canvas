@@ -46,6 +46,7 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
                     if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
                     const previous = useUserStore.getState().workspaceContext;
                     const { refreshSystemChannels, applyUserSession } = await import("@/lib/user-session");
+                    if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
                     if (
                         !previous ||
                         workspace.userId !== previous.userId ||
@@ -61,9 +62,15 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
                     }
                     await appQueryClient.invalidateQueries({ queryKey: ["studio-account-summary", userId] });
                 }
-            } catch {
-                // A temporary transport failure does not establish a new identity.
-                if (active && requestVersion === version) markCatalogDisconnected();
+            } catch (error) {
+                if (!active || requestVersion !== version || useUserStore.getState().user?.id !== userId) return;
+                if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+                    const { revokeWorkspaceCatalog } = await import("@/lib/user-session");
+                    if (active && requestVersion === version && useUserStore.getState().user?.id === userId) revokeWorkspaceCatalog(error);
+                } else {
+                    // A temporary transport failure does not establish a new identity.
+                    markCatalogDisconnected();
+                }
             }
         };
         const refresh = () => {

@@ -228,9 +228,32 @@ function safeScopedStorageGet(key: string) {
     }
 }
 
+// A confirmed workspace denial revokes every read from this session generation.
+// Keep the actor and drafts so a successful workspace recheck can restore them.
+export function revokeWorkspaceCatalog(error: Error) {
+    sessionGeneration++;
+    hydratingCatalogGeneration = null;
+    catalogEpoch++;
+    catalogRequest = null;
+    catalogSnapshot = null;
+    catalogPagination = null;
+    catalogDetails.clear();
+    catalogCursors.clear();
+    startupExtra = undefined;
+    personalRequests.clear();
+    personalCatalogs.clear();
+    personalStartupReads.clear();
+    clearStudioPicker();
+    clearPickerPreview("studio");
+    withUserScopedPersistenceSuppressed(() => useConfigStore.getState().invalidateSystemChannels());
+    useUserStore.setState({ workspaceContext: null, workspaceError: error.message });
+    const denied = { status: "error" as const, refreshing: false, verified: false, error: error.message };
+    useModelCatalogStore.setState({ status: "error", error: error.message, preview: [], hasMore: false, loadingMore: false, text: denied, media: denied });
+}
+
 export function refreshSystemChannels(): Promise<void> {
     const userId = useUserStore.getState().user?.id || "";
-    if (!userId || hydratingCatalogGeneration === sessionGeneration) return Promise.resolve();
+    if (!userId || useUserStore.getState().workspaceError || hydratingCatalogGeneration === sessionGeneration) return Promise.resolve();
     if (useModelCatalogStore.getState().complete) return Promise.all([refreshPersonalDomain("text", sessionGeneration, userId), refreshPersonalDomain("media", sessionGeneration, userId)]).then(() => undefined);
     return refreshCurrentSessionCatalog(sessionGeneration, userId);
 }

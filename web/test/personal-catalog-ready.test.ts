@@ -139,6 +139,7 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
     let readText: (cursor: string) => Promise<unknown>;
     let readMedia: () => Promise<unknown>;
     let reads: string[];
+    let workspaceDenial: number | undefined;
     beforeEach(async () => {
         invalidateAuthSessionCache();
         await applyUserSession({ provider: "platform", user: null });
@@ -147,10 +148,12 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
         dom.sessionStorage.clear();
         dom.happyDOM.setURL("https://studio.example.test/create");
         reads = [];
+        workspaceDenial = undefined;
         readText = async () => textPage();
         readMedia = () => packet();
         apiClient.defaults.adapter = async (config) => {
             reads.push(config.url!);
+            if (config.url === "/auth/workspace-context" && workspaceDenial) throw new ApiError("当前空间已不可用", { status: workspaceDenial });
             let data: unknown;
             if (config.url === "/model-catalog/summaries") data = await readText(config.params?.cursor || "");
             else if (config.url === "/model-catalog/media-snapshot") data = await readMedia();
@@ -498,6 +501,79 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
             });
             expect(models()).toContain("wan-focus");
             expect(reads.filter((path) => path === "/model-catalog/media-snapshot")).toHaveLength(3);
+        } finally {
+            await act(async () => root.unmount());
+            host.remove();
+        }
+    });
+
+    test.each([401, 403])("workspace denial %s on focus clears scope and fences late catalog responses", async (status) => {
+        dom.happyDOM.setURL("https://studio.example.test/platform/login/complete");
+        const host = document.createElement("div");
+        document.body.append(host);
+        const root = createRoot(host);
+        const ready = new Promise<void>((resolve) => {
+            const stop = useModelCatalogStore.subscribe((state) => {
+                if (state.media.verified) {
+                    stop();
+                    resolve();
+                }
+            });
+        });
+        try {
+            await act(async () => root.render(createElement(AuthSessionHydrator, { children: createElement("span", null, "workspace") })));
+            await act(async () => {
+                await ready;
+            });
+            expect(models()).toContain("wan-last");
+            const late = deferred<unknown>();
+            readMedia = () => late.promise;
+            let pendingRefresh!: Promise<void>;
+            await act(async () => {
+                pendingRefresh = refreshSystemChannels();
+            });
+            workspaceDenial = status;
+            const denied = new Promise<void>((resolve) => {
+                const stop = useModelCatalogStore.subscribe((state) => {
+                    if (!state.media.verified && state.media.error) {
+                        stop();
+                        resolve();
+                    }
+                });
+            });
+            await act(async () => {
+                dom.dispatchEvent(new dom.Event("focus"));
+                await denied;
+            });
+            await act(async () => {
+                late.resolve(await packet());
+                await pendingRefresh;
+            });
+            expect(() => assertCatalogSubmission("video")).toThrow();
+            expect(models()).toEqual([]);
+            expect(dom.sessionStorage.getItem("studio:personal-media-picker:v2")).toBeNull();
+            expect(useUserStore.getState().workspaceError).toBe("当前空间已不可用");
+            await act(async () => {
+                await refreshSystemChannels();
+            });
+            expect(models()).toEqual([]);
+            // Only a successful workspace recheck may restore the controls.
+            workspaceDenial = undefined;
+            readMedia = () => packet();
+            const restored = new Promise<void>((resolve) => {
+                const stop = useModelCatalogStore.subscribe((state) => {
+                    if (state.media.verified) {
+                        stop();
+                        resolve();
+                    }
+                });
+            });
+            await act(async () => {
+                dom.dispatchEvent(new dom.Event("focus"));
+                await restored;
+            });
+            expect(useUserStore.getState().workspaceError).toBeNull();
+            expect(models()).toContain("wan-last");
         } finally {
             await act(async () => root.unmount());
             host.remove();
