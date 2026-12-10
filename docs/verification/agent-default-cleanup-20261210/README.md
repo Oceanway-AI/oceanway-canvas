@@ -24,7 +24,7 @@
 
 生产代码把 `cleanupPending` 算进运行状态，`canSwitchConversation` 直接拒绝新建/切换。后端保留已提交子任务并查询原回执属于原单恢复机制；不能通过伪造完成、清库或重发解除界面阻塞。
 
-提供方核对当前合同：failed 只适用于已确认未执行，结果不确定时保持 pending，包括超过截止以后。因此不能仅凭数据库 FAILURE 或零结算推断从未派发。本轮不改 Studio worker 的恢复合同。生产是否设置全局或个人默认型号已向用户询问，尚未自行修改。
+提供方核对当前合同：failed 只适用于已确认未执行，结果不确定时保持 pending，包括超过截止以后。因此不能仅凭数据库 FAILURE 或零结算推断从未派发。本轮不改 Studio worker 的恢复合同。初始诊断阶段未修改默认；用户随后明确指定生产全局文本默认为 gpt-6.2-sol，实际执行见下方追加记录。
 
 提供方本机候选 `d3b17aaa7209e3dfb1d638d14ffea6c2011fa203` 仅对原始上游 HTTP503 且结构化 `type=new_api_error,code=model_not_found`、没有前序未知尝试的路由拒绝记录确认未执行，仍禁止自动重试；普通5xx、错误类型不符和前序未知保持未知。历史保存的 false 不从最终错误码反推，不会自动修复本次旧单。其4项顶层/14子例普通及race、service/controller vet通过；正式 HTTP/隔离 PG18.4 race 最终8通过/0失败/0跳过，覆盖同原ID不再派发、余额保持、三协议、丢失调用者、超时和供应504。首轮类型断言失败及最终证据均保留。提供方仍为未发布本机候选，无SDK或合同变更。
 
@@ -54,6 +54,16 @@
 
 本轮生成的依赖与构建目录迁入 `/Volumes/MacData/codex-agent-unblock-20261210`，依赖以 Git 忽略的符号链接引用，构建输出仅留外盘，避免占满系统盘。
 
-已推送草稿 [Studio PR49](https://github.com/Oceanway-AI/oceanway-canvas/pull/49)。固定源码 `aa34472b6`、验证证据 `8a0fb022`；推送后未自动出现检查，手动运行 [Quality checks 48562784870](https://github.com/Oceanway-AI/oceanway-canvas/actions/runs/48562784870)，Web 和 Agent 静态检查已通过，记录时后端5项仍运行。本次后续修改仅补充证据，不改变已验证源码。
+已推送草稿 [Studio PR49](https://github.com/Oceanway-AI/oceanway-canvas/pull/49)。固定源码 `aa34472b6`、首次完整验证证据 `8a0fb022`；推送后未自动出现检查，手动运行 [Quality checks 48562784870](https://github.com/Oceanway-AI/oceanway-canvas/actions/runs/48562784870)，最终 completed/success，Web、Agent静态、后端rest与app1/2/3/4及后端聚合共8项全部通过。此CI对应 `8a0fb022`；后续 `a72f9954d` 及本记录更新仅补充证据，源码不变。`a72f9954d` 推送前再次执行完整脚本，共4项、失败0项、87.9秒。
 
-当前生产尚未恢复：默认型号和范围尚未决定，Studio PR未合并/部署，提供方候选未发布，旧原单仍按未知恢复，UUMI渠道可用性也未修复。没有改变生产默认、数据库、账务或付费重试。
+## 用户确认后的生产默认配置
+
+用户明确选择「将 gpt-6.2-sol 设为生产全局文本默认」。Platform会话重新解析生产型号为ID142（测试为146，不复制测试行号），确认published_text及有效价格/能力。22:12:02 +08，通过正式管理员 `PATCH /api/platform/v1/admin/model-defaults`，入参 `expected_revision:0,models:{text:142}`，HTTP200；管理员读回从revision0/models{}变为revision1/models{text:142}。图片/视频默认仍为空，owadmin个人覆盖仍revision0/models{}。该API配置操作是本轮明确授权的生产写入，未直写SQL、生成模型、部署或重放旧单。
+
+Studio当前owadmin/个人空间正式浏览器联验：
+
+- 同一 `defaults_only=true&model_type=text` GET 返回HTTP200/code0，`channels[oceanway-platform].models` 唯一项 `platform.id=142,model_name=gpt-6.2-sol,is_default=true`；catalogRevision为 `6bfd870d34b0c369ac9f5468a1752483a06b094c9a26112cf29be1e5b8e120d8`。顶层models仍为空属于该协议的渠道布局，不表示缺默认。
+- 新建临时验证标签、在空白创作页刷新后打开原生文本模型选择器，可访问树显示 `(selected) gpt-6.2-sol`；没有点击型号或提交生成。发送按钮提示从「请先选择当前模式的可用模型」变为「输入创作想法后即可生成」。此为生产配置/界面自动选型验证，不是模型真实生成验收。
+- 原用户标签调试连接无法附着，按文档改用独立临时页；验证结束已关闭临时页，没有在原故障页重新发送、清理或切换型号。
+
+默认模型缺失已修复并完成消费者联验。旧Agent会话尚未恢复：Studio PR未合并/部署，提供方候选未发布，旧原单仍按未知恢复，UUMI的gpt-5.6渠道可用性也未修复。配置默认不会自动替换旧会话型号或重新执行旧请求。
