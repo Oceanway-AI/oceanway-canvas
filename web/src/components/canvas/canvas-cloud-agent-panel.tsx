@@ -406,6 +406,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         [],
     );
     const running = Boolean(run?.cleanupPending) || run?.status === "running" || run?.status === "queued" || run?.status === "waiting_approval";
+    const terminalCleanup = Boolean(run?.cleanupPending && agentRunTerminal(run.status));
     const outbox = outboxStore?.conversationId === activeConversationId ? outboxStore.outbox : EMPTY_AGENT_OUTBOX;
     const outboxReady = outboxStore?.conversationId === activeConversationId;
     // 只订阅本画布的 Agent 活动。租约每次续期、保存确认都会通知；按整体版本号订阅会让面板跟着画布编辑反复重渲染。
@@ -1240,6 +1241,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const enqueueOutboxItem = (item: AgentOutboxItem, options: { atHead?: boolean; ignoreLimit?: boolean } = {}) => {
         try {
             assertCatalogSubmission("text");
+            if (platformIdentity && !item.settings.model) throw new Error("请先选择本轮文本模型");
         } catch (error) {
             void appMessage.warning(error instanceof Error ? error.message : "模型目录暂不可用");
             return false;
@@ -1483,6 +1485,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             if (pending?.request && pending.request.prompt !== value) throw new Error("上一条请求结果待确认，请先原样重试上一条消息，再发送新要求");
             if (!pending?.request) {
                 assertCatalogSubmission("text");
+                if (platformIdentity && !effectiveModel) throw new Error("请先选择本轮文本模型");
                 if (profileError && !profileError.missingCanvas) throw new Error(profileError.message);
                 const targetIsCurrent = () => {
                     const activeCanvas = useGlobalAgentStore.getState().canvas;
@@ -1916,7 +1919,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     };
 
     const canSwitchConversation = () => {
-        if (!accountIsCurrent() || !historyHydrated || !pendingHydrated || busy || running || submissionRequestRef.current || pendingSubmission.current || cloudOpeningRef.current) return false;
+        // A terminal run's submitted tasks recover in the background. Keep its
+        // history and canvas lease, without locking unrelated conversations.
+        if (!accountIsCurrent() || !historyHydrated || !pendingHydrated || busy || (running && !terminalCleanup) || submissionRequestRef.current || pendingSubmission.current || cloudOpeningRef.current) return false;
         return true;
     };
 
@@ -2085,6 +2090,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const catalogVerified = useModelCatalogStore((state) => !state.complete || catalogRead(state, "text").verified);
     const composerSubmitDisabled =
         (!catalogVerified && !pendingNow?.request) ||
+        (platformIdentity && !selectedModel && !pendingNow?.request) ||
         (composerSubmitMode === "send"
             ? (otherAgentRunning && !pendingNow?.request) ||
               Boolean(run && connectionStatus !== "connected" && !pendingNow?.request) ||
@@ -2668,7 +2674,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
                                         undoStates={undoStates}
                                         references={conversationReferences}
-                                        busy={busy || running}
+                                        busy={busy || (running && !terminalCleanup)}
                                         activity={stopping ? "stopping" : busy ? "submitting" : status === "queued" ? "queued" : "running"}
                                         approval={approval}
                                         approvalTargetGenerating={approvalTargetGenerating}
@@ -2741,6 +2747,19 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                             </Button>
                                         </div>
                                     ) : null}
+                                    {terminalCleanup ? (
+                                        <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-xs" role="status" style={{ color: theme.node.muted }}>
+                                            <span>本轮已结束，已提交的任务仍在后台收尾。可以新建对话，稍后在历史中查看结果。</span>
+                                            <Button size="small" onClick={newConversation} disabled={!canSwitchConversation()}>
+                                                新建对话
+                                            </Button>
+                                        </div>
+                                    ) : null}
+                                    {platformIdentity && catalogVerified && !selectedModel && !modelRestoreError ? (
+                                        <div className="px-5 py-2 text-xs" role="status" style={{ color: theme.node.muted }}>
+                                            当前没有可用的默认文本模型，请先选择本轮文本模型。
+                                        </div>
+                                    ) : null}
                                     {modelRestoreError ? (
                                         <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-xs" role="status" style={{ color: theme.node.muted }}>
                                             <span>{modelRestoreError}</span>
@@ -2779,7 +2798,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         charLimit={AGENT_PROMPT_MAX_CHARS}
                                         blockReason={attachmentBlockReason}
                                         onLongTextPaste={insertAgentText ? (text) => setLongTextOffer({ text }) : undefined}
-                                        onStop={!otherAgentRunning && run?.id && running ? stop : undefined}
+                                        onStop={!otherAgentRunning && run?.id && running && !terminalCleanup ? stop : undefined}
                                         stopping={stopping}
                                         references={conversationReferences}
                                         slashSkills={installedSkills}
