@@ -1,0 +1,89 @@
+bun test v1.3.14 (0d9b296a)
+
+test/fixtures/cloud-agent-panel-sync.harness.tsx:
+296 |     const originalRun = { ...makeRun("cleanup", status), canvasId: "", cleanupPending: true };
+297 |     const initial = chat("cleanup-conversation", originalRun);
+298 |     const mounted = await mount(initial, [initial], null, false);
+299 |     try {
+300 |         expect(composer.running).toBe(true);
+301 |         expect(composer.onStop).toBeUndefined();
+                                      ^
+error: expect(received).toBeUndefined()
+
+Received: [AsyncFunction: stop]
+
+      at <anonymous> (/Users/wangzihao/.codex/worktrees/agent-unblock-20261210/oceanway-canvas/web/test/fixtures/cloud-agent-panel-sync.harness.tsx:301:33)
+(fail) terminal cleanup allows a new conversation without abandoning the original: cancelled [84.30ms]
+296 |     const originalRun = { ...makeRun("cleanup", status), canvasId: "", cleanupPending: true };
+297 |     const initial = chat("cleanup-conversation", originalRun);
+298 |     const mounted = await mount(initial, [initial], null, false);
+299 |     try {
+300 |         expect(composer.running).toBe(true);
+301 |         expect(composer.onStop).toBeUndefined();
+                                      ^
+error: expect(received).toBeUndefined()
+
+Received: [AsyncFunction: stop]
+
+      at <anonymous> (/Users/wangzihao/.codex/worktrees/agent-unblock-20261210/oceanway-canvas/web/test/fixtures/cloud-agent-panel-sync.harness.tsx:301:33)
+(fail) terminal cleanup allows a new conversation without abandoning the original: failed [62.94ms]
+(pass) an active run still prevents switching away while it executes [122.59ms]
+347 |             useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config });
+348 |             useUserStore.setState({ platformIdentity: true });
+349 |             composer.onPromptChange("Preserve this unsent draft");
+350 |         });
+351 |         expect(modelPicker.value).toBe("");
+352 |         expect(composer.submitDisabled).toBe(true);
+                                              ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/Users/wangzihao/.codex/worktrees/agent-unblock-20261210/oceanway-canvas/web/test/fixtures/cloud-agent-panel-sync.harness.tsx:352:41)
+(fail) missing Platform default preserves the draft and requires an explicit model before sending [75.32ms]
+(pass) Platform default does not overwrite the explicit Agent model: completed [130.36ms]
+(pass) Platform default does not overwrite the explicit Agent model: running [64.86ms]
+(pass) new Platform Agent conversations use the current default and catalog failure blocks only new sends [201.19ms]
+(pass) 草稿画布首句：准备后已保存 [127.27ms]
+(pass) 草稿画布首句：准备后仍不可读 [126.75ms]
+(pass) 草稿画布首句：准备后切换画布 [127.00ms]
+(pass) 草稿画布首句：准备后切换账号 [136.82ms]
+(pass) 画布偏好明确拒绝时不触发同步、保存请求或建轮 [138.73ms]
+(pass) 草稿画布离线入队后恢复：预读 404 仍按原队列编号只建一轮 [147.38ms]
+(pass) 无画布首句：浏览器误报离线但 Agent 可达时直接创建一轮 [134.92ms]
+(pass) 无画布首句：真断网时保留队列，重新连接不依赖 online 事件且不重复建轮 [209.81ms]
+(pass) 已入队首句：恢复连接后遵守手动暂停且保持原消息身份 [161.56ms]
+(pass) 已入队首句：恢复连接后遵守自动继续且保持原消息身份 [72.58ms]
+(pass) 手机空缓存接续同画布桌面会话，审批被另一端处理后自动收敛且不重复提交 [127.65ms]
+(pass) 原生操作卡同意一次完成媒体准备与提交，拒绝跳过准备 [386.77ms]
+(pass) 旧轮次结束后仍发现手机新轮次，电脑下一条消息使用最新 child 续接 [198.74ms]
+(pass) 失败后续发立即显示正在发送，迟到的上一轮错误留在新输入之前 [256.14ms]
+(pass) 首轮正常等待确认时显示正在发送，收到响应后进入运行状态 [244.72ms]
+(pass) 续轮正常等待确认时显示正在发送，收到响应后进入运行状态 [247.87ms]
+(pass) 网络失败后显示待确认操作，点击重试沿用原请求并收起失败条 [327.70ms]
+(pass) 刷新恢复的待确认首轮仍可重试，发送期间收起失败条并保留原幂等键 [257.89ms]
+(pass) 云端发现不能替换未提交草稿，明确新建后不会重新接回旧会话 [221.97ms]
+(pass) 旧账号云端请求迟到时不得写入已切换账号的面板 [228.31ms]
+(pass) 手选同画布较早历史后不被其他会话抢走，但仍能跟随所选会话的新轮次 [918.96ms]
+(pass) 未知提交的原请求与幂等身份保留，不能因发现云端同文本会话而被换掉 [131.09ms]
+(pass) 手机后台断线后在前台恢复同一事件订阅，focus与visibility不会发送或审批 [271.70ms]
+(pass) 第二端恢复裸模型key为唯一完整option，续发保持原零积分渠道 [132.61ms]
+(pass) 旧型号下架时显示原型号，确认使用默认文本模型仅更新选择 [63.21ms]
+(pass) 同名多渠道不能自动换到默认收费模型，手动选择后才允许继续 [249.98ms]
+(pass) 另一端已推进parent的明确拒绝只同步上下文，保留草稿而不自动重发 [137.24ms]
+(pass) 同轮历史已追赶到新水位后，延迟的旧 SSE delta 不会再次追加正文 [133.09ms]
+(pass) 等待能力校验时切换账号，旧账号的请求不得以新账号身份提交 [189.31ms]
+(pass) 旧账号 POST 的迟到响应不覆盖新账号面板，清理也只使用原账号范围 [257.76ms]
+(pass) 原样重试未知 POST 后得到明确 stale_parent 可解除旧身份，仍保留草稿且不自动重发 [131.90ms]
+(pass) 手动重新打开当前云端历史时同步水位，旧 SSE 缓冲不会重复正文 [778.07ms]
+
+3 tests failed:
+(fail) terminal cleanup allows a new conversation without abandoning the original: cancelled [84.30ms]
+(fail) terminal cleanup allows a new conversation without abandoning the original: failed [62.94ms]
+(fail) missing Platform default preserves the draft and requires an explicit model before sending [75.32ms]
+
+ 36 pass
+ 3 fail
+ 233 expect() calls
+Ran 39 tests across 1 file. [8.45s]

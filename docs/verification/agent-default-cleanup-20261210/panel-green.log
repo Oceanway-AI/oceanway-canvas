@@ -1,0 +1,35 @@
+bun test v1.3.14 (0d9b296a)
+
+test/cloud-agent-panel-sync.test.ts:
+(pass) 真实工作区面板跨设备发现、接续与账号隔离 [8682.62ms]
+
+test/cloud-agent-model-restore.test.ts:
+(pass) 工作区会话模型恢复 > 完整模型option优先，裸key只恢复唯一可用文本渠道 [0.11ms]
+(pass) 工作区会话模型恢复 > 同key多个渠道不能选择第一个或跳到其他收费模型 [0.02ms]
+(pass) 工作区会话模型恢复 > 模型不可用或完整旧路由已移除时不自动换渠道 [0.02ms]
+
+test/cloud-agent-conversations.test.ts:
+(pass) cloud Agent conversations > exposes every canvas node through stable @ mention tokens [2.64ms]
+(pass) cloud Agent conversations > uses the first user prompt as a compact history title [0.42ms]
+
+test/cloud-agent-history.test.ts:
+(pass) Agent cloud conversation history > a late history response ending at an older failed turn preserves the active descendant [1.07ms]
+(pass) Agent cloud conversation history > restores every run page and every event page from the first event [1.01ms]
+(pass) Agent cloud conversation history > rejects incomplete event pages rather than hiding missing history [0.37ms]
+(pass) Agent cloud conversation history > does not trust a tail-only event window even when it is cached on the run summary [0.18ms]
+(pass) Agent cloud conversation history > long finished runs reuse the restored prefix with the tail window instead of re-reading from seq 0 [1.30ms]
+(pass) Agent cloud conversation history > observed conversation outside the canvas directory reuses cache when its summary is unchanged [0.39ms]
+(pass) Agent cloud conversation history > replays tools, plans, interjections and failure without browser side effects [0.27ms]
+(pass) Agent cloud conversation history > orders parent before child with equal timestamps and deduplicates event identity [0.06ms]
+(pass) Agent cloud conversation history > rejects foreign conversation/run identity and cyclic parents [0.09ms]
+(pass) Agent cloud conversation history > fails closed on repeated pagination cursors and account changes [0.10ms]
+(pass) Agent cloud conversation history > keeps local IDs, drafts, rendered user text and ambiguous POST rows [0.08ms]
+(pass) Agent cloud conversation history > links old cache only by an owned run ID, never by a local ID or matching prompt [0.11ms]
+(pass) Agent cloud conversation history > old snapshots cannot regress a newer observed terminal run, message or cursor [0.04ms]
+(pass) Agent cloud conversation history > directory pagination reads every conversation with public limits and reuses unchanged cache [0.13ms]
+(pass) Agent cloud conversation history > new child identity bypasses unchanged session metadata and selected cross-page history stays observed [0.14ms]
+
+ 21 pass
+ 0 fail
+ 75 expect() calls
+Ran 21 tests across 4 files. [8.82s]
