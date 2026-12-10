@@ -44,6 +44,8 @@
 - 默认依赖安装因本机空间不足失败，仅清除本任务新建的不完整依赖目录。尝试复用主树依赖时发现 model-picker 版本不同；最终用生产锁文件 `bun install --frozen-lockfile --backend=hardlink` 完整安装，使用 model-picker 0.1.7，没有修改锁文件。
 - 已读取 Modern Web Guidance 的 JavaScript 异步指南；沿用既有取消超时与原请求核对，未将前端取消等同后台终结。
 
-`bun run build`（含 TypeScript）和 `bun run lint` 均通过。构建仅有既有动态/静态导入与大 chunk 提示。未运行推送前全量脚本，因为当前尚未推送或安排发布；未执行后端测试，因为没有修改后端。未启动本地开发服务，未将组件夹具冒充真实路由浏览器验收。
+`bun run build`（含 TypeScript）和 `bun run lint` 均通过。构建仅有既有动态/静态导入与大 chunk 提示。
+
+随后在干净工作树 fetch，远端 main 仍为生产基线 `78798bc93673`，rebase 确认已是最新。完整执行 `bun scripts/verify-before-push.mjs --jobs 2`：**共 4 项，失败 0 项，用时 90.3s（并行 2）**。四项为 Web 全量测试、typecheck、lint、改动格式；全量测试 3294 pass / 0 fail，75171 个断言，486 个文件，另含 pretest。见 `verify-before-push.log` 与 `web-test.log`。没有 backend 改动，后端检查按脚本跳过；没有预演台改动，Chrome E2E 按脚本跳过。未执行支付插件双架构、PG/Redis 后端用例或生产浏览器修复验收。未启动本地开发服务，未将组件夹具冒充真实路由浏览器验收。
 
 本轮生成的依赖与构建目录迁入 `/Volumes/MacData/codex-agent-unblock-20261210`，依赖以 Git 忽略的符号链接引用，构建输出仅留外盘，避免占满系统盘。生产恢复和提供方精准诊断仍待后续回填。当前没有发布、改变默认模型、数据库修复或付费重试。
