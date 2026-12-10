@@ -292,6 +292,86 @@ async function mount(initial: CloudAgentConversation, cloud: CloudAgentConversat
     };
 }
 afterAll(() => dom.happyDOM.abort());
+test.each(["cancelled", "failed"] as const)("terminal cleanup allows a new conversation without abandoning the original: %s", async (status) => {
+    const originalRun = { ...makeRun("cleanup", status), canvasId: "", cleanupPending: true };
+    const initial = chat("cleanup-conversation", originalRun);
+    const mounted = await mount(initial, [initial], null, false);
+    try {
+        expect(composer.running).toBe(true);
+        expect(composer.onStop).toBeUndefined();
+        expect(conversationUI.busy).toBe(false);
+        expect(mounted.host.textContent).toContain("已提交的任务仍在后台收尾");
+        const oldSubscription = subscriptions.at(-1)!;
+        await act(async () => {
+            header.onNew();
+            await settle();
+        });
+        await persist();
+        expect(activeId).not.toBe(initial.id);
+        expect(composer.running).toBe(false);
+        expect(local.find((item) => item.id === initial.id)?.run).toMatchObject({ id: originalRun.id, status, cleanupPending: true });
+        expect(oldSubscription.closed).toBe(true);
+        await focus();
+        expect(conversationUI.messages).toHaveLength(0);
+        expect(generated).toBe(0);
+        expect(sent).toHaveLength(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("an active run still prevents switching away while it executes", async () => {
+    const initial = chat("active-conversation", makeRun("active", "running"));
+    const mounted = await mount(initial, [initial], null, false);
+    try {
+        await act(async () => {
+            header.onNew();
+            await settle();
+        });
+        await persist();
+        expect(activeId).toBe(initial.id);
+        expect(composer.running).toBe(true);
+        expect(sent).toHaveLength(0);
+        expect(generated).toBe(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("missing Platform default preserves the draft and requires an explicit model before sending", async () => {
+    const initial = chat("no-default", null);
+    const mounted = await mount(initial, [], null, false);
+    try {
+        await act(async () => {
+            const channel = createModelChannel({
+                id: "oceanway-platform",
+                scope: "system",
+                models: ["available-text"],
+                modelDetails: [{ model: "available-text", capability: "text", channelModelId: "available-text", platform: { model_name: "available-text", model_type: "text", state: "detail", price: { status: "available", version: "p1", rates: {} } } }],
+            });
+            useConfigStore.setState({ config: normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config });
+            useUserStore.setState({ platformIdentity: true });
+            composer.onPromptChange("Preserve this unsent draft");
+        });
+        expect(modelPicker.value).toBe("");
+        expect(composer.submitDisabled).toBe(true);
+        expect(mounted.host.textContent).toContain("当前没有可用的默认文本模型");
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(createInputs).toHaveLength(0);
+        expect(pending).toBeNull();
+        expect(composer.prompt).toBe("Preserve this unsent draft");
+        await act(async () => modelPicker.onChange("oceanway-platform::available-text"));
+        expect(composer.submitDisabled).toBe(false);
+        expect(composer.prompt).toBe("Preserve this unsent draft");
+    } finally {
+        await mounted.close();
+        useUserStore.setState({ platformIdentity: false });
+    }
+});
+
 test.each(["completed", "running"] as const)("Platform default does not overwrite the explicit Agent model: %s", async (status) => {
     const initial = chat("platform-selection", makeRun("first", status));
     const mounted = await mount(initial, [initial]);
