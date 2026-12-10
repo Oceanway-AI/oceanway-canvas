@@ -4,8 +4,8 @@
 
 ## 基线与分工
 
-- 采用 oceanway-devops v2.4.5，已读开发交付、运行、测试和跨项目步骤，以及 BDOC-03-002 v1.8、BDOC-03-005、BDOC-03-006。Docs 基线 `cab1b7acfe2403bb158caa98201f607fe7ec06d1`。
-- 查重关键词为 Agent、默认模型、原生工作台；沿 PDOC-STUDIO-03-002 v2.8、FS-STUDIO-001 v1.16、PLAT-02-062 v0.23 维护，旧 PLAT-02-087 已由 PLAT-02-062 替代。本批修复既有独立会话、显式选择和原请求恢复规则，不增设 Studio 默认型号。
+- 采用 oceanway-devops v2.4.5，已读开发交付、运行、测试和跨项目步骤，以及 BDOC-03-002 v1.8、BDOC-03-005、BDOC-03-006。最初本机 operations/Docs 为陈旧的 `cab1b7acfe2403bb158caa98201f607fe7ec06d1` 且有其他未提交工作，未改动；协调后定位当前 Docs checkout `.local/verification/docs-picker-unification-20261203`，补核基线 `e065ed22b`。
+- 查重关键词为 Agent、默认模型、原生工作台；最终采用 PDOC-STUDIO-03-002 v2.17、FS-STUDIO-001 v1.35、PLAT-02-062 v0.28 MP22。初读旧版本分别为 v2.8/v1.16/v0.23，不能作为最终规范版本；旧 PLAT-02-087 已由 PLAT-02-062 替代。本批修复既有独立会话、显式选择和原请求恢复规则，不增设 Studio 默认型号。当前 SF-AGENT-UI-02/04 保留活动轮次切换门禁与模型不明确时禁止发送，本修复仅排除服务端已终态的后台清理。
 - 关联 PDOC-STUDIO-03-003，start 检查通过；该包仍有其他范围，不能以本次专项结果标为整体完成。
 - 生产 Studio `main-78798bc93673` / `78798bc93673a71343cfa1c14dc10213e6a28a50` / schema102，Platform 容器版本 `62a3e1e41377`。本次从 Studio 生产提交建立独立 `codex/agent-unblock-20261210`，主工作树已有修改不动。
 - Platform 提供方负责查全局和个人默认配置、目录候选过滤、原文本请求终态；Studio 负责终态清理与会话操作解耦、缺型号提交校验。跨会话协调由用户明确授权。
@@ -24,7 +24,11 @@
 
 生产代码把 `cleanupPending` 算进运行状态，`canSwitchConversation` 直接拒绝新建/切换。后端保留已提交子任务并查询原回执属于原单恢复机制；不能通过伪造完成、清库或重发解除界面阻塞。
 
-提供方核对当前合同：failed 只适用于已确认未执行，结果不确定时保持 pending，包括超过截止以后。因此不能仅凭数据库 FAILURE 或零结算推断从未派发。本轮不改 Studio worker 的恢复合同；提供方继续精确核对 model_not_found 的来源及派发证据。生产是否设置全局或个人默认型号已向用户询问，尚未自行修改。
+提供方核对当前合同：failed 只适用于已确认未执行，结果不确定时保持 pending，包括超过截止以后。因此不能仅凭数据库 FAILURE 或零结算推断从未派发。本轮不改 Studio worker 的恢复合同。生产是否设置全局或个人默认型号已向用户询问，尚未自行修改。
+
+提供方本机候选 `d3b17aaa7209e3dfb1d638d14ffea6c2011fa203` 仅对原始上游 HTTP503 且结构化 `type=new_api_error,code=model_not_found`、没有前序未知尝试的路由拒绝记录确认未执行，仍禁止自动重试；普通5xx、错误类型不符和前序未知保持未知。历史保存的 false 不从最终错误码反推，不会自动修复本次旧单。其4项顶层/14子例普通及race、service/controller vet通过；正式 HTTP/隔离 PG18.4 race 最终8通过/0失败/0跳过，覆盖同原ID不再派发、余额保持、三协议、丢失调用者、超时和供应504。首轮类型断言失败及最终证据均保留。提供方仍为未发布本机候选，无SDK或合同变更。
+
+跨项目唯一记录为 Docs **PROC-02-124**，由 Platform 会话维护，已在 main 推送 `2bc095261bbb18dbe78e5a720be4542f9ba26df3`。提供方回执为依次完成 redirects、test（56/56、0跳过）、registry、check，rebase后再次check通过；本会话已读取该记录。提供方证据在其固定提交 `docs/verification/studio-provider-recovery-20261210/README.md`。旧单若要纠正，须先取得原追踪号所有 Platform/UUMI 尝试的未派发证据，再按原 Task 和版本准备具名审计修复；本批未执行。
 
 ## Studio 修复
 
@@ -48,4 +52,8 @@
 
 随后在干净工作树 fetch，远端 main 仍为生产基线 `78798bc93673`，rebase 确认已是最新。完整执行 `bun scripts/verify-before-push.mjs --jobs 2`：**共 4 项，失败 0 项，用时 90.3s（并行 2）**。四项为 Web 全量测试、typecheck、lint、改动格式；全量测试 3294 pass / 0 fail，75171 个断言，486 个文件，另含 pretest。见 `verify-before-push.log` 与 `web-test.log`。没有 backend 改动，后端检查按脚本跳过；没有预演台改动，Chrome E2E 按脚本跳过。未执行支付插件双架构、PG/Redis 后端用例或生产浏览器修复验收。未启动本地开发服务，未将组件夹具冒充真实路由浏览器验收。
 
-本轮生成的依赖与构建目录迁入 `/Volumes/MacData/codex-agent-unblock-20261210`，依赖以 Git 忽略的符号链接引用，构建输出仅留外盘，避免占满系统盘。生产恢复和提供方精准诊断仍待后续回填。当前没有发布、改变默认模型、数据库修复或付费重试。
+本轮生成的依赖与构建目录迁入 `/Volumes/MacData/codex-agent-unblock-20261210`，依赖以 Git 忽略的符号链接引用，构建输出仅留外盘，避免占满系统盘。
+
+已推送草稿 [Studio PR49](https://github.com/Oceanway-AI/oceanway-canvas/pull/49)。固定源码 `aa34472b6`、验证证据 `8a0fb022`；推送后未自动出现检查，手动运行 [Quality checks 48562784870](https://github.com/Oceanway-AI/oceanway-canvas/actions/runs/48562784870)，Web 和 Agent 静态检查已通过，记录时后端5项仍运行。本次后续修改仅补充证据，不改变已验证源码。
+
+当前生产尚未恢复：默认型号和范围尚未决定，Studio PR未合并/部署，提供方候选未发布，旧原单仍按未知恢复，UUMI渠道可用性也未修复。没有改变生产默认、数据库、账务或付费重试。
