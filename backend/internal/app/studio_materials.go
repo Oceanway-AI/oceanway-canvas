@@ -37,6 +37,8 @@ type StudioUploadRequest struct {
 type StudioAdoptRequest struct {
 	AssetID   string `json:"assetId"`
 	VersionID string `json:"versionId"`
+	FileID    string `json:"fileId,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
 	StudioResourceMeta
 }
 type StudioUploadResult struct {
@@ -51,10 +53,28 @@ type studioMaterialCall struct {
 	userID   string
 	m        *platformclient.Materials
 	response *platformclient.Response
+	session  *platformclient.SessionContext
 }
 
 func (s *Service) materialCall(ctx context.Context, userID string, session platformclient.SessionContext) *studioMaterialCall {
-	return &studioMaterialCall{s: s, ctx: ctx, userID: userID, m: s.studioPlatform.Client.CurrentMaterials(session), response: &platformclient.Response{Header: make(http.Header)}}
+	return &studioMaterialCall{s: s, ctx: ctx, userID: userID, session: &session, m: s.studioGateway(ctx).Client.CurrentMaterials(session), response: &platformclient.Response{Header: make(http.Header)}}
+}
+
+func (c *studioMaterialCall) useProduct(product string) error {
+	ctx, err := c.s.storedProductContext(c.ctx, product)
+	if err != nil {
+		return err
+	}
+	if c.s.studioGateway(ctx) == c.s.studioGateway(c.ctx) {
+		return nil
+	}
+	c.ctx = ctx
+	if c.session != nil {
+		c.m = c.s.studioGateway(ctx).Client.CurrentMaterials(*c.session)
+	} else {
+		c.m, err = c.s.studioInternalMaterials(ctx, c.userID)
+	}
+	return err
 }
 func (c *studioMaterialCall) collect(r *platformclient.Response) {
 	if r != nil {
@@ -94,12 +114,15 @@ func (s *Service) StudioCreateUpload(ctx context.Context, userID string, session
 	}
 	id := uuid.NewSHA1(uuid.NameSpaceURL, []byte("studio-upload\n"+userID+"\n"+in.CommandID)).String()
 	body, _ := json.Marshal(in)
-	u, err := s.repo.WithContext(ctx).CreateStudioMaterialUpload(model.StudioMaterialUpload{ID: id, UserID: userID, CommandID: "studio-upload-" + id, IntentJSON: string(body)})
+	u, err := s.repo.WithContext(ctx).CreateStudioMaterialUpload(model.StudioMaterialUpload{Product: s.studioGateway(ctx).Product(), ID: id, UserID: userID, CommandID: "studio-upload-" + id, IntentJSON: string(body)})
 	if err != nil {
 		return nil, c.response, err
 	}
 	if u.IntentJSON != string(body) {
 		return nil, c.response, NewAppError(409, "该上传命令已用于其他文件")
+	}
+	if err = c.useProduct(u.Product); err != nil {
+		return nil, c.response, err
 	}
 	var result platformclient.Result[platformclient.UploadSession]
 	if u.UploadID != "" {
@@ -128,6 +151,9 @@ func (s *Service) StudioUploadStatus(ctx context.Context, userID string, session
 	}
 	if u.UploadID == "" {
 		return nil, c.response, NewAppError(409, "上传状态待确认，请使用原上传命令恢复")
+	}
+	if err = c.useProduct(u.Product); err != nil {
+		return nil, c.response, err
 	}
 	var result platformclient.Result[platformclient.UploadSession]
 	if complete == nil {
@@ -218,6 +244,9 @@ func (s *Service) StudioAdoptMaterial(ctx context.Context, userID string, sessio
 	if a.Data.AssetID != in.AssetID || a.Data.Version.VersionID != in.VersionID {
 		return nil, c.response, NewAppError(502, "素材版本响应不匹配")
 	}
+	if (in.FileID != "" || in.SHA256 != "") && (in.FileID != a.Data.File.FileID || in.SHA256 != a.Data.File.SHA256) {
+		return nil, c.response, NewAppError(409, "素材固定文件身份已变化，请重新比较")
+	}
 	res, err := c.adopt(a.Data, in.StudioResourceMeta)
 	return res, c.response, err
 }
@@ -250,7 +279,7 @@ func (c *studioMaterialCall) adopt(a platformclient.Asset, meta StudioResourceMe
 		return nil, NewAppError(502, "素材类型不受支持")
 	}
 	now := time.Now()
-	ref := model.StudioMaterialReference{ResourceID: id, UserID: c.userID, AssetID: a.AssetID, VersionID: a.Version.VersionID, FileID: a.File.FileID, OwnerID: a.Owner.ID, SHA256: a.File.SHA256, ByteLength: a.File.ByteLength, BindingCommandID: "studio-resource-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now}
+	ref := model.StudioMaterialReference{Product: c.s.studioGateway(c.ctx).Product(), ResourceID: id, UserID: c.userID, AssetID: a.AssetID, VersionID: a.Version.VersionID, FileID: a.File.FileID, OwnerID: a.Owner.ID, SHA256: a.File.SHA256, ByteLength: a.File.ByteLength, BindingCommandID: "studio-resource-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now}
 	meta = meta.withOriginal(originalStudioMetadata(a))
 	if kind == "image" {
 		meta.DurationMs = 0
@@ -274,10 +303,13 @@ func (c *studioMaterialCall) adopt(a platformclient.Asset, meta StudioResourceMe
 	if err != nil {
 		return nil, err
 	}
+	if err = c.useProduct(stored.Product); err != nil {
+		return nil, err
+	}
 	// The persisted command wins concurrent adoption and survives a lost reply.
 	// A fresh local reference after reset gets a new command for the same Resource.
 	validBinding := func(b platformclient.Binding) bool {
-		return studioMaterialID.MatchString(b.BindingID) && b.AssetID == a.AssetID && b.VersionID == a.Version.VersionID && b.TargetApp == "studio" && b.TargetType == "resource" && b.TargetID == id && b.Slot == "original"
+		return studioMaterialID.MatchString(b.BindingID) && b.AssetID == a.AssetID && b.VersionID == a.Version.VersionID && b.TargetApp == c.s.studioGateway(c.ctx).Product() && b.TargetType == "resource" && b.TargetID == id && b.Slot == "original"
 	}
 	command := stored.BindingCommand()
 	b, err := c.m.Binding(c.ctx, command)
@@ -344,7 +376,7 @@ type studioLibraryAsset struct {
 func (s *Service) StudioMaterialAssets(ctx context.Context, userID string, session platformclient.SessionContext, query platformclient.AssetQuery) (platformclient.Page[studioLibraryAsset], *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).Assets(ctx, query)
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).Assets(ctx, query)
 	page := platformclient.Page[studioLibraryAsset]{Items: []studioLibraryAsset{}, Total: result.Data.Total, Page: result.Data.Page, Limit: result.Data.Limit}
 	if err != nil {
 		return page, result.Response, studioMaterialError(err)
@@ -373,20 +405,20 @@ func (s *Service) StudioMaterialAssets(ctx context.Context, userID string, sessi
 func (s *Service) StudioPatchMaterial(ctx context.Context, session platformclient.SessionContext, id string, patch platformclient.AssetPatch) (platformclient.Asset, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).PatchAsset(ctx, id, patch)
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).PatchAsset(ctx, id, patch)
 	return result.Data, result.Response, studioMaterialError(err)
 }
 
 func (s *Service) StudioDeleteMaterial(ctx context.Context, session platformclient.SessionContext, id string) (*platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).DeleteAsset(ctx, id)
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).DeleteAsset(ctx, id)
 	return result.Response, studioMaterialError(err)
 }
 
 func (s *Service) StudioMaterialStorage(ctx context.Context, session platformclient.SessionContext) (platformclient.Storage, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).Storage(ctx)
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).Storage(ctx)
 	return result.Data, result.Response, studioMaterialError(err)
 }

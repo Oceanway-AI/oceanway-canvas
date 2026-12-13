@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 
@@ -197,7 +198,7 @@ func (s *Service) UserAsset(userID string, id string) (json.RawMessage, error) {
 	return s.canvasDomain().UserAsset(userID, id)
 }
 
-func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataSummary, error) {
+func (s *Service) UpsertUserAsset(ctx context.Context, userID string, raw json.RawMessage) (UserDataSummary, error) {
 	if s.UsesPlatformIdentity() {
 		var err error
 		raw, err = s.studioAssetPayload(userID, raw)
@@ -205,7 +206,7 @@ func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataS
 			return UserDataSummary{}, err
 		}
 	}
-	return s.canvasDomain().UpsertUserAsset(userID, raw)
+	return s.canvasDomain().UpsertUserAsset(userID, raw, s.SiteProduct(ctx))
 }
 
 func (s *Service) DeleteUserAsset(userID string, id string) error {

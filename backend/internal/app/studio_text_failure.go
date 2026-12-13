@@ -12,6 +12,36 @@ import (
 	"yingce/backend/internal/repository"
 )
 
+const studioTextTimeoutReleasedCode = "text_request_timeout_released"
+
+// Platform emits this code only after the original request's release commits.
+// A response deadline or an HTTP timeout alone never proves this outcome.
+func studioTextTimeoutReleased(receipt platformclient.TextRecovery) bool {
+	return receipt.Version == "oceanway.text-request.v1" && receipt.Status == "failed" && !receipt.Ready && receipt.Failure != nil && receipt.Failure.Code == studioTextTimeoutReleasedCode && !receipt.Failure.NoExecution && !receipt.Failure.RetryAllowed
+}
+
+func (s *Service) failStudioReleasedTextTimeout(task *model.Task) error {
+	now := time.Now()
+	task.Status, task.Stage, task.Error, task.CompletedAt = model.TaskStatusFailed, "生成超时，未扣费", "生成超时，未扣费", &now
+	task.NextPollAt = nil
+	recordTaskDiagnostic(task, "completion", studioTextTimeoutReleasedCode, "submitted", "terminal_failure", nil)
+	result, _ := json.Marshal(map[string]string{"executionState": "failed", "fundsState": "released", "settledPoints": "0", "failureCode": studioTextTimeoutReleasedCode})
+	task.ResultJSON = string(result)
+	return s.repo.SaveTaskCompletionWithRegistration(task, model.TaskStatusRunning, nil, func(repo *repository.Repository) error { return repo.CompleteStudioExecution(task.ID) })
+}
+
+func studioTextReleasedTimeoutTask(task *model.Task) bool {
+	if task.Provider != "platform" || task.Type != "canvas_text" || task.Status != model.TaskStatusFailed {
+		return false
+	}
+	d := taskExecutionDiagnostic(task)
+	if d == nil || d.Code != studioTextTimeoutReleasedCode || d.DiagnosticID != task.ID || d.Phase != "completion" || d.SubmissionOutcome != "submitted" || d.RetryClass != "terminal_failure" {
+		return false
+	}
+	var result struct{ ExecutionState, FundsState, SettledPoints, FailureCode string }
+	return json.Unmarshal([]byte(task.ResultJSON), &result) == nil && result.ExecutionState == "failed" && result.FundsState == "released" && result.SettledPoints == "0" && result.FailureCode == studioTextTimeoutReleasedCode
+}
+
 // Only recognized machine codes may cross from relay errors into user-visible tasks.
 // Messages and unknown codes can contain provider URLs, prompts or credentials.
 var studioTextRejectionMessages = map[string]string{
@@ -71,15 +101,35 @@ func studioTextRecordedParameterRejection(task *model.Task, receipt platformclie
 }
 
 func (s *Service) deferStudioTextRecovery(task *model.Task, receipt platformclient.TextRecovery) error {
-	if !receipt.ResponseTimedOut {
+	message := ""
+	if receipt.Failure != nil && !receipt.Failure.NoExecution {
+		message = "模型调用异常，正在核对原请求结果。"
+		if status := receipt.Failure.HTTPStatus; status >= 400 && status <= 599 {
+			message = fmt.Sprintf("模型调用返回 HTTP %d，正在核对原请求结果。", status)
+		}
+	}
+	if receipt.ResponseTimedOut {
+		message = "模型响应超时，结果待确认，请勿重复生成。"
+	}
+	if message == "" {
 		return s.deferStudioTask(task)
 	}
-	const message = "模型响应超时，正在查询原请求结果。"
 	diagnostic := taskExecutionDiagnostic(task)
 	if diagnostic == nil {
 		diagnostic = &model.TaskExecutionDiagnostic{Code: "text_response_timeout", Phase: "recovery", SubmissionOutcome: "unknown", RetryClass: "recover_original", DiagnosticID: task.ID}
 	}
 	diagnostic.SafeMessage = message
+	if receipt.Failure != nil && !receipt.Failure.NoExecution {
+		diagnostic.Code = "text_result_pending"
+		diagnostic.Phase = "recovery"
+		diagnostic.SubmissionHTTPStatus = receipt.Failure.HTTPStatus
+	}
+	if receipt.ResponseTimedOut {
+		diagnostic.Code = "text_response_timeout"
+		diagnostic.Phase = "recovery"
+		diagnostic.SubmissionOutcome = "unknown"
+		diagnostic.RetryClass = "recover_original"
+	}
 	raw, err := json.Marshal(diagnostic)
 	if err != nil {
 		return err
@@ -117,8 +167,8 @@ func studioTextTemporaryRejection(code string, status int) bool {
 
 func (s *Service) handleStudioTextFailure(task *model.Task, execution *model.StudioExecution, envelope studioExecutionEnvelope, receipt platformclient.TextRecovery) error {
 	code := "text_request_failed"
-	noExecution := receipt.Version == "oceanway.text-request.v1" && receipt.Status == "failed" && !receipt.Ready
-	retryAllowed := noExecution
+	noExecution := receipt.Version == "oceanway.text-request.v1" && receipt.Status == "failed" && !receipt.Ready && receipt.Failure != nil && receipt.Failure.NoExecution
+	retryAllowed := false
 	status := 0
 	if receipt.Failure != nil {
 		noExecution = noExecution && receipt.Failure.NoExecution

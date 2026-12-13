@@ -1,8 +1,36 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { STUDIO_IDENTITY_VERSION, STUDIO_STORAGE_NAME } from "../src/lib/studio-identity";
+import { studioInstanceStorageKey, STUDIO_IDENTITY_VERSION, STUDIO_STORAGE_NAME } from "../src/lib/studio-identity";
 import { scopedStorageKey, scopedLocalStorage, setActiveUserScope } from "../src/lib/user-scope";
 import { apiClient, http } from "../src/services/api/request";
+
+test("same-origin Studio devices do not read resident or other device persistence", () => {
+    for (const key of ["oceanway-studio-platform-id-v1", "yingce", "oceanway:studio:login-next", "studio-media-v1"]) {
+        expect(studioInstanceStorageKey(key, "")).toBe(key);
+        expect(studioInstanceStorageKey(key, "/studio")).toBe(key);
+        const device = studioInstanceStorageKey(key, "/dev/studio/studio-zao/");
+        expect(device).not.toBe(key);
+        expect(device).toBe(studioInstanceStorageKey(key, "/dev/studio/studio-zao"));
+        expect(device).not.toBe(studioInstanceStorageKey(key, "/dev/studio/second"));
+    }
+});
+
+test("three product instances isolate drafts, command receipts and login return state on the same origin", () => {
+    const dom = new Window();
+    for (const key of ["oceanway-studio-platform-id-v1", "yingce", "oceanway:studio:login-next", "studio-media-v1"]) {
+        const bases = ["/studio", "/drama", "/commerce", "/dev/studio/suite-m2-zao", "/dev/drama/suite-m2-zao", "/dev/commerce/suite-m2-zao", "/dev/drama/second", "/dev/commerce/second"];
+        const storageKeys = bases.map((base) => studioInstanceStorageKey(key, base));
+        expect(new Set(storageKeys).size).toBe(bases.length);
+        for (const [index, base] of bases.entries()) {
+            dom.localStorage.setItem(studioInstanceStorageKey(key, base), `private draft ${index}`);
+        }
+        for (const [index, base] of bases.entries()) {
+            expect(dom.localStorage.getItem(studioInstanceStorageKey(key, `${base}/`))).toBe(`private draft ${index}`);
+        }
+        expect(studioInstanceStorageKey(key, "/studio")).toBe(key);
+        expect(studioInstanceStorageKey(key, "/dev/studio/studio-zao")).toBe(`${key}:dev:studio-zao`);
+    }
+});
 
 test("current writes carry the identity contract and old caches cannot hydrate", async () => {
     const originalWindow = globalThis.window;

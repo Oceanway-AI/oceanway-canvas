@@ -1,11 +1,15 @@
+import { useDramaApp } from "./feedback-center";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { App, Input } from "antd";
+import { Input } from "antd";
 import { AlertTriangle } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { deleteDramaEpisode, DRAMA_ERROR_REASON, type DramaEpisodeRow } from "@/services/api/drama";
 import { ApiError } from "@/services/api/request";
+import { useUserStore } from "@/stores/use-user-store";
+import { submitDramaWorkspaceCommand } from "@/services/drama-workspace-command";
+import { WorkspaceCommandRecovery } from "./workspace-command-recovery";
 
 // 删除一集：生成过分镜视频的集要输入“第 N 集”才能删除，没有视频的集确认一次即可。
 // 是否生成过以服务端为准：集列表统计不到重新改编前的旧视频，服务端要求确认时再切到输入确认。
@@ -15,6 +19,7 @@ const compact = (value: string) => value.replace(/\s+/g, "");
 export function EpisodeDeleteModal({
     projectId,
     episode,
+    productionRevision,
     blockedReason,
     onClose,
     onDeleted,
@@ -22,21 +27,43 @@ export function EpisodeDeleteModal({
     projectId: string;
     /** 为 null 时不显示。 */
     episode: DramaEpisodeRow | null;
+    productionRevision?: number;
     blockedReason?: string;
     onClose: () => void;
     onDeleted: (episodeId: string) => void;
 }) {
-    return episode ? <DeleteEpisodeDialog key={episode.id} projectId={projectId} episode={episode} blockedReason={blockedReason} onClose={onClose} onDeleted={onDeleted} /> : null;
+    return episode ? <DeleteEpisodeDialog key={episode.id} projectId={projectId} episode={episode} productionRevision={productionRevision} blockedReason={blockedReason} onClose={onClose} onDeleted={onDeleted} /> : null;
 }
 
-function DeleteEpisodeDialog({ projectId, episode, blockedReason, onClose, onDeleted }: { projectId: string; episode: DramaEpisodeRow; blockedReason?: string; onClose: () => void; onDeleted: (episodeId: string) => void }) {
-    const { message } = App.useApp();
+function DeleteEpisodeDialog({
+    projectId,
+    episode,
+    productionRevision,
+    blockedReason,
+    onClose,
+    onDeleted,
+}: {
+    projectId: string;
+    episode: DramaEpisodeRow;
+    productionRevision?: number;
+    blockedReason?: string;
+    onClose: () => void;
+    onDeleted: (episodeId: string) => void;
+}) {
+    const { message } = useDramaApp();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const [baseline] = useState({ expectedRevision: episode.revision, expectedProductionRevision: productionRevision });
     const videos = episode.stats.videoGenerated;
     const [confirmText, setConfirmText] = useState<string | null>(videos > 0 || episode.finalResourceId ? `第 ${episode.number} 集` : null);
     const [typed, setTyped] = useState("");
     const matches = confirmText !== null && compact(typed) === compact(confirmText);
     const remove = useMutation({
-        mutationFn: () => deleteDramaEpisode(projectId, episode.id, confirmText !== null ? typed.trim() : undefined),
+        mutationFn: async () => {
+            const confirm = confirmText !== null ? typed.trim() : undefined;
+            if (!platformIdentity) return deleteDramaEpisode(projectId, episode.id, confirm);
+            if (baseline.expectedProductionRevision === undefined || baseline.expectedRevision === undefined) throw new Error("读取版本尚未就绪，请重新打开删除确认");
+            return submitDramaWorkspaceCommand(projectId, { operation: "episode.delete", id: episode.id, input: { ...baseline, expectedProductionRevision: baseline.expectedProductionRevision, confirm } });
+        },
         onSuccess: () => {
             message.success(`已删除第 ${episode.number} 集`);
             onDeleted(episode.id);
@@ -71,6 +98,15 @@ function DeleteEpisodeDialog({ projectId, episode, blockedReason, onClose, onDel
             onCancel={onClose}
         >
             <div className="drama-episode-delete">
+                {platformIdentity ? (
+                    <WorkspaceCommandRecovery
+                        projectId={projectId}
+                        operations={["episode.delete"]}
+                        onRecovered={(result, record) => {
+                            if (record.intent.id === episode.id && "deleted" in result && result.deleted) onDeleted(episode.id);
+                        }}
+                    />
+                ) : null}
                 <p>「{episode.title}」的剧本、分镜与剧情段会一并删除，后面各集的集号前移一位。本集原文退回「原著章节」，之后可以重新加入制作。</p>
                 {confirmText !== null ? (
                     <>

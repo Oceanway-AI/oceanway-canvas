@@ -4,6 +4,7 @@ import localforage from "localforage";
 import type { EcommerceDraft, EcommercePlan, EcommerceProject } from "../../src/services/api/ecommerce";
 import type { GenerationTask } from "../../src/services/api/task-center";
 import type { RemoteResource } from "../../src/services/api/resources";
+import { commerceNativeImageFixture } from "../helpers/ecommerce-native-image-fixture";
 
 const dom = new Window({ url: "http://localhost:3000/ecommerce" });
 const globals = new Map<string, PropertyDescriptor | undefined>();
@@ -52,12 +53,16 @@ mock.module("../../src/components/canvas/canvas-viewport", () => ({
     CanvasViewport: ({ children, onCanvasMouseDown }: { children: React.ReactNode; onCanvasMouseDown?: React.PointerEventHandler<HTMLDivElement> }) => React.createElement("div", { "data-canvas-viewport": "", onPointerDown: onCanvasMouseDown }, children),
 }));
 const { createRoot } = await import("react-dom/client");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { MemoryRouter, Routes, Route, useNavigate, useLocation } = await import("react-router");
 const { App, message, modal, notification } = await import("antd");
 const { emptyEcommerceDraft } = await import("../../src/services/api/ecommerce");
 const { http } = await import("../../src/services/api/request");
 const taskApi = await import("../../src/services/api/task-center");
 const generationApi = await import("../../src/services/api/generation-task");
+const realPrepareBackendGenerationTask = generationApi.prepareBackendGenerationTask;
+const mediaPrice = await import("../../src/services/studio-media-price");
+const commerceModels = await import("../../src/pages/ecommerce/admin-models");
 const capabilities = await import("../../src/lib/model-capabilities");
 const imageLoader = await import("../../src/services/canvas-image-loader");
 const configStore = await import("../../src/stores/use-config-store");
@@ -70,13 +75,16 @@ const ecommerceModelPicker = await import("../../src/pages/ecommerce/model-picke
 const rollingCredits = await import("../../src/components/rolling-credit-text");
 const referenceMedia = await import("../../src/pages/ecommerce/long-reference-media");
 const resourceApi = await import("../../src/services/api/resources");
-const workbenchApi = await import("../../src/services/api/workbench");
+const nativeTasks = await import("../../src/services/native-workspace-generation");
 const exportApi = await import("../../src/pages/ecommerce/export");
+const realStartEcommerceDownload = exportApi.startEcommerceDownload;
 const { commerceInputSignature } = await import("../../src/pages/ecommerce/planner");
+const { directCommercePlan } = await import("../../src/pages/ecommerce/direct-plan");
 const { default: EcommercePage } = await import("../../src/pages/ecommerce/index");
 const { mockEcommerceImageDelivery } = await import("../helpers/ecommerce-media-fixture");
 
 let root: ReturnType<typeof createRoot> | undefined;
+let queryClient: InstanceType<typeof QueryClient>;
 let host: HTMLDivElement;
 let scope: string;
 let route = "";
@@ -118,18 +126,22 @@ async function render(path = "/ecommerce?mode=quick") {
     root = createRoot(host);
     await act(async () => {
         root!.render(
-            <MemoryRouter initialEntries={[path]}>
-                <Harness />
-            </MemoryRouter>,
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter initialEntries={[path]}>
+                    <Harness />
+                </MemoryRouter>
+            </QueryClientProvider>,
         );
     });
 }
 async function refresh() {
     await act(async () => {
         root!.render(
-            <MemoryRouter>
-                <Harness />
-            </MemoryRouter>,
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <Harness />
+                </MemoryRouter>
+            </QueryClientProvider>,
         );
     });
 }
@@ -188,11 +200,12 @@ async function uploadModeFile(name = "新参考图.png", selector = '[aria-label
 }
 
 beforeEach(async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mockEcommerceImageDelivery();
     scope = crypto.randomUUID();
     setActiveUserScope(scope);
     // 电商创作默认关闭；页面生命周期用例在管理员已开放的前提下运行。
-    useUserStore.setState({ user: { id: scope, username: "test", displayName: "测试", role: "user", status: "active" }, features: { ...originalUser.features, ecommerceEnabled: true } });
+    useUserStore.setState({ platformIdentity: originalUser.platformIdentity, user: { id: scope, username: "test", displayName: "测试", role: "user", status: "active" }, features: { ...originalUser.features, ecommerceEnabled: true } });
     projects.clear();
     tasks.clear();
     fetched.length = 0;
@@ -207,6 +220,10 @@ beforeEach(async () => {
     draft = { ...emptyEcommerceDraft(), productName: "蓝色测试商品", count: 1, agentModel: "test::vision", imageModel: "test::image", ratio: "1:1", resolution: "1k", references: [{ resourceId: "owned-product", role: "primary" }] };
     config = { ...configStore.defaultConfig };
     spyOn(configStore, "useEffectiveConfig").mockImplementation(() => config);
+    spyOn(mediaPrice, "estimateStudioMediaPoints").mockResolvedValue("2");
+    spyOn(nativeTasks, "quoteNativeGeneration").mockImplementation(async (_project, _mode, c, prompt) => ({ input: { type: "canvas_image", prompt }, model: c.model, label: "平台预估 2 积分", points: "2" }));
+    spyOn(commerceModels, "commercePlatformTextRate").mockImplementation((_config, model) => (model ? "按实际文本用量" : null));
+    spyOn(mediaPrice, "studioMediaPriceRequest").mockImplementation(() => ({ type: "canvas_image", platform: { variantId: "image", expectedPriceVersion: "fixture-price" } }));
     spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? ["test::vision"] : capability === "image" ? ["test::image"] : []));
     const profile = capabilities.defaultModelCapabilityConfig();
     profile.text!.references.maxImages = 24;
@@ -251,6 +268,7 @@ beforeEach(async () => {
         throw new Error(`unexpected GET ${path}`);
     }) as typeof http.get);
     spyOn(http, "post").mockImplementation((async (path: string) => {
+        if (path === "/tasks/estimate") return { state: "available", points: "2", priceVersion: "fixture-price", variantId: "image" };
         if (path === "/ecommerce/projects") {
             const value = project(emptyEcommerceDraft());
             projects.set(value.id, value);
@@ -277,7 +295,7 @@ beforeEach(async () => {
         ids.forEach((id) => projects.delete(id));
         return { deleted: ids.length };
     }) as typeof http.deleteWithBody);
-    spyOn(generationApi, "prepareBackendGenerationTask").mockImplementation(async (value) => value as unknown as Awaited<ReturnType<typeof generationApi.prepareBackendGenerationTask>>);
+    spyOn(generationApi, "prepareBackendGenerationTask").mockImplementation(async (value) => ({ ...value, platform: { expectedPriceVersion: "fixture-price" } }) as unknown as Awaited<ReturnType<typeof generationApi.prepareBackendGenerationTask>>);
     spyOn(taskApi, "createGenerationTask").mockImplementation(async (value) => {
         paidSubmissions.push(value);
         if (delayTaskCreation)
@@ -309,6 +327,7 @@ afterEach(async () => {
         root?.unmount();
     });
     root = undefined;
+    queryClient.clear();
     host?.remove();
     await sessions.clearEcommerceWorkspace(scope);
     for (const account of additionalScopes) await sessions.clearEcommerceWorkspace(account);
@@ -328,6 +347,194 @@ afterAll(() => {
 });
 
 describe("真实电商页面生命周期", () => {
+    test("Platform 成图只有 Resource 也能完成交付、下载和刷新恢复，不要求旧 Asset", async () => {
+        const plan = directCommercePlan(draft);
+        plan.images[0].taskId = "platform-image";
+        const saved = project(draft);
+        saved.planJson = JSON.stringify(plan);
+        projects.set(saved.id, saved);
+        const resource = { ...uploadedImage("ready-image"), provider: "platform", size: 4096 };
+        spyOn(resourceApi, "refreshResource").mockResolvedValue(resource);
+        spyOn(resourceApi, "getResource").mockResolvedValue(resource);
+        const download = spyOn(exportApi, "startEcommerceDownload").mockReturnValue(true);
+        const completed: GenerationTask = {
+            ...runningTask("platform-image"),
+            provider: "platform",
+            type: "canvas_image",
+            status: "succeeded",
+            platformGenerationRequest: "original-request",
+            resultJson: JSON.stringify({ images: [{ storageKey: "resource:ready-image", outputIndex: 0, width: 800, height: 800, dataUrl: "/ready-image.png" }] }),
+        };
+        tasks.set(completed.id, completed);
+        await render(`/ecommerce?project=${saved.id}`);
+        await act(async () => observers.get(completed.id)?.forEach((receive) => receive(completed)));
+        expect(host.textContent).not.toContain("没有可保存");
+        expect(host.textContent).toContain("全部完成");
+        const exportButton = () => host.querySelector<HTMLButtonElement>('[aria-label="导出图片，共 1 张"]')!;
+        expect(exportButton()?.disabled).toBe(false);
+        await act(async () => exportButton().click());
+        expect(download).toHaveBeenCalledWith([expect.objectContaining({ resourceId: "ready-image", assetId: undefined })]);
+        let requestedURL = "";
+        spyOn(dom.HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+            requestedURL = this.href;
+        });
+        realStartEcommerceDownload([{ image: plan.images[0], index: 0, resourceId: "ready-image" }]);
+        expect(new URL(requestedURL).searchParams.get("purpose")).toBe("download");
+        expect(new URL(requestedURL).searchParams.get("variant")).toBe("original");
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="预览第 1 张图片"]')!.click());
+        expect(document.querySelector<HTMLImageElement>('[alt="第 1 张商品图片预览"]')?.getAttribute("src")).toContain("variant=preview");
+        await act(async () => navigate("/other"));
+        await act(async () => navigate(`/ecommerce?project=${saved.id}`));
+        await act(async () => observers.get(completed.id)?.forEach((receive) => receive(completed)));
+        expect(exportButton()?.disabled).toBe(false);
+        expect(paidSubmissions).toHaveLength(0);
+    });
+    test("Platform 图片失败重试复用原方案重新报价，不调用旧重试接口", async () => {
+        useUserStore.setState({ platformIdentity: true });
+        const plan = directCommercePlan(draft);
+        plan.images[0].taskId = "failed-image";
+        const saved = project(draft);
+        saved.planJson = JSON.stringify(plan);
+        projects.set(saved.id, saved);
+        tasks.set("failed-image", { ...runningTask("failed-image"), type: "canvas_image", status: "failed", prompt: "original-native-prompt", error: "供应商暂不可用" });
+        const retry = spyOn(taskApi, "retryGenerationTask").mockRejectedValue(new Error("legacy retry must not run"));
+        const submit = spyOn(nativeTasks, "submitNativeQuote").mockResolvedValue({ ...runningTask("retried-image"), type: "canvas_image" });
+        await render(`/ecommerce?project=${saved.id}`);
+        await act(async () => observers.get("failed-image")?.forEach((receive) => receive(tasks.get("failed-image")!)));
+        await press("重试");
+        expect(submit, errors.join("; ")).toHaveBeenCalledTimes(1);
+        expect(submit.mock.calls[0][2]).toBe("2");
+        expect(nativeTasks.quoteNativeGeneration).toHaveBeenCalledWith(expect.objectContaining({ id: saved.id }), "image", expect.anything(), "original-native-prompt", ["owned-product"], expect.anything());
+        expect(retry).not.toHaveBeenCalled();
+        expect(JSON.parse(projects.get(saved.id)!.planJson).images[0].taskId).toBe("retried-image");
+        expect(paidSubmissions).toHaveLength(0);
+    });
+    test("单张编辑恢复原生默认规格，并沿已有方案重新提交图片", async () => {
+        spyOn(capabilities, "modelCapabilityConfigFor").mockReturnValue(commerceNativeImageFixture().profile);
+        draft = { ...draft, ratio: "1280x720", resolution: "auto" };
+        const plan = directCommercePlan(draft);
+        plan.images[0].taskId = "failed-image";
+        const saved = project(draft);
+        saved.planJson = JSON.stringify(plan);
+        projects.set(saved.id, saved);
+        tasks.set("failed-image", { ...runningTask("failed-image"), type: "canvas_image", status: "failed", error: "供应商暂不可用" });
+        const submit = spyOn(nativeTasks, "submitNativeQuote").mockResolvedValue({ ...runningTask("edited-image"), type: "canvas_image" });
+        await render(`/ecommerce?project=${saved.id}`);
+        await press("修改这张");
+        const editor = document.querySelector<HTMLElement>('[aria-label="单张图片 AI 编辑"]')!;
+        expect(editor.textContent).toContain("默认");
+        await act(async () => {
+            const textarea = editor.querySelector<HTMLTextAreaElement>('[aria-label="图片修改要求"]')!;
+            const setter = Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, "value")!.set!;
+            setter.call(textarea, "保留原方案");
+            textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        spyOn(nativeTasks, "quoteNativeGeneration").mockRejectedValueOnce(new Error("本次报价暂不可用，未提交"));
+        await act(async () =>
+            Array.from(editor.querySelectorAll<HTMLButtonElement>("button"))
+                .find((button) => button.textContent?.trim() === "重新生成")!
+                .click(),
+        );
+        expect(submit).not.toHaveBeenCalled();
+        expect(editor.textContent).toContain("本次报价暂不可用");
+        await act(async () =>
+            Array.from(editor.querySelectorAll<HTMLButtonElement>("button"))
+                .find((button) => button.textContent?.trim() === "重新生成")!
+                .click(),
+        );
+        expect(submit, editor.textContent || "").toHaveBeenCalledTimes(1);
+        expect(JSON.parse(projects.get(saved.id)!.planJson).images[0].taskId).toBe("edited-image");
+    });
+    test("电商分析使用真实文本任务组装器保留价格版本和用户确认", async () => {
+        const model = "oceanway-platform::text-fixture";
+        config = {
+            ...config,
+            channels: [
+                {
+                    id: "oceanway-platform",
+                    name: "OceanWay",
+                    baseUrl: "/api/oceanway-platform",
+                    apiKey: "system",
+                    apiFormat: "openai",
+                    scope: "system",
+                    enabled: true,
+                    models: ["text-fixture"],
+                    modelDetails: [
+                        {
+                            model: "text-fixture",
+                            capability: "text",
+                            platform: {
+                                model_type: "text",
+                                state: "detail",
+                                invocation_status: "published_text",
+                                text_capability_revision: "text-cap-1",
+                                image_input_policy: { max_images_per_inspection: 16, max_image_observations_per_run: 16, max_source_image_bytes: 10485760, max_encoded_images_bytes: 16777216, max_request_bytes: 33554432 },
+                                price: { version: "text-price-1", status: "available" },
+                            },
+                        },
+                    ],
+                },
+            ],
+        } as typeof config;
+        spyOn(commerceModels, "useCommerceAdminModels").mockReturnValue({ planningModel: model, visionModel: model, loaded: true, problem: "" });
+        spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? [model] : ["test::image"]));
+        spyOn(generationApi, "prepareBackendGenerationTask").mockImplementation(realPrepareBackendGenerationTask);
+        draft.instruction = "按商品参考图制作一张商品图";
+        await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
+        await render();
+        await press("开始创作");
+        expect(paidSubmissions, errors.join("; ")).toHaveLength(1);
+        expect(paidSubmissions[0]).toMatchObject({
+            type: "canvas_text",
+            platform: { expectedUserId: scope, expectedPriceVersion: "text-price-1", nativePaidConfirmed: true },
+            input: { textOptions: { stream: false }, referenceImages: [{ storageKey: "resource:owned-product" }], metadata: { source: "ecommerce-agent", stage: "creative-directions" } },
+        });
+    });
+    test("原生像素默认值与空清晰度恢复后可按展示报价进入分析", async () => {
+        spyOn(capabilities, "modelCapabilityConfigFor").mockReturnValue(commerceNativeImageFixture().profile);
+        draft = { ...draft, ratio: "1280x720", resolution: "", instruction: "商品图片" };
+        await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
+        await render();
+        expect(host.querySelector('[aria-label="清晰度"] [aria-pressed="true"]')?.textContent).toBe("默认");
+        expect(sessions.peekEcommerceWorkspace(scope)?.draft).toMatchObject({ ratio: "1280x720", resolution: "auto" });
+        expect(host.querySelector(".ecs-cost")?.textContent || host.textContent).toContain("2");
+        await press("开始创作");
+        expect(errors.filter((error) => error.includes("报价") || error.includes("分辨率"))).toEqual([]);
+        expect(paidSubmissions).toHaveLength(1);
+    });
+    test("切清晰度后旧报价立即失效且晚到报价不会重新放行", async () => {
+        spyOn(capabilities, "modelCapabilityConfigFor").mockReturnValue(commerceNativeImageFixture().profile);
+        draft = { ...draft, ratio: "1280x720", resolution: "auto", instruction: "商品图片" };
+        await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
+        await render();
+        const pending: Array<(value: string) => void> = [];
+        spyOn(mediaPrice, "estimateStudioMediaPoints").mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+        await press("2K");
+        await press("4K");
+        await act(async () => pending[0]("25"));
+        expect(host.textContent).toContain("待报价");
+        await press("开始创作");
+        expect(paidSubmissions).toHaveLength(0);
+        await act(async () => pending.at(-1)!("45"));
+        await press("开始创作");
+        expect(paidSubmissions).toHaveLength(1);
+        expect((paidSubmissions[0] as { metadata: { ecommerceDraft: EcommerceDraft } }).metadata.ecommerceDraft.resolution).toBe("4K");
+    });
+    test("平台新建使用第二项默认图片型号，恢复保留选择，没有默认时不代选", async () => {
+        useUserStore.setState({ platformIdentity: true });
+        config = { ...config, imageModel: "test::second" };
+        spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, kind) => (kind === "image" ? ["test::first", "test::second"] : []));
+        const saved = project({ ...draft, imageModel: "test::first" });
+        projects.set(saved.id, saved);
+        await render(`/ecommerce?new=${crypto.randomUUID()}`);
+        expect(sessions.peekEcommerceWorkspace(scope)?.draft.imageModel).toBe("test::second");
+        await act(async () => navigate(`/ecommerce?project=${saved.id}&imageModel=test%3A%3Asecond`));
+        expect(sessions.peekEcommerceWorkspace(scope)?.draft.imageModel).toBe("test::first");
+        config = { ...config, imageModel: "" };
+        await act(async () => navigate(`/ecommerce?new=${crypto.randomUUID()}`));
+        expect(sessions.peekEcommerceWorkspace(scope)?.draft.imageModel).toBe("");
+        expect(paidSubmissions).toHaveLength(0);
+    });
     test("发送后从对话反复拖图复用原资源，连续导入不清空对话且刷新保留已发送快照", async () => {
         const observer = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
         Object.defineProperty(globalThis, "IntersectionObserver", { value: undefined, configurable: true });
@@ -697,7 +904,7 @@ describe("真实电商页面生命周期", () => {
         const post = spyOn(http, "post").mockImplementation((async (path: string) => {
             throw new Error(`unexpected POST ${path}`);
         }) as typeof http.post);
-        const imageTasks = spyOn(workbenchApi, "createWorkbenchTask").mockImplementation(async () => {
+        const imageTasks = spyOn(nativeTasks, "submitNativeQuote").mockImplementation(async () => {
             throw new Error("unexpected image task");
         });
         await render(`/ecommerce?project=${saved.id}`);
@@ -751,7 +958,7 @@ describe("真实电商页面生命周期", () => {
         for (const image of images)
             if (image.taskId)
                 tasks.set(image.taskId, { ...runningTask(image.taskId), status: "succeeded", outputs: [{ outputIndex: 0, materializedAssetId: `asset-${image.id}` }], resultJson: JSON.stringify({ images: [{ dataUrl: `/${image.id}.png` }] }) });
-        const imageTasks = spyOn(workbenchApi, "createWorkbenchTask").mockImplementation(async () => {
+        const imageTasks = spyOn(nativeTasks, "submitNativeQuote").mockImplementation(async () => {
             throw new Error("unexpected image task");
         });
         await render(`/ecommerce?project=${saved.id}`);
@@ -888,7 +1095,7 @@ describe("真实电商页面生命周期", () => {
             throw new Error(`unexpected POST ${path}`);
         }) as typeof http.post);
         spyOn(configStore, "resolveModelChannel").mockReturnValue({ id: "test" } as ReturnType<typeof configStore.resolveModelChannel>);
-        const images = spyOn(workbenchApi, "createWorkbenchTask").mockImplementation(async () => runningTask("generated-image"));
+        const images = spyOn(nativeTasks, "submitNativeQuote").mockImplementation(async () => runningTask("generated-image"));
         await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
         await render();
         await act(async () => {

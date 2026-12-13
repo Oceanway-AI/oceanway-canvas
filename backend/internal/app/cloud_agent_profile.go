@@ -226,8 +226,12 @@ func agentProfileText(layers []AgentProfileLayer) string {
 	return strings.TrimSpace(text.String())
 }
 
-func (s *Service) cloudAgentProfileSnapshot(userID, canvasID string) (cloudAgentProfileSnapshot, error) {
-	view, err := s.CloudAgentProfile(userID, canvasID)
+func (s *Service) cloudAgentProfileSnapshot(userID, canvasID string, projectIDs ...string) (cloudAgentProfileSnapshot, error) {
+	projectID := ""
+	if len(projectIDs) > 0 {
+		projectID = projectIDs[0]
+	}
+	view, err := s.CloudAgentProfileForScope(userID, projectID, canvasID)
 	if err != nil {
 		return cloudAgentProfileSnapshot{}, err
 	}

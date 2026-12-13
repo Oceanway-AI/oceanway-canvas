@@ -21,6 +21,10 @@ import (
 // AddDramaEpisode 新增一集：这段原文直接成为新的一集，调度循环为它写剧本，已有各集的内容不受影响。
 // 不指定锚点时追加到末尾；指定时插到那一集之前或之后，后续集号顺延。
 func (s *Service) AddDramaEpisode(userID, projectID string, req AddDramaEpisodeRequest) (DramaEpisodeDetail, error) {
+	return s.addDramaEpisodeWithCommit(userID, projectID, req, nil)
+}
+
+func (s *Service) addDramaEpisodeWithCommit(userID, projectID string, req AddDramaEpisodeRequest, commit dramaStructureCommit) (DramaEpisodeDetail, error) {
 	project, productionRow, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return DramaEpisodeDetail{}, err
@@ -48,7 +52,14 @@ func (s *Service) AddDramaEpisode(userID, projectID string, req AddDramaEpisodeR
 	now := time.Now()
 	chapter := model.ProjectUnit{ID: newID(), ProjectID: project.ID, Kind: model.ProjectUnitKindChapter, Title: title, SourceText: text, WordCount: runes, Status: model.ProjectUnitStatusReady, CreatedAt: now, UpdatedAt: now}
 	episode := newDramaChapterEpisode(project.ID, 0, chapter, production.NormalizeSourceFormat(req.SourceFormat), now)
-	if err := s.addDramaEpisodeSource(project.ID, &chapter, &episode, placement); err != nil {
+	checks := []repository.DramaRevisionCheck{{Kind: "production", ID: projectID, Expected: req.ExpectedProductionRevision}}
+	if placement != nil {
+		checks = append(checks, repository.DramaRevisionCheck{Kind: "episode", ID: placement.AnchorEpisodeID, Expected: req.AnchorEpisodeRevision})
+	}
+	if !productionRow.PlanDone {
+		return DramaEpisodeDetail{}, BadAuthRequest("前面的章节还在分集规划，完成后再加入新的一集")
+	}
+	if err := s.addDramaEpisodeSource(project.ID, &chapter, &episode, placement, commit, checks...); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrDramaPlanPending):
 			if placement != nil {
@@ -58,32 +69,44 @@ func (s *Service) AddDramaEpisode(userID, projectID string, req AddDramaEpisodeR
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			return DramaEpisodeDetail{}, NewAppError(http.StatusNotFound, "要插入位置旁的那一集不存在或已删除，请刷新后重试")
 		}
-		return DramaEpisodeDetail{}, err
+		return DramaEpisodeDetail{}, dramaEditRevisionError(projectID, err)
 	}
 	// 已完成的作品重新交给调度循环写新集剧本；暂停中的保持暂停，由用户点继续。
-	if err := s.reopenDrama(productionRow); err != nil {
-		return DramaEpisodeDetail{}, err
+	if commit == nil {
+		if err := s.reopenDrama(productionRow); err != nil {
+			return DramaEpisodeDetail{}, err
+		}
 	}
 	return s.DramaEpisodeDetail(userID, projectID, episode.ID)
 }
 
 // addDramaEpisodeSource 写入新集；插入会给后续集改号，期间持有调度租约，不让一轮调度拿着旧集号派发作业或写标签。
-func (s *Service) addDramaEpisodeSource(projectID string, chapter *model.ProjectUnit, episode *model.DramaEpisode, placement *repository.DramaEpisodePlacement) error {
-	if placement == nil {
-		return s.repo.AddDramaEpisodeSource(projectID, chapter, episode, nil)
+func (s *Service) addDramaEpisodeSource(projectID string, chapter *model.ProjectUnit, episode *model.DramaEpisode, placement *repository.DramaEpisodePlacement, commit dramaStructureCommit, checks ...repository.DramaRevisionCheck) error {
+	if placement != nil {
+		release, err := s.lockDramaSchedule(projectID)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
-	release, err := s.lockDramaSchedule(projectID)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return s.repo.AddDramaEpisodeSource(projectID, chapter, episode, placement)
+	result := DramaStructureResult{ObjectType: "episode", ObjectID: episode.ID, EpisodeID: episode.ID, EpisodeIDs: []string{episode.ID}, ChapterIDs: []string{chapter.ID}}
+	return s.commitDramaStructure(projectID, result, checks, func(repo *repository.Repository) error {
+		return repo.AddDramaEpisodeSource(projectID, chapter, episode, placement, checks...)
+	}, commit)
 }
 
 // DeleteDramaEpisode 删除一集：剧本、分镜、剧情段、段视频与成片的版本和调度作业一并删除，后续集号前移一位；
 // 只属于这一集的原文退回原著目录的预留章节，之后可以重新加入制作。
 // 这一集生成过视频时 confirm 必须是“第 N 集”（不计空白），否则返回 409 drama_episode_confirm_required。
-func (s *Service) DeleteDramaEpisode(userID, projectID, episodeID, confirm string) error {
+func (s *Service) DeleteDramaEpisode(userID, projectID, episodeID, confirm string, requests ...DramaDeleteEditRequest) error {
+	var req DramaDeleteEditRequest
+	if len(requests) > 0 {
+		req = requests[0]
+	}
+	return s.deleteDramaEpisodeWithCommit(userID, projectID, episodeID, confirm, req, nil)
+}
+
+func (s *Service) deleteDramaEpisodeWithCommit(userID, projectID, episodeID, confirm string, req DramaDeleteEditRequest, commit dramaStructureCommit) error {
 	project, _, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return err
@@ -92,7 +115,7 @@ func (s *Service) DeleteDramaEpisode(userID, projectID, episodeID, confirm strin
 	if err != nil {
 		return err
 	}
-	err = s.deleteDramaEpisode(project.ID, strings.TrimSpace(episodeID), confirm)
+	err = s.deleteDramaEpisode(project.ID, strings.TrimSpace(episodeID), confirm, req, commit)
 	release()
 	if err != nil {
 		return err
@@ -102,7 +125,7 @@ func (s *Service) DeleteDramaEpisode(userID, projectID, episodeID, confirm strin
 	return nil
 }
 
-func (s *Service) deleteDramaEpisode(projectID, episodeID, confirm string) error {
+func (s *Service) deleteDramaEpisode(projectID, episodeID, confirm string, req DramaDeleteEditRequest, commit dramaStructureCommit) error {
 	episode, err := s.repo.DramaEpisode(projectID, episodeID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return NewAppError(http.StatusNotFound, "这一集不存在或已删除，请刷新后重试")
@@ -138,7 +161,23 @@ func (s *Service) deleteDramaEpisode(projectID, episodeID, confirm string) error
 			release = append(release, id)
 		}
 	}
-	err = s.repo.DeleteDramaEpisode(projectID, episode.ID, release, confirmed)
+	checks := []repository.DramaRevisionCheck{
+		{Kind: "production", ID: projectID, Expected: req.ExpectedProductionRevision},
+		{Kind: "episode", ID: episode.ID, Expected: req.ExpectedRevision},
+	}
+	productionRow, err := s.repo.DramaProduction(projectID)
+	if err == nil && !productionRow.PlanDone {
+		err = repository.ErrDramaPlanPending
+	}
+	if err == nil {
+		err = s.repo.ValidateDramaEpisodeDeletion(projectID, *episode, confirmed)
+	}
+	if err == nil {
+		result := DramaStructureResult{ObjectType: "episode", ObjectID: episode.ID, Deleted: true, ChapterIDs: release}
+		err = s.commitDramaStructure(projectID, result, checks, func(repo *repository.Repository) error {
+			return repo.DeleteDramaEpisode(projectID, episode.ID, release, confirmed, checks...)
+		}, commit)
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -153,7 +192,7 @@ func (s *Service) deleteDramaEpisode(projectID, episodeID, confirm string) error
 	case errors.Is(err, repository.ErrDramaEpisodeConfirmRequired):
 		return dramaEpisodeConfirmError(want, fmt.Sprintf("%s生成过分镜视频，删除后视频与成片无法恢复；请输入“%s”确认删除", want, want))
 	}
-	return err
+	return dramaEditRevisionError(projectID, err)
 }
 
 func dramaEpisodeConfirmError(confirmText, message string) *AppError {
@@ -204,7 +243,7 @@ func (s *Service) DramaChapterOutline(userID, projectID string) ([]DramaChapterR
 	}
 	result := make([]DramaChapterRef, 0, len(units))
 	for _, unit := range units {
-		result = append(result, DramaChapterRef{ID: unit.ID, Title: unit.Title, Position: unit.Position, WordCount: unit.WordCount, Reserved: unit.Status == model.ProjectUnitStatusReserved, EpisodeNumber: episodeByChapter[unit.ID]})
+		result = append(result, DramaChapterRef{ID: unit.ID, Revision: unit.Revision, Title: unit.Title, Position: unit.Position, WordCount: unit.WordCount, Reserved: unit.Status == model.ProjectUnitStatusReserved, EpisodeNumber: episodeByChapter[unit.ID]})
 	}
 	return result, nil
 }
@@ -212,6 +251,10 @@ func (s *Service) DramaChapterOutline(userID, projectID string) ([]DramaChapterR
 // ProduceDramaChapters 把预留的原著章节加入制作：按章节顺序建成新的集追加在末尾，调度循环随后为它们写剧本；
 // 这些章节里新出现的角色、道具与场景在写剧本时即时建档。暂停中的制作保持暂停。
 func (s *Service) ProduceDramaChapters(userID, projectID string, req ProduceDramaChaptersRequest) (ProduceDramaChaptersResult, error) {
+	return s.produceDramaChaptersWithCommit(userID, projectID, req, nil)
+}
+
+func (s *Service) produceDramaChaptersWithCommit(userID, projectID string, req ProduceDramaChaptersRequest, commit dramaStructureCommit) (ProduceDramaChaptersResult, error) {
 	project, productionRow, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return ProduceDramaChaptersResult{}, err
@@ -262,22 +305,56 @@ func (s *Service) ProduceDramaChapters(userID, projectID string, req ProduceDram
 	for _, unit := range chosen {
 		ids = append(ids, unit.ID)
 	}
-	if err := s.repo.ProduceDramaChapters(project.ID, ids, episodes); err != nil {
+	checks := []repository.DramaRevisionCheck{{Kind: "production", ID: projectID, Expected: req.ExpectedProductionRevision}}
+	if req.ExpectedChapters != nil {
+		versions := map[string]int64{}
+		for _, item := range req.ExpectedChapters {
+			if _, duplicate := versions[item.ID]; duplicate || !wanted[item.ID] || item.Revision < 0 {
+				return ProduceDramaChaptersResult{}, BadAuthRequest("章节版本与所选章节不一致")
+			}
+			versions[item.ID] = item.Revision
+		}
+		if len(versions) != len(ids) {
+			return ProduceDramaChaptersResult{}, BadAuthRequest("请提供所有已选章节的版本")
+		}
+		for _, id := range ids {
+			revision := versions[id]
+			checks = append(checks, repository.DramaRevisionCheck{Kind: "chapter", ID: id, Expected: &revision})
+		}
+	}
+	if !productionRow.PlanDone {
+		return ProduceDramaChaptersResult{}, BadAuthRequest("前面的章节还在分集规划，完成后再加入新的章节")
+	}
+	episodeIDs := make([]string, 0, len(episodes))
+	for _, episode := range episodes {
+		episodeIDs = append(episodeIDs, episode.ID)
+	}
+	structure := DramaStructureResult{ObjectType: "production", ObjectID: project.ID, EpisodeIDs: episodeIDs, ChapterIDs: ids}
+	if err := s.commitDramaStructure(projectID, structure, checks, func(repo *repository.Repository) error {
+		return repo.ProduceDramaChapters(project.ID, ids, episodes, checks...)
+	}, commit); err != nil {
 		if errors.Is(err, repository.ErrDramaPlanPending) {
 			return ProduceDramaChaptersResult{}, BadAuthRequest("前面的章节还在分集规划，完成后再加入新的章节")
 		}
 		if errors.Is(err, repository.ErrDramaChaptersChanged) {
 			return ProduceDramaChaptersResult{}, BadAuthRequest("章节状态已变化，请刷新后重试")
 		}
-		return ProduceDramaChaptersResult{}, err
+		return ProduceDramaChaptersResult{}, dramaEditRevisionError(projectID, err)
 	}
-	if err := s.reopenDrama(productionRow); err != nil {
-		return ProduceDramaChaptersResult{}, err
+	if commit == nil {
+		if err := s.reopenDrama(productionRow); err != nil {
+			return ProduceDramaChaptersResult{}, err
+		}
 	}
 	result := ProduceDramaChaptersResult{EpisodeIDs: make([]string, 0, len(episodes))}
 	for _, episode := range episodes {
 		result.EpisodeIDs = append(result.EpisodeIDs, episode.ID)
 	}
+	updatedProduction, err := s.repo.DramaProduction(projectID)
+	if err != nil {
+		return ProduceDramaChaptersResult{}, err
+	}
+	result.ProductionRevision = updatedProduction.Revision
 	return result, nil
 }
 
@@ -294,34 +371,52 @@ func (s *Service) UpdateDramaChapter(userID, projectID, chapterID string, req Up
 	if unit.Kind != model.ProjectUnitKindChapter {
 		return model.ProjectUnit{}, BadAuthRequest("只能修改原文章节")
 	}
+	if err := checkDramaReadRevision(projectID, "chapter", unit.ID, req.ExpectedRevision, unit.Revision); err != nil {
+		return model.ProjectUnit{}, err
+	}
+	fields, err := prepareDramaChapterFields(*unit, req)
+	if err != nil {
+		return model.ProjectUnit{}, err
+	}
+	if len(fields) == 0 {
+		return *unit, nil
+	}
+	if err := s.repo.UpdateDramaChapterSource(project.ID, unit.ID, fields, req.ExpectedRevision); err != nil {
+		return model.ProjectUnit{}, dramaEditRevisionError(projectID, err)
+	}
+	updated, err := s.repo.ProjectUnit(project.ID, unit.ID)
+	if err != nil {
+		return model.ProjectUnit{}, err
+	}
+	return *updated, nil
+}
+
+func prepareDramaChapterFields(unit model.ProjectUnit, req UpdateDramaChapterRequest) (map[string]any, error) {
 	fields := map[string]any{}
 	if req.Title != nil {
 		title := strings.TrimSpace(*req.Title)
 		if title == "" || utf8.RuneCountInString(title) > 200 {
-			return model.ProjectUnit{}, BadAuthRequest("章节标题需为 1 到 200 字")
+			return nil, BadAuthRequest("章节标题需为 1 到 200 字")
 		}
-		fields["title"], unit.Title = title, title
+		if title != unit.Title {
+			fields["title"] = title
+		}
 	}
 	if req.Text != nil {
 		text := strings.TrimSpace(strings.ReplaceAll(*req.Text, "\r\n", "\n"))
 		runes := utf8.RuneCountInString(text)
 		if runes == 0 {
-			return model.ProjectUnit{}, BadAuthRequest("原文不能为空")
+			return nil, BadAuthRequest("原文不能为空")
 		}
 		// 剧本提示词每章最多读取 ScriptSourceChapterRunes 字，超出部分的台词会丢失，所以修改后不能变得更长。
 		if limit := max(production.ScriptSourceChapterRunes, unit.WordCount); runes > limit {
-			return model.ProjectUnit{}, BadAuthRequest(fmt.Sprintf("原文 %d 字，超过单集上限 %d 字，请拆成多集", runes, limit))
+			return nil, BadAuthRequest(fmt.Sprintf("原文 %d 字，超过单集上限 %d 字，请拆成多集", runes, limit))
 		}
-		fields["source_text"], fields["word_count"] = text, runes
-		unit.SourceText, unit.WordCount = text, runes
+		if text != unit.SourceText {
+			fields["source_text"], fields["word_count"] = text, runes
+		}
 	}
-	if len(fields) == 0 {
-		return *unit, nil
-	}
-	if err := s.repo.UpdateDramaChapterSource(project.ID, unit.ID, fields); err != nil {
-		return model.ProjectUnit{}, err
-	}
-	return *unit, nil
+	return fields, nil
 }
 
 // UpdateDramaEpisode 修改集标题或素材类型；素材类型在下次重新改编时生效。
@@ -334,32 +429,55 @@ func (s *Service) UpdateDramaEpisode(userID, projectID, episodeID string, req Up
 	if err != nil {
 		return model.DramaEpisode{}, err
 	}
-	fields := map[string]any{}
-	if req.Title != nil {
-		title := strings.TrimSpace(*req.Title)
-		if title == "" || utf8.RuneCountInString(title) > 60 {
-			return model.DramaEpisode{}, BadAuthRequest("集标题需为 1 到 60 字")
-		}
-		fields["title"], episode.Title = title, title
+	if err := checkDramaReadRevision(projectID, "episode", episode.ID, req.ExpectedRevision, episode.Revision); err != nil {
+		return model.DramaEpisode{}, err
 	}
-	if req.SourceFormat != nil {
-		format := strings.TrimSpace(*req.SourceFormat)
-		if format != production.SourceNovel && format != production.SourceScript && format != production.SourceStoryboard {
-			return model.DramaEpisode{}, BadAuthRequest("素材类型无效")
-		}
-		fields["source_format"], episode.SourceFormat = format, format
+	fields, err := prepareDramaEpisodeFields(*episode, req)
+	if err != nil {
+		return model.DramaEpisode{}, err
 	}
 	if len(fields) == 0 {
 		return *episode, nil
 	}
-	if err := s.repo.UpdateDramaEpisodeMeta(episode.ID, fields); err != nil {
+	if err := s.repo.WithDramaEditRevisions(projectID, []repository.DramaRevisionCheck{{Kind: "episode", ID: episode.ID, Expected: req.ExpectedRevision}}, func(repo *repository.Repository) error { return repo.UpdateDramaEpisodeMeta(episode.ID, fields) }); err != nil {
+		return model.DramaEpisode{}, dramaEditRevisionError(projectID, err)
+	}
+	updated, err := s.repo.DramaEpisode(project.ID, episode.ID)
+	if err != nil {
 		return model.DramaEpisode{}, err
 	}
-	return *episode, nil
+	return *updated, nil
+}
+
+func prepareDramaEpisodeFields(episode model.DramaEpisode, req UpdateDramaEpisodeRequest) (map[string]any, error) {
+	fields := map[string]any{}
+	if req.Title != nil {
+		title := strings.TrimSpace(*req.Title)
+		if title == "" || utf8.RuneCountInString(title) > 60 {
+			return nil, BadAuthRequest("集标题需为 1 到 60 字")
+		}
+		if title != episode.Title {
+			fields["title"] = title
+		}
+	}
+	if req.SourceFormat != nil {
+		format := strings.TrimSpace(*req.SourceFormat)
+		if format != production.SourceNovel && format != production.SourceScript && format != production.SourceStoryboard {
+			return nil, BadAuthRequest("素材类型无效")
+		}
+		if format != episode.SourceFormat {
+			fields["source_format"] = format
+		}
+	}
+	return fields, nil
 }
 
 // InsertDramaShot 在指定镜头前或后插入一个空镜头，沿用其场景与出场角色，归入同一剧情段。
 func (s *Service) InsertDramaShot(userID, projectID, shotID string, req InsertDramaShotRequest) (model.DramaShot, error) {
+	return s.insertDramaShotWithCommit(userID, projectID, shotID, req, nil)
+}
+
+func (s *Service) insertDramaShotWithCommit(userID, projectID, shotID string, req InsertDramaShotRequest, commit dramaStructureCommit) (model.DramaShot, error) {
 	project, productionRow, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return model.DramaShot{}, err
@@ -390,17 +508,49 @@ func (s *Service) InsertDramaShot(userID, projectID, shotID string, req InsertDr
 		Scene: anchor.Scene, SceneCastID: anchor.SceneCastID, CastIDsJSON: firstNonEmpty(anchor.CastIDsJSON, "[]"), PropIDsJSON: "[]",
 		ShotSize: anchor.ShotSize, Camera: "固定", Transition: production.TransitionCut, DurationMs: settings.Storyboard.ShotMs(0, ""), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.checkDramaSegmentDuration(project.ID, productionRow, shot, shot.DurationMs); err != nil {
+	// An unstarted personal draft has no frozen execution/model contract yet.
+	// Keep its structural edits free; started projects retain duration admission.
+	freeDraft := commit != nil && s.UsesPlatformIdentity() && s.StudioNativeDraftsEnabled() && productionRow.Status == model.DramaStatusDraft
+	if !freeDraft {
+		if err := s.checkDramaSegmentDuration(project.ID, productionRow, shot, shot.DurationMs); err != nil {
+			return model.DramaShot{}, err
+		}
+	}
+	checks, err := s.dramaShotRevisionChecks(projectID, *anchor, req.ExpectedEpisodeRevision, req.ExpectedSegmentRevision, req.ExpectedSegmentID)
+	if err != nil {
 		return model.DramaShot{}, err
 	}
-	if err := s.repo.InsertDramaShot(shot); err != nil {
-		return model.DramaShot{}, err
+	result := dramaShotStructureResult(shot, checks, false)
+	if err := s.commitDramaStructure(projectID, result, checks, func(repo *repository.Repository) error {
+		if freeDraft {
+			status, err := repo.DramaProductionStatusForUpdate(projectID)
+			if err != nil {
+				return err
+			}
+			if status != model.DramaStatusDraft {
+				return NewAppError(409, "作品已开工，请刷新后按当前视频合同编辑")
+			}
+		}
+		return repo.InsertDramaShot(shot, checks...)
+	}, commit); err != nil {
+		return model.DramaShot{}, dramaEditRevisionError(projectID, err)
+	}
+	if commit != nil {
+		return shot, nil
 	}
 	return shot, s.reopenDrama(productionRow)
 }
 
 // DeleteDramaShot 删除一个镜头。剧情段的唯一镜头不能删，否则会改变分段与段间衔接。
-func (s *Service) DeleteDramaShot(userID, projectID, shotID string) error {
+func (s *Service) DeleteDramaShot(userID, projectID, shotID string, requests ...DramaDeleteEditRequest) error {
+	var req DramaDeleteEditRequest
+	if len(requests) > 0 {
+		req = requests[0]
+	}
+	return s.deleteDramaShotWithCommit(userID, projectID, shotID, req, nil)
+}
+
+func (s *Service) deleteDramaShotWithCommit(userID, projectID, shotID string, req DramaDeleteEditRequest, commit dramaStructureCommit) error {
 	project, productionRow, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return err
@@ -422,8 +572,18 @@ func (s *Service) DeleteDramaShot(userID, projectID, shotID string) error {
 	if inSegment <= 1 {
 		return BadAuthRequest("这是本剧情段唯一的镜头，删除会改变分段；可以改写它的内容，或重新改编本集")
 	}
-	if err := s.repo.DeleteDramaShot(*shot); err != nil {
+	checks, err := s.dramaShotRevisionChecks(projectID, *shot, req.ExpectedEpisodeRevision, req.ExpectedSegmentRevision, req.ExpectedSegmentID)
+	if err != nil {
 		return err
+	}
+	result := dramaShotStructureResult(*shot, checks, true)
+	if err := s.commitDramaStructure(projectID, result, checks, func(repo *repository.Repository) error {
+		return repo.DeleteDramaShot(*shot, checks...)
+	}, commit); err != nil {
+		return dramaEditRevisionError(projectID, err)
+	}
+	if commit != nil {
+		return nil
 	}
 	return s.reopenDrama(productionRow)
 }
@@ -431,12 +591,19 @@ func (s *Service) DeleteDramaShot(userID, projectID, shotID string) error {
 // SetDramaCastImage 用用户上传的图片作为参考图并锁定：之后不会被自动或批量重做覆盖，
 // 生成剧情段视频时这张图随请求发送，并在提示词里标明形象以它为准。
 func (s *Service) SetDramaCastImage(userID, projectID, castID string, req SetDramaCastImageRequest) (map[string]any, error) {
+	return s.setDramaCastImageWithCommit(userID, projectID, castID, req, nil)
+}
+
+func (s *Service) setDramaCastImageWithCommit(userID, projectID, castID string, req SetDramaCastImageRequest, commit dramaCastEditCommit) (map[string]any, error) {
 	project, productionRow, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return nil, err
 	}
 	cast, err := s.repo.DramaCast(project.ID, castID)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkDramaReadRevision(projectID, "cast", cast.ID, req.ExpectedRevision, cast.Revision); err != nil {
 		return nil, err
 	}
 	resourceID := strings.TrimSpace(req.ResourceID)
@@ -457,15 +624,10 @@ func (s *Service) SetDramaCastImage(userID, projectID, castID string, req SetDra
 	if source != "" && source != "upload" && source != "canvas" {
 		return nil, BadAuthRequest("参考图来源无效")
 	}
-	if cast.ImageResourceID == resource.ID && cast.ImageStatus == model.DramaMediaReady && cast.Locked {
+	unchanged := cast.ImageResourceID == resource.ID && cast.ImageStatus == model.DramaMediaReady && cast.Locked
+	if unchanged && commit == nil {
 		// 重复采用同一张图（双击、Agent 重放）不再新增版本，也不再让剧情段过期。
 		return map[string]any{"cast": cast, "affectedSegments": 0, "unchanged": true}, nil
-	}
-	// 排队中的生图不再需要；生成中的结果回写时槽位已是 ready，只会进版本记录，不会覆盖上传的图。
-	if err := s.repo.CancelQueuedDramaJobs(project.ID, func(db *gorm.DB) *gorm.DB {
-		return db.Where("cast_id = ? AND kind = ?", cast.ID, model.DramaJobCastImage)
-	}); err != nil {
-		return nil, err
 	}
 	take := &model.DramaTake{ID: newID(), ProjectID: project.ID, OwnerID: cast.ID, Kind: "cast", ResourceID: resource.ID, Prompt: dramaTakeUploadPrompt, CreatedAt: time.Now()}
 	if source == "canvas" {
@@ -474,61 +636,98 @@ func (s *Service) SetDramaCastImage(userID, projectID, castID string, req SetDra
 			take.TaskID, take.Prompt = task.ID, truncateRunes(firstNonEmpty(strings.TrimSpace(task.Prompt), dramaTakeCanvasPrompt), 2000)
 		}
 	}
-	if err := s.repo.CreateDramaTake(take); err != nil {
-		return nil, err
-	}
-	if err := s.repo.UpdateDramaCastFields(cast.ID, map[string]any{"image_resource_id": resource.ID, "image_status": model.DramaMediaReady, "image_version": gorm.Expr("image_version + 1"), "locked": true}); err != nil {
-		return nil, err
-	}
 	affected := 0
-	if req.RestyleSegments {
-		if affected, err = s.restyleDramaCastSegments(project.ID, cast.ID); err != nil {
+	if err := s.commitDramaCastEdit(projectID, *cast, []repository.DramaRevisionCheck{{Kind: "cast", ID: cast.ID, Expected: req.ExpectedRevision}}, !unchanged, func(repo *repository.Repository) error {
+		if unchanged {
+			return nil
+		}
+		if err := repo.CancelQueuedDramaJobs(project.ID, func(db *gorm.DB) *gorm.DB {
+			return db.Where("cast_id = ? AND kind = ?", cast.ID, model.DramaJobCastImage)
+		}); err != nil {
+			return err
+		}
+		if err := repo.CreateDramaTake(take); err != nil {
+			return err
+		}
+		if err := repo.UpdateDramaCastFields(cast.ID, map[string]any{"image_resource_id": resource.ID, "image_status": model.DramaMediaReady, "image_version": gorm.Expr("image_version + 1"), "locked": true}); err != nil {
+			return err
+		}
+		if req.RestyleSegments {
+			affected, err = restyleDramaCastSegments(repo, project.ID, cast.ID)
+		}
+		return err
+	}, commit); err != nil {
+		return nil, dramaEditRevisionError(projectID, err)
+	}
+	if commit == nil {
+		if err := s.reopenDrama(productionRow); err != nil {
 			return nil, err
 		}
-	}
-	if err := s.reopenDrama(productionRow); err != nil {
-		return nil, err
 	}
 	updated, err := s.repo.DramaCast(project.ID, cast.ID)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"cast": updated, "affectedSegments": affected}, nil
+	return map[string]any{"cast": updated, "affectedSegments": affected, "unchanged": unchanged}, nil
 }
 
-// dramaDialogueCheck 逐句核对原文台词是否出现在镜头台词里。章节被多集共用时无法确定哪些台词属于本集，不做核对。
-func (s *Service) dramaDialogueCheck(projectID string, episode *model.DramaEpisode, chapters []model.ProjectUnit, shots []model.DramaShot) (*DramaDialogueCheck, error) {
+// dramaDialogueCheck 核对小说入选台词的出处，或剧本和分镜的全文台词。忠实转录共用章节时无法归集。
+func (s *Service) dramaDialogueCheck(projectID string, episode *model.DramaEpisode, chapters []model.ProjectUnit, shots []model.DramaShot, casts []model.DramaCast) (*DramaDialogueCheck, error) {
 	if len(shots) == 0 || len(chapters) == 0 {
 		return nil, nil
 	}
-	episodes, err := s.repo.DramaEpisodes(projectID)
-	if err != nil {
-		return nil, err
+	dialogues := make([]production.DialogueLine, 0, len(shots))
+	for _, shot := range shots {
+		dialogues = append(dialogues, production.DialogueLine{Speaker: shot.Speaker, Text: shot.Dialogue})
 	}
-	mine := map[string]bool{}
-	for _, id := range decodeStringList(episode.ChapterIDsJSON) {
-		mine[id] = true
-	}
-	for _, other := range episodes {
-		if other.ID == episode.ID {
-			continue
+	characters := dramaKindIndex(casts, "character")
+	check := &DramaDialogueCheck{Mode: "transcription"}
+	if production.NormalizeSourceFormat(episode.SourceFormat) == production.SourceNovel {
+		texts := make([]string, len(chapters))
+		for index, chapter := range chapters {
+			texts[index] = chapter.SourceText
 		}
-		for _, id := range decodeStringList(other.ChapterIDsJSON) {
-			if mine[id] {
-				return nil, nil
+		if episode.NovelDialogueMode == production.NovelDialogueAdapted {
+			check.Mode = production.NovelDialogueAdapted
+			adapted := make([]production.ScriptShot, len(shots))
+			for index, shot := range shots {
+				adapted[index] = production.ScriptShot{Speaker: shot.Speaker, Dialogue: shot.Dialogue, SourceQuote: shot.SourceQuote}
+			}
+			check.SourceLines, check.Missing = production.CheckAdaptedDialogueSources(texts, adapted)
+		} else {
+			check.Mode = production.NovelDialogueVerbatim
+			check.SourceLines, check.Missing = production.CheckNovelDialogue(texts, dialogues, characters)
+		}
+	} else {
+		episodes, err := s.repo.DramaEpisodes(projectID)
+		if err != nil {
+			return nil, err
+		}
+		mine := map[string]bool{}
+		for _, id := range decodeStringList(episode.ChapterIDsJSON) {
+			mine[id] = true
+		}
+		for _, other := range episodes {
+			if other.ID == episode.ID {
+				continue
+			}
+			for _, id := range decodeStringList(other.ChapterIDsJSON) {
+				if mine[id] {
+					return nil, nil
+				}
 			}
 		}
+		var lines []production.DialogueLine
+		for _, chapter := range chapters {
+			source, err := production.SourceDialogueLines(chapter.SourceText, episode.SourceFormat)
+			if err != nil {
+				return &DramaDialogueCheck{Issue: chapter.Title + "：" + err.Error(), Missing: []string{}}, nil
+			}
+			lines = append(lines, source...)
+		}
+		check.SourceLines, check.Missing = len(lines), production.MissingDialogue(lines, dialogues, characters)
 	}
-	lines := []string{}
-	for _, chapter := range chapters {
-		lines = append(lines, production.SourceDialogueLines(truncateRunes(chapter.SourceText, production.ScriptSourceChapterRunes), episode.SourceFormat)...)
-	}
-	dialogues := make([]string, 0, len(shots))
-	for _, shot := range shots {
-		dialogues = append(dialogues, shot.Dialogue)
-	}
-	missing := production.MissingDialogue(lines, dialogues)
-	check := &DramaDialogueCheck{SourceLines: len(lines), MissingCount: len(missing), Missing: missing}
+	check.MissingCount = len(check.Missing)
 	if len(check.Missing) > 30 {
 		check.Missing = check.Missing[:30]
 	}

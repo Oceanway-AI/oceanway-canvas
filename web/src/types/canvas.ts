@@ -305,6 +305,20 @@ export type CanvasModelParameters = {
 };
 
 export type CanvasNodeMetadata = {
+    /** Asset card is a presentation frame; its image children retain their business/reference IDs. */
+    dramaAssetCard?: { projectId: string; castId: string; selectedCastId: string; memberIds: string[] };
+    dramaPresentationKey?: string;
+    /** 业务文字的身份与最后已保存基线；布局不参与业务更新。 */
+    dramaBinding?: {
+        projectId: string;
+        kind: "cast" | "segment" | "shots" | "chapter" | "episode";
+        id: string;
+        episodeId?: string;
+        index?: number;
+        field: "name" | "appearance" | "description" | "imagePrompt" | "videoPrompt" | "shots" | "sourceText" | "title" | "imageResourceId" | "videoResourceId";
+        revision: number;
+        baseline: string;
+    };
     agentDraftRunId?: string;
     platformOutputIndex?: number;
     platformOutputRequest?: string;

@@ -211,7 +211,7 @@ func testStudioPiRuntimeToolRoundTrip(t *testing.T, media bool) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.MediaRecovery{Version: "oceanway.media-request.v1", RequestID: strings.TrimPrefix(r.URL.Path, "/internal/relay/media-requests/"), Status: "FAILURE", NoExecution: true}})
 		case rejectedID != "" && r.URL.Path == "/internal/relay/text-requests/"+rejectedID:
 			rejectionReads++
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.TextRecovery{Version: "oceanway.text-request.v1", RequestID: rejectedID, TaskID: "text_fixture", Protocol: "openai-chat", Fingerprint: rejectedFingerprint, Status: "failed"}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.TextRecovery{Version: "oceanway.text-request.v1", RequestID: rejectedID, TaskID: "text_fixture", Protocol: "openai-chat", Fingerprint: rejectedFingerprint, Status: "failed", Failure: &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}}})
 		case r.URL.Path == "/internal/relay/chat/completions":
 			if r.Header.Get("X-Platform-Execution-Authorization") != "exa_native_pi" || r.Header.Get("Cookie") != "" {
 				t.Error("incorrect Pi worker authority")

@@ -111,6 +111,14 @@ export function ensureMediaNodeMinimumSize(node: CanvasNodeData) {
     const title = node.title === "New Generation" ? "图片" : node.title === "Video" ? "视频" : node.title;
     if (node.type === CanvasNodeType.Image) {
         const metadata = node.metadata;
+        // Segment references are cards. The resource's natural dimensions belong to the thumbnail inside the card.
+        const segmentCard = node.parentId && !metadata?.dramaBinding && (metadata?.dramaRef?.kind === "cast" || metadata?.dramaPresentationKey?.startsWith("segment:"));
+        if (segmentCard && node.width > 0 && node.height > 0) return node;
+        // An edit's requested output ratio is independent of its saved canvas frame.
+        if (metadata?.generationMode === "image" && metadata.generationType === "edit" && metadata.status === "idle"
+            && !metadata.content && !metadata.storageKey && node.width > 0 && node.height > 0) {
+            return title === node.title ? node : { ...node, title };
+        }
         // 手动尺寸、自由拉伸及锁定布局必须跨保存和重载保持不变。
         if (metadata?.manualSize || metadata?.freeResize || metadata?.locked) return title === node.title ? node : { ...node, title };
         const natural = metadata?.naturalWidth && metadata.naturalHeight

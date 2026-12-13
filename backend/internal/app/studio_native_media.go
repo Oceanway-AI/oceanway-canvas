@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
+	"strconv"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platformintegration"
+	"yingce/backend/internal/production"
 )
 
 func studioNativeSpecifications(input canvasGenerationInput, selected platformintegration.ModelSelection) (map[string]any, error) {
@@ -118,7 +120,50 @@ func (s *Service) studioNativeMediaBody(ctx context.Context, userID string, req 
 	if err != nil {
 		return nil, err
 	}
-	return studioNativeResolvedBody(req.Prompt, selected, values, refs)
+	prompt, err := studioNativeDramaPrompt(req.Prompt, input)
+	if err != nil {
+		return nil, err
+	}
+	return studioNativeResolvedBody(prompt, selected, values, refs)
+}
+
+// Preserve the native OAC asset labels when a tail is inserted ahead of the
+// reference images. Frame-only slots do not participate in image numbering.
+func studioNativeDramaPrompt(prompt string, input canvasGenerationInput) (string, error) {
+	raw, exists := input.Metadata[dramaReferenceBindingsKey]
+	if !exists {
+		return prompt, nil
+	}
+	encoded, err := json.Marshal(raw)
+	var bindings []dramaReferenceBinding
+	if err != nil || json.Unmarshal(encoded, &bindings) != nil {
+		return "", BadAuthRequest("短剧参考图编号无效")
+	}
+	byID := map[string]string{}
+	index := 0
+	for _, ref := range input.ReferenceImages {
+		if ref.Role == "first_frame" || ref.Role == "last_frame" || ref.Role == "mask" {
+			continue
+		}
+		index++
+		if ref.ID == "" || byID[ref.ID] != "" {
+			return "", BadAuthRequest("短剧参考图身份不唯一")
+		}
+		byID[ref.ID] = "参考图" + strconv.Itoa(index)
+	}
+	replacements := map[string]string{}
+	for _, binding := range bindings {
+		token := byID[binding.MediaID]
+		if token == "" {
+			return "", BadAuthRequest("短剧提示词引用未发送的图片")
+		}
+		replacements[binding.Label] = token
+	}
+	prompt = production.RewriteReferenceTokens(prompt, replacements)
+	if tail := replacements[dramaTailReferenceLabel]; tail != "" {
+		prompt = strings.ReplaceAll(prompt, dramaTailReferenceLabel, tail)
+	}
+	return prompt, nil
 }
 
 func studioNativeResolvedBody(prompt string, selected platformintegration.ModelSelection, values map[string]any, refs []studioNativeReferenceResource) ([]byte, error) {

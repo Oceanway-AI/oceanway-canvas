@@ -36,6 +36,7 @@ export const zhCN = {
             manage: "工作台管理",
         },
         sidebar: {
+            drama: "Drama 工作台",
             home: "创作",
             projects: "短剧制作",
             ecommerce: "电商 Agent",
@@ -59,6 +60,7 @@ export const zhCN = {
             tasks: "历史",
         },
         pageTitles: {
+            drama: "Drama",
             home: "创作",
             projects: "短剧制作",
             canvas: "自由画布",

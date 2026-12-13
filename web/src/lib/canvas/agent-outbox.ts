@@ -6,6 +6,7 @@
 // 每条排队消息都是一轮新的计费，不能在用户没看着的时候自动续发。
 
 import type { AgentPermissionMode, AgentReasoningMode, AgentRun } from "@/services/api/agent";
+import { agentPageContextKey, isAgentPageContext, type DramaAgentPageContext } from "@/lib/agent-page-context";
 import { canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 
 export const AGENT_OUTBOX_MAX_ITEMS = 5;
@@ -39,6 +40,7 @@ export type AgentOutboxItem = {
     requiresVision?: boolean;
     /** 入队时所在画布，空串表示平台级对话。 */
     canvasId: string;
+    pageContext?: DramaAgentPageContext;
     /** 入队时的选区快照，最多 8 个。 */
     focusNodeIds: string[];
     focusNodeOmittedCount: number;
@@ -194,6 +196,7 @@ export function reconcileAgentOutbox(outbox: AgentOutbox, sentMessageIds: Readon
 }
 
 export type AgentOutboxDispatchContext = {
+    pageContext?: DramaAgentPageContext;
     /** 历史、提交记录、队列和偏好快照都已读到，账号没有切换。 */
     ready: boolean;
     /** 正在提交新一轮，或有结果待确认的提交。 */
@@ -226,12 +229,12 @@ export function agentOutboxDispatchBlocker(outbox: AgentOutbox, ctx: AgentOutbox
     if (!ctx.connected) return "offline";
     if (ctx.canvasBusy) return "canvas_busy";
     // 离开了入队时的画布：回到原画布自动继续，或由用户对单条选择「在此页面发送」。
-    if (head.canvasId !== ctx.canvasId) return "scope_changed";
+    if (head.canvasId !== ctx.canvasId || agentPageContextKey(head.pageContext) !== agentPageContextKey(ctx.pageContext)) return "scope_changed";
     return null;
 }
 
 export type AgentOutboxInterjectContext = {
-    run: (RunState & { canvasId?: string }) | null;
+    run: (RunState & { canvasId?: string; pageContext?: DramaAgentPageContext }) | null;
     connected: boolean;
     stopping: boolean;
     canvasBusy: boolean;
@@ -239,9 +242,10 @@ export type AgentOutboxInterjectContext = {
 };
 
 /** 这一条现在能不能插进当前轮；返回不能的原因，用于按钮提示。 */
-export function agentOutboxInterjectBlocker(item: Pick<AgentOutboxItem, "text" | "status" | "requiresVision"> & { canvasId?: string }, ctx: AgentOutboxInterjectContext): string | null {
+export function agentOutboxInterjectBlocker(item: Pick<AgentOutboxItem, "text" | "status" | "requiresVision"> & { canvasId?: string; pageContext?: DramaAgentPageContext }, ctx: AgentOutboxInterjectContext): string | null {
     if (ctx.stopping) return "正在停止本轮";
     if (!agentRunAcceptsInterjection(ctx.run)) return "本轮已结束，可作为下一轮发送";
+    if (agentPageContextKey(item.pageContext || null) !== agentPageContextKey(ctx.run?.pageContext || null)) return "这条消息的作品或选区已改变，将作为下一轮发送";
     // 在画布 B 写的消息不能插进画布 A 正在运行的这一轮，否则会改动另一个画布（#881）。
     if (item.canvasId && ctx.run?.canvasId && item.canvasId !== ctx.run.canvasId) return "这条写在另一个画布上，不能插进原画布正在运行的这一轮；回到原画布插话，或等本轮结束后在此页面发送";
     if (ctx.canvasBusy) return "画布上有别的 Agent 在运行";
@@ -320,6 +324,7 @@ function isOutboxItem(value: unknown): value is AgentOutboxItem {
         item.id.length <= 120 &&
         typeof item.text === "string" &&
         typeof item.canvasId === "string" &&
+        (item.pageContext === undefined || (isAgentPageContext(item.pageContext) && item.pageContext.kind === "drama")) &&
         stringArray(item.focusNodeIds) &&
         typeof item.focusNodeOmittedCount === "number" &&
         isRunSettings(item.settings) &&

@@ -7,6 +7,7 @@ import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { buildCanvasMediaDownloadFileName, canDownloadCanvasNodeMedia, isCanvasMediaCompositePending } from "@/lib/canvas/canvas-media-download";
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
+import { updateDramaMediaPrompt } from "@/lib/canvas/drama-live-binding";
 import { applyBatchPrimaryImage, applyNodeConfigPatch } from "@/lib/canvas/canvas-project-domain";
 import { resetGenerationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { CONTENT_MODERATION_ERROR_CODE, isContentModerationError } from "@/lib/generation-error";
@@ -175,7 +176,7 @@ export function useCanvasNodeEditor({
         if (!node || node.metadata?.locked) return false;
         if (prompt === (node.metadata?.composerContent ?? node.metadata?.prompt ?? "")) return true;
         if (!canvasEditLeases.input(canvasId, nodeId)) return false;
-        setNodes((current) => current.map((node) => {
+        setNodes((current) => updateDramaMediaPrompt(current.map((node) => {
             if (node.id !== nodeId) return node;
             const previousPrompt = node.metadata?.composerContent ?? node.metadata?.prompt ?? "";
             const promptChanged = prompt !== previousPrompt;
@@ -187,7 +188,7 @@ export function useCanvasNodeEditor({
                 metadata,
                 clearPromptTemplate: promptChanged && Boolean(metadata?.promptTemplateOperation),
             });
-        }));
+        }), nodeId, prompt));
         return true;
     }, [canvasId, nodesRef, setNodes]);
 
@@ -197,7 +198,8 @@ export function useCanvasNodeEditor({
         const changesPrompt = (["prompt", "composerContent"] as const).some((key) => Object.hasOwn(patch, key) && patch[key] !== target.metadata?.[key]);
         if (changesPrompt && (target.metadata?.locked || !canvasEditLeases.input(canvasId, nodeId))) return false;
         setNodes((current) => {
-            const next = current.map((node) => (node.id === nodeId ? applyNodeConfigPatch(node, patch) : node));
+            const patched = current.map((node) => (node.id === nodeId ? applyNodeConfigPatch(node, patch) : node));
+            const next = changesPrompt ? updateDramaMediaPrompt(patched, nodeId, patch.composerContent ?? patch.prompt ?? "") : patched;
             // 生成入口读取 nodesRef；同步写入，避免刚修改工作流比例就立即生成时仍提交旧值。
             nodesRef.current = next;
             return next;

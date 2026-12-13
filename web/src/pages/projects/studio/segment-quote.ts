@@ -1,4 +1,4 @@
-import { dramaChoiceKey, dramaChoiceToModel } from "@/lib/drama/model-choice";
+import { dramaChoiceKey, dramaChoiceToModel, dramaVideoResolutionValue } from "@/lib/drama/model-choice";
 import { modelCompatibilityError, type ModelRequirements } from "@/lib/model-selection";
 import type { DramaModelChoice, DramaModelOption, DramaSegmentRequest } from "@/services/api/drama";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
@@ -13,20 +13,24 @@ const PLAIN_RESOLUTION = /^\d+p$/;
  */
 export function dramaSegmentVideoRequirements(request: DramaSegmentRequest, option: DramaModelOption | undefined, changed: boolean, videoResolution?: string): ModelRequirements | undefined {
     if (!request.operation || request.seconds <= 0) return undefined;
+    const hasTail = Boolean(request.firstFrameResourceId || request.firstFramePending);
+    // 换模型后，尾帧角色和请求模式由新协议决定。旧预演的模式不能拦截新模型。
+    if (changed && hasTail) return undefined;
     // 换了模型时服务端会按新模型重新换算分辨率；用横竖标签（如 768p竖）表达画幅的模型前端算不准，不判定。
     const resolutions = option?.videoResolutions || [];
     if (changed && !(resolutions.length && resolutions.every((value) => PLAIN_RESOLUTION.test(videoResolutionComparisonKey(value))))) return undefined;
-    const resolution = (changed ? "" : request.resolution) || videoResolution || option?.defaultVideoResolution || "";
+    // 新模型给不出作品分辨率时按模型默认提交，报价也用同一个默认档，不能用旧分辨率的价格档。
+    const supported = dramaVideoResolutionValue(option, videoResolution);
+    const resolution = changed ? supported || option?.defaultVideoResolution || "" : request.resolution || supported || option?.defaultVideoResolution || "";
     const generateAudio = changed ? option?.generateAudio : request.generateAudio;
     if (!resolution || generateAudio === undefined) return undefined;
-    // 首帧与随请求发送的参考图都作为图片输入，口径与服务端一致。
-    const imageCount = request.references.filter((reference) => reference.sent).length + (request.firstFrameResourceId || request.firstFramePending ? 1 : 0);
+    const imageCount = request.references.filter((reference) => reference.sent).length + (hasTail ? 1 : 0);
     return {
         capability: "video",
         input: { textCount: 1, imageCount, videoCount: 0, audioCount: 0, characterCount: 0 },
         videoOperation: request.operation,
         videoSeconds: String(request.seconds),
-        options: { vquality: resolution, videoGenerateAudio: generateAudio },
+        options: { size: request.size || request.aspectRatio, vquality: resolution, videoGenerateAudio: generateAudio },
     };
 }
 

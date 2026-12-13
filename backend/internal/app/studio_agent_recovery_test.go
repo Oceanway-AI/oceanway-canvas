@@ -171,6 +171,7 @@ func studioAgentVisionVerifiedPixels(t *testing.T, policyOnly bool) {
 		selected.ImageInputPolicy.MaxSourceImageBytes = int64(len(pixels))
 	}
 	materials := s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: "exa_vision"})
+	req.Input["textOptions"] = map[string]any{"maxOutputTokens": 4096}
 	for _, protocol := range []platformclient.TextProtocol{platformclient.ChatCompletions, platformclient.Responses, platformclient.Messages} {
 		selected.TextProtocol = protocol
 		body, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected)
@@ -182,7 +183,7 @@ func studioAgentVisionVerifiedPixels(t *testing.T, policyOnly bool) {
 		t.Fatal("vision did not resolve original pixels")
 	}
 	ordinary := req
-	ordinary.Input = map[string]any{"config": req.Input["config"], "referenceImages": req.Input["referenceImages"]}
+	ordinary.Input = map[string]any{"config": req.Input["config"], "referenceImages": req.Input["referenceImages"], "textOptions": map[string]any{"maxOutputTokens": 4096}}
 	for _, protocol := range []platformclient.TextProtocol{platformclient.ChatCompletions, platformclient.Responses, platformclient.Messages} {
 		selected.TextProtocol = protocol
 		body, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, ordinary, selected)
@@ -242,5 +243,26 @@ func TestStudioAgentDeclaredOutputLimit(t *testing.T) {
 	req.Input["textOptions"] = map[string]any{"maxOutputTokens": 200001}
 	if _, err := studioTextBody(req, selected); err == nil {
 		t.Fatal("published output limit exceeded")
+	}
+	delete(req.Input, "textOptions")
+	body, err := studioTextBody(req, selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire map[string]any
+	if err := json.Unmarshal(body, &wire); err != nil || wire["max_output_tokens"] != float64(200000) {
+		t.Fatalf("default did not use published limit: %s %v", body, err)
+	}
+	selected.TextCapability = nil
+	body, err = studioTextBody(req, selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "max_output_tokens") {
+		t.Fatal("undeclared limit fabricated")
+	}
+	selected.TextProtocol = platformclient.Messages
+	if _, err := studioTextBody(req, selected); err == nil {
+		t.Fatal("Messages accepted missing required output allowance")
 	}
 }

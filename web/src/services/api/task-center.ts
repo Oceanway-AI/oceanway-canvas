@@ -134,6 +134,8 @@ export type TaskLog = {
 export type CreateTaskInput = {
     commandId?: string;
     platform?: {
+        nativePaidConfirmed?: boolean;
+        nativePriceReceipt?: { points: string; expiresAt: number; binding: string };
         mediaGenerationV1?: boolean;
         expectedUserId?: string;
         workspaceId?: string;

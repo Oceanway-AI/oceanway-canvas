@@ -30,7 +30,7 @@ const ecommerceCustomStyleTimeout = 25 * time.Second
 // SelectEcommerceCreativeStyle confirms the user's final style. A preset or a
 // typed style is added to the recommendation as a new direction with its own
 // strategy, so planning reads it exactly like a recommended direction.
-func (s *Service) SelectEcommerceCreativeStyle(ctx context.Context, userID, recommendationID string, choice EcommerceStyleChoice) (*EcommerceCreativeDirectionSelection, error) {
+func (s *Service) SelectEcommerceCreativeStyle(ctx context.Context, userID, recommendationID string, choice EcommerceStyleChoice, expanders ...func(any, *ecommerceagent.Recommendation) (ecommerceagent.Recommendation, error)) (*EcommerceCreativeDirectionSelection, error) {
 	if err := s.RequireFeature(FeatureEcommerce); err != nil {
 		return nil, err
 	}
@@ -123,7 +123,16 @@ func (s *Service) SelectEcommerceCreativeStyle(ctx context.Context, userID, reco
 			copied := *hint
 			reference = &copied
 		}
-		rec = s.ecommerceCustomStyle(ctx, userID, base.Strategy["brief"], choice.Name, choice.Description, reference, rec)
+		if len(expanders) > 0 {
+			rec, err = expanders[0](base.Strategy["brief"], reference)
+			if err != nil {
+				return nil, err
+			}
+		} else if s.UsesPlatformIdentity() {
+			return nil, BadAuthRequest("请通过平台风格任务保存自定义风格")
+		} else {
+			rec = s.ecommerceCustomStyle(ctx, userID, base.Strategy["brief"], choice.Name, choice.Description, reference, rec)
+		}
 	}
 	rec.ID, rec.Pages, rec.AspectRatio, rec.NeedText = id, shared.Pages, shared.AspectRatio, shared.NeedText
 	ecommerceagent.RepairStyleRecommendation(&rec)

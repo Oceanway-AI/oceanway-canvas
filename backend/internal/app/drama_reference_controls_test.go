@@ -2,17 +2,101 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/production"
+	"yingce/backend/internal/repository"
 )
+
+func TestDramaReferenceReorderPreservesManualPromptAssetIdentity(t *testing.T) {
+	svc, fake := newDramaTestService(t)
+	summary := createTestDrama(t, svc, DramaReviewSample)
+	project := summary.Project.ID
+	runDramaTicks(t, svc, project, 24)
+	summary, err := svc.DramaSummary("usr-drama", project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episode := summary.Episodes[0].ID
+	first, second := fake.resource("usr-drama", "image", "image/png"), fake.resource("usr-drama", "image", "image/png")
+	images := []model.DramaReferenceImage{{ResourceID: first, Name: "同名.png"}, {ResourceID: second, Name: "同名.png"}}
+	empty := []string{}
+	prompt := "参考图1拿起纸条，参考图2保持原位。"
+	if err := svc.UpdateDramaSegment("usr-drama", project, episode, 0, UpdateDramaSegmentRequest{ReferenceCastIDs: &empty, ReferenceImages: &images, VideoPromptOverride: &prompt}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := svc.repo.DramaSegments(episode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := rows[0]
+	reordered := []model.DramaReferenceImage{images[1], images[0]}
+	if err := svc.UpdateDramaSegment("usr-drama", project, episode, 0, UpdateDramaSegmentRequest{ReferenceImages: &reordered}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.repo.DramaSegments(episode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := rows[0]
+	if after.VideoPromptOverride != "参考图2拿起纸条，参考图1保持原位。" || after.Revision != before.Revision+1 {
+		t.Fatalf("one atomic edit must retain image identities: before=%+v after=%+v", before, after)
+	}
+	if err := svc.repo.SaveDramaSegmentEdits(before, map[string]any{"video_prompt_override": "过期写入"}); !errors.Is(err, repository.ErrDramaSegmentEditConflict) {
+		t.Fatalf("stale remap must not overwrite a newer selection: %v", err)
+	}
+	removed := []model.DramaReferenceImage{images[0]}
+	if err := svc.UpdateDramaSegment("usr-drama", project, episode, 0, UpdateDramaSegmentRequest{ReferenceImages: &removed}); err == nil || !strings.Contains(err.Error(), "请先修改正文") {
+		t.Fatalf("removing an asset used by a manual prompt must be rejected: %v", err)
+	}
+	rows, err = svc.repo.DramaSegments(episode)
+	if err != nil || rows[0].Revision != after.Revision || rows[0].ReferenceImagesJSON != after.ReferenceImagesJSON || rows[0].VideoPromptOverride != after.VideoPromptOverride {
+		t.Fatalf("failed removal must leave references and prompt unchanged: %+v %v", rows, err)
+	}
+	corrected := "参考图1拿起纸条。"
+	if err := svc.UpdateDramaSegment("usr-drama", project, episode, 0, UpdateDramaSegmentRequest{ReferenceImages: &removed, VideoPromptOverride: &corrected}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.repo.DramaSegments(episode)
+	if err != nil || rows[0].VideoPromptOverride != corrected {
+		t.Fatalf("explicit replacement prompt uses the new reference selection: %+v %v", rows, err)
+	}
+}
+
+func TestDramaReferenceRemapUsesCastIDsAndRejectsUnknownTokens(t *testing.T) {
+	before := []DramaSegmentReference{{CastID: "hero", Label: "参考图1", Name: "同名"}, {CastID: "room", Label: "参考图2", Name: "同名"}}
+	after := []DramaSegmentReference{{CastID: "room", Label: "参考图1", Name: "同名"}, {CastID: "hero", Label: "参考图2", Name: "同名"}}
+	got, err := remapDramaSegmentPromptReferences("@参考图1进入参考图 2。", before, after, nil)
+	if err != nil || got != "参考图2进入参考图1。" {
+		t.Fatalf("same names must be resolved by cast ID: %q %v", got, err)
+	}
+	if _, err := remapDramaSegmentPromptReferences("参考图3进入。", before, after, nil); err == nil {
+		t.Fatal("unknown references cannot become silently bound to newly added assets")
+	}
+}
+
+func TestDramaLookSwapPreservesManualPrompt(t *testing.T) {
+	casts := map[string]model.DramaCast{"base": {ID: "base", Kind: "character"}, "night": {ID: "night", ParentID: "base", Kind: "character"}, "other": {ID: "other", Kind: "character"}}
+	before := []DramaSegmentReference{{CastID: "base", Label: "参考图1"}}
+	after := []DramaSegmentReference{{CastID: "night", Label: "参考图1"}}
+	prompt := "参考图1穿过街道。"
+	got, err := remapDramaSegmentPromptReferences(prompt, before, after, casts)
+	if err != nil || got != prompt {
+		t.Fatalf("look swap lost manual text: %q %v", got, err)
+	}
+	after[0].CastID = "other"
+	if _, err := remapDramaSegmentPromptReferences(prompt, before, after, casts); err == nil {
+		t.Fatal("unrelated character replaced without editing prompt")
+	}
+}
 
 func TestDramaSegmentReferenceControls(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	video := dramaVideoFixture()
-	video.References.MaxAudios, video.References.MaxAudioDuration = 1, 15
+	video.References.MaxAudios, video.References.MaxTotalAudioDuration = 1, ptr(15)
 	setDramaVideoCapability(t, svc, fake, video)
 	summary := createTestDrama(t, svc, DramaReviewSample)
 	project := summary.Project.ID
@@ -120,8 +204,9 @@ func TestDramaManualAudioSubmission(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	sample := fake.resource("usr-drama", "audio", "audio/wav")
 	casts := map[string]model.DramaCast{"hero": {ID: "hero", Kind: "character", Name: "主角", VoiceSampleResourceID: sample}}
+	preparation := dramaSegmentPreparation{resource: svc.repo.Resource, speakerIndex: dramaSpeakerIndex(casts)}
 	request := DramaSegmentRequest{Operation: "reference_to_video"}
-	media, err := svc.dramaSegmentAudioReferences(&request, dramaVideoProfile{MaxAudios: 1}, nil, casts, true, `["hero"]`)
+	media, err := preparation.audioReferences(&request, dramaVideoProfile{MaxAudios: 1}, nil, casts, true, `["hero"]`)
 	if err != nil || len(media) != 1 || !request.AudioReferences[0].Sent {
 		t.Fatalf("manual voices can include non-speakers: %+v %v", request, err)
 	}
@@ -130,7 +215,7 @@ func TestDramaManualAudioSubmission(t *testing.T) {
 		t.Fatal("selected sample must reach provider input")
 	}
 	request = DramaSegmentRequest{Operation: "reference_to_video"}
-	media, err = svc.dramaSegmentAudioReferences(&request, dramaVideoProfile{MaxAudios: 1}, []model.DramaShot{{Speaker: "主角", Dialogue: "你好"}}, casts, true, `[]`)
+	media, err = preparation.audioReferences(&request, dramaVideoProfile{MaxAudios: 1}, []model.DramaShot{{Speaker: "主角", Dialogue: "你好"}}, casts, true, `[]`)
 	if err != nil || len(media) != 0 {
 		t.Fatalf("manual off must override dialogue: %+v %v", media, err)
 	}

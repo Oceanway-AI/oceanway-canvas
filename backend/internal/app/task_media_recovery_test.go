@@ -75,6 +75,10 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 	defer server.Close()
 	config := providerConfig{BaseURL: server.URL}
 	task := seedMediaTask(t, db, config)
+	task.PlatformProduct = "drama"
+	if err := db.Save(task).Error; err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.WithValue(withProviderAnalytics(context.Background(), s, *task), mediaExecutionTaskKey{}, *task)
 	_, handled, failure := recoverProtocolMedia(ctx, config, "image", []protocol.MediaReference{{URL: server.URL + "/result?token=private-test-token"}})
 	if !handled || failure == nil {
@@ -122,6 +126,9 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 	}
 	if len(assets) != 1 || !strings.HasPrefix(assets[0].ID, "generation_") {
 		t.Fatalf("assets: %+v", assets)
+	}
+	if _, total, err := s.repo.UserAssetsPage(task.UserID, 1, 20, repository.UserAssetPageFilter{HomeSite: "drama"}); err != nil || total != 1 {
+		t.Fatalf("recovered output missing from original site's library: total=%d err=%v", total, err)
 	}
 	if err := restarted.registerRecoveredMediaAssets(*completed); err != nil {
 		t.Fatal(err)

@@ -3,9 +3,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { StudioRouteBoundary } from "@/components/auth/studio-route-boundary";
-import { studioSettingsSectionAvailable } from "@/lib/studio-release-surface";
+import { studioSettingsSectionAvailable, studioUnavailableRoute } from "@/lib/studio-release-surface";
 import { useUserStore } from "@/stores/use-user-store";
 import { isPluginEffectivelyEnabled, usePluginStore } from "@/stores/use-plugin-store";
+
+test("短剧、电商仅按服务端能力开放，其他旧入口保持关闭", () => {
+    const features = { shortDramaEnabled: true, ecommerceEnabled: true };
+    for (const route of ["/projects", "/projects/new", "/projects/p/e/e", "/ecommerce", "/drama", "/drama/scripts"]) expect(studioUnavailableRoute(route, features)).toBeUndefined();
+    expect(studioUnavailableRoute("/ecommerce", { ...features, ecommerceEnabled: false })).toBe("电商创作");
+    expect(studioUnavailableRoute("/projects/new", { ...features, shortDramaEnabled: false })).toBe("短剧创作");
+    expect(studioUnavailableRoute("/admin", features)).toBe("管理后台");
+});
 
 test("首发未接通入口展示状态，直接访问不会挂载旧业务组件", () => {
     for (const route of [
@@ -14,6 +22,8 @@ test("首发未接通入口展示状态，直接访问不会挂载旧业务组�
         "/ecommerce",
         "/projects/new",
         "/projects/p/e/e",
+        "/drama",
+        "/drama/scripts",
         "/admin/skills/s/edit",
         "/plugins/eagle",
         "/toolbox/image",
@@ -59,5 +69,8 @@ test("首发已接通的创作/画布/素材/任务/设置继续挂载", () => {
         expect(html).not.toContain("暂不可用");
     }
     for (const section of ["profile", "preferences", "models", "storage"]) expect(studioSettingsSectionAvailable(section)).toBe(true);
-    for (const section of ["channels", "runninghub", "ark-assets", "prompts", "agent-memory", "feedbacks", "diagnostics"]) expect(studioSettingsSectionAvailable(section)).toBe(false);
+    expect(studioSettingsSectionAvailable("prompts")).toBe(true);
+    expect(studioSettingsSectionAvailable("agent-memory")).toBe(true);
+    expect(studioSettingsSectionAvailable("diagnostics")).toBe(true);
+    for (const section of ["channels", "runninghub", "ark-assets", "feedbacks"]) expect(studioSettingsSectionAvailable(section)).toBe(false);
 });

@@ -1,4 +1,6 @@
+import { hasSkillLibraryAccess } from "@/lib/skill-access";
 import { http } from "@/services/api/request";
+import { getActiveUserScope } from "@/lib/user-scope";
 
 export type EcommerceReferenceRole = "primary" | "detail" | "sku" | "style" | "logo" | "package" | "competitor" | "model";
 export type EcommerceReference = { resourceId: string; role: EcommerceReferenceRole; name?: string; catalogId?: string; width?: number; height?: number };
@@ -105,6 +107,8 @@ export type EcommercePlanImage = {
     deliveryStatus?: "pending" | "delivered";
     referenceScreen?: EcommerceReferenceScreen;
     sourceDraft?: EcommerceDraft;
+    /** Set only on images read from an archived round; edits must patch that round. */
+    roundId?: string;
 };
 export type EcommercePlan = {
     productSummary: string;
@@ -154,9 +158,25 @@ export type EcommerceProject = {
     revision: number;
     draftJson: string;
     planJson: string;
+    activeRoundId?: string;
+    roundCount?: number;
+    coverTaskIds?: string[];
     createdAt: string;
     updatedAt: string;
 };
+export type EcommerceRound = {
+    id: string;
+    projectId: string;
+    ordinal: number;
+    imageCount: number;
+    version: number;
+    createdAt: string;
+    updatedAt: string;
+    plan: EcommercePlan | null;
+};
+export type EcommerceRoundPage = { rounds: EcommerceRound[]; total: number; hasMore: boolean };
+export type EcommerceRoundConversion = { createdRounds: number; totalRounds: number; totalImages: number };
+export type EcommerceSaveOptions = { historyMode?: "rounds"; advanceRound?: boolean; activeRoundId?: string };
 
 export const emptyEcommerceDraft = (): EcommerceDraft => ({
     productName: "",
@@ -201,7 +221,7 @@ export function normalizeEcommerceReferenceGroups(draft: EcommerceDraft): Ecomme
     const references = Array.isArray(draft.references) ? draft.references : [];
     const isLayout = (reference: EcommerceReference) => reference.role === "style" || reference.role === "competitor";
     const layoutReferences = Array.isArray(draft.layoutReferences) ? draft.layoutReferences : references.filter(isLayout);
-    return { ...draft, references: references.filter((reference) => !isLayout(reference)), layoutReferences: layoutReferences.filter(isLayout) };
+    return { ...draft, skillIds: hasSkillLibraryAccess() ? draft.skillIds : [], references: references.filter((reference) => !isLayout(reference)), layoutReferences: layoutReferences.filter(isLayout) };
 }
 
 export function projectDraft(project: EcommerceProject): EcommerceDraft {
@@ -232,19 +252,38 @@ export function deleteEcommerceProjects(request: { ids?: string[]; all?: boolean
 export function createEcommerceProject() {
     return http.post<EcommerceProject>("/ecommerce/projects", {});
 }
-export function getEcommerceProject(id: string) {
-    return http.get<EcommerceProject>(`/ecommerce/projects/${encodeURIComponent(id)}`);
+export function getEcommerceProject(id: string, options?: { history?: "active" }) {
+    const suffix = options?.history ? `?history=${encodeURIComponent(options.history)}` : "";
+    return http.get<EcommerceProject>(`/ecommerce/projects/${encodeURIComponent(id)}${suffix}`);
 }
-export function saveEcommerceProject(project: EcommerceProject, draft: EcommerceDraft, plan: EcommercePlan | null) {
+export function saveEcommerceProject(project: EcommerceProject, draft: EcommerceDraft, plan: EcommercePlan | null, options?: EcommerceSaveOptions) {
     return http.put<EcommerceProject>(`/ecommerce/projects/${encodeURIComponent(project.id)}`, {
         revision: project.revision,
         name: draft.productName || project.name,
-        draft,
-        ...(plan ? { plan } : {}),
+        draft: { ...draft, skillIds: hasSkillLibraryAccess() ? draft.skillIds : [] },
+        // Round-mode saves never upload archived rounds. The active plan is the
+        // only plan the server stores on the project row.
+        ...(plan ? { plan: options?.historyMode === "rounds" ? { ...plan, previousImages: undefined } : plan } : {}),
+        ...(options?.historyMode ? { historyMode: options.historyMode, advanceRound: Boolean(options.advanceRound), ...(options.activeRoundId ? { activeRoundId: options.activeRoundId } : {}) } : {}),
     });
+}
+/** Idempotently converts legacy inline history into round rows. 404 on older servers. */
+export function convertEcommerceProjectRounds(id: string, revision: number) {
+    return http.post<{ project: EcommerceProject; conversion: EcommerceRoundConversion }>(`/ecommerce/projects/${encodeURIComponent(id)}/rounds-convert`, { revision });
+}
+export function listEcommerceRounds(id: string, options?: { limit?: number; before?: number }) {
+    const params = new URLSearchParams();
+    if (options?.limit) params.set("limit", String(options.limit));
+    if (options?.before) params.set("before", String(options.before));
+    const query = params.toString();
+    return http.get<EcommerceRoundPage>(`/ecommerce/projects/${encodeURIComponent(id)}/rounds${query ? `?${query}` : ""}`);
+}
+export function patchEcommerceRoundImage(projectId: string, roundId: string, imageId: string, update: { version: number; image?: EcommercePlanImage; remove?: boolean }) {
+    return http.patch<EcommerceRound>(`/ecommerce/projects/${encodeURIComponent(projectId)}/rounds/${encodeURIComponent(roundId)}/images/${encodeURIComponent(imageId)}`, update);
 }
 
 export function getEcommerceSkillPrompt(skillIds: string[]) {
+    if (!hasSkillLibraryAccess() || !skillIds.length) return Promise.resolve("");
     return http.post<{ prompt: string }>("/ecommerce/skills/prompt", { skillIds }).then(({ prompt }) => prompt);
 }
 
@@ -275,6 +314,19 @@ export function recommendEcommerceCreativeDirections(draft: EcommerceDraft, proj
 }
 
 /** `directionId` is a recommended direction, a library style ("preset:<key>") or "custom". */
-export function selectEcommerceCreativeDirection(recommendationId: string, directionId: string, rewrite?: EcommerceStyleRewrite) {
-    return http.post<EcommerceCreativeDirectionSelection>(`/ecommerce/creative-directions/${encodeURIComponent(recommendationId)}/select`, { directionId, ...rewrite });
+export async function selectEcommerceCreativeDirection(recommendationId: string, directionId: string, rewrite?: EcommerceStyleRewrite) {
+    const owner = getActiveUserScope();
+    const path = `/ecommerce/creative-directions/${encodeURIComponent(recommendationId)}/select`;
+    const input = { directionId, ...rewrite };
+    const result = await http.post<EcommerceCreativeDirectionSelection | { status: "processing"; taskId: string }>(path, input);
+    if (!("taskId" in result)) return result;
+    const deadline = Date.now() + 30 * 60_000;
+    while (Date.now() < deadline) {
+        if (getActiveUserScope() !== owner) throw new Error("账号已切换，请在原账号查看风格任务");
+        const task = await http.get<{ status: string; error?: string }>(`/tasks/${encodeURIComponent(result.taskId)}`);
+        if (task.status === "succeeded") return http.post<EcommerceCreativeDirectionSelection>(path, input);
+        if (["failed", "cancelled", "canceled"].includes(task.status)) throw new Error(task.error || "风格任务失败，请查看原任务");
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    throw new Error("风格任务仍在处理，可重新打开原推荐继续查看");
 }

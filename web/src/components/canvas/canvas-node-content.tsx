@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { BookOpenCheck, FileText, Image as ImageIcon, Music2, Pencil, Video } from "lucide-react";
 
 import type { CanvasNodeRenderLOD } from "@/lib/canvas/canvas-node-lod";
@@ -30,7 +30,9 @@ import { SvgNodeContent } from "./nodes/svg-node";
 import { ArtCritiqueNodeContent } from "./nodes/ai-art-critique-node";
 import { MediaConversionNodeContent } from "./nodes/media-conversion-node";
 import { MEDIA_CONVERSION_NODE_TYPE } from "@/lib/media-conversion/contracts";
-import { AudioNodeContent, EmptyImageContent, ImageNodeContent, VideoNodeContent } from "./canvas-node-media-content";
+import { DramaReferenceContext, DramaReferenceCard } from "./drama-reference-view";
+import { segmentTailWait } from "@/lib/drama/drama-format";
+import { AudioNodeContent, EmptyImageContent, EmptyMediaContent, ImageNodeContent, VideoNodeContent } from "./canvas-node-media-content";
 import { ErrorContent, LoadingContent, UnknownNodeContent } from "./canvas-node-status-content";
 
 export type CanvasNodeContentProps = {
@@ -115,6 +117,15 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
 }
 
 function CanvasNodeBody(props: CanvasNodeContentProps) {
+    const map = useContext(DramaReferenceContext)?.map;
+    const reference = map?.references.get(props.node.id);
+    if (reference) return <DramaReferenceCard item={reference} />;
+    const meta = props.node.metadata;
+    if (meta?.dramaBinding?.field === "videoResourceId" && map?.videos.get(meta.dramaBinding.id)?.id === props.node.id && !meta.content && !meta.storageKey && !meta.fileUpload && meta.status !== "loading" && meta.status !== "error") {
+        const segment = map.locations.get(meta.dramaBinding.id)?.segment;
+        const wait = segment && segmentTailWait(segment);
+        if (wait) return <EmptyMediaContent icon={<Video className="size-7 opacity-35" />} label={wait} color={props.theme.node.placeholder} />;
+    }
     if (props.node.metadata?.fileUpload) return <CanvasFileUploadContent node={props.node} theme={props.theme} reduceMotion={props.disableMediaEffects} />;
     // Preserve the decoded image across LOD changes; only its surrounding
     // controls and batch previews become lighter in overview mode.

@@ -1,0 +1,457 @@
+/* Migrated from oceanway-drama 4bb1645/apps/web/components/episode-workspace-parity.css. Only the CSS root scope is adapted. */
+/* Step 3 follows the observed episode workspace. Step 1 keeps the approved Post UI. */
+.drama-original-workspace .pw-production[data-production-step="3"] .is-video-editor {
+    --pw-text: #eee;
+    --pw-muted: #999;
+    --pw-panel: #171717;
+    --pw-well: #111;
+    --pw-raised: #262626;
+    --pw-line: #303030;
+    --pw-soft-line: #292929;
+    --ow-color-text: #eee;
+    --ow-color-text-secondary: #aaa;
+    --ow-color-text-muted: #888;
+    --ow-color-surface: #171717;
+    --ow-color-raised: #222;
+    --ow-color-border: #303030;
+    --film-radius-card: 8px;
+    background: #0b0b0f;
+    color: #eee;
+    & .production-header {
+        height: 68px;
+        min-height: 68px;
+        padding: 0 20px;
+        gap: 20px;
+        display: flex;
+        flex-wrap: nowrap;
+        background: #141414;
+        border-bottom: 1px solid #292929;
+    }
+    & .production-project {
+        flex: none;
+        max-width: 32%;
+        gap: 20px;
+    }
+    & .production-project > strong {
+        font-size: 14px;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    & .production-project > a {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        width: auto;
+        font-size: 13px;
+        white-space: nowrap;
+        color: #ddd;
+    }
+    & .episode-workspace-switcher {
+        width: 180px;
+        flex: none;
+    }
+    & .episode-workspace-switcher .drama-select-trigger {
+        height: 32px;
+        min-height: 32px;
+        background: transparent;
+        border: 0;
+        color: #eee;
+        font-size: 13px;
+    }
+    & .production-editor-toolbar-host {
+        display: flex;
+        position: static;
+        transform: none;
+        flex: 1;
+        min-width: 0;
+        height: auto;
+        margin-left: 0;
+    }
+    & .episode-view-toolbar.in-production-header {
+        display: flex;
+        position: static !important;
+        left: auto !important;
+        top: auto;
+        transform: none;
+        gap: 20px;
+        width: 100%;
+        height: auto;
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+    }
+    & .post-episode-views {
+        flex: none;
+    }
+    & .post-episode-views .post-tabs-list {
+        padding: 3px;
+        background: #292929;
+        border: 0;
+        border-radius: 6px;
+    }
+    & .post-episode-views .post-tabs-tab {
+        height: 30px;
+        min-height: 30px;
+        padding: 0 13px;
+        font-size: 13px;
+        color: #aaa;
+    }
+    & .post-episode-views .post-tabs-tab[aria-selected="true"] {
+        color: #fff;
+    }
+    & .post-episode-views .post-tabs-indicator {
+        background: #111;
+        border: 0;
+        border-radius: 4px;
+        box-shadow: none;
+    }
+    & .episode-view-toolbar > .episode-export-menu {
+        margin-left: auto;
+    }
+    & .episode-workspace-ratio {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        white-space: nowrap;
+        font-size: 13px;
+        color: #aaa;
+    }
+    & .production-console-account {
+        margin-left: 0;
+        flex: none;
+    }
+    & .production-main {
+        padding: 0;
+        background: #0b0b0f;
+    }
+    & .episode-production:has(> .storyboard-list) {
+        max-width: 1280px;
+        padding: 22px 20px 44px;
+        margin: 0 auto;
+    }
+    & .episode-production > .post-storyboard-tools {
+        display: block;
+        margin: 0 0 12px;
+        padding: 8px 12px;
+        background: #171717;
+        border: 1px solid #292929;
+        border-radius: 6px;
+    }
+    & .post-storyboard-tools > summary {
+        cursor: pointer;
+        color: #aaa;
+        font-size: 12px;
+        list-style: none;
+    }
+    & .post-storyboard-tools[open] > summary {
+        margin-bottom: 14px;
+    }
+    & .post-storyboard-tools:not([open]) > :not(summary) {
+        display: none;
+    }
+    & .post-storyboard-tools .workspace-title {
+        display: flex;
+        margin-bottom: 12px;
+    }
+    & .post-board-selection-bar {
+        min-height: 32px;
+        margin-top: 0 !important;
+    }
+    & .storyboard-list {
+        max-width: none;
+        padding: 0;
+    }
+    & .storyboard-segment {
+        padding: 20px;
+        margin-bottom: 16px;
+        background: #1e1e23;
+        border: 1px solid #36363b;
+        border-radius: 20px;
+        box-shadow: none;
+        animation: none;
+    }
+    & .storyboard-segment-header {
+        min-height: 34px;
+        padding: 0;
+        margin: 0 0 12px;
+        border: 0;
+        gap: 12px;
+        background: none;
+    }
+    & .storyboard-segment-primary {
+        gap: 8px;
+    }
+    & .storyboard-segment-actions {
+        gap: 8px;
+    }
+    & .storyboard-segment-scene-row {
+        padding: 0;
+        margin: 0 0 18px;
+        border: 0;
+    }
+    & .storyboard-scene-label {
+        width: 224px;
+        max-width: 70%;
+        height: 35px;
+        padding: 0 10px;
+        background: #292929;
+        border: 1px solid #404040;
+        border-radius: 6px 6px 6px 0;
+        font-size: 13px;
+        color: #ddd;
+    }
+    & .storyboard-toggle {
+        height: 30px;
+        padding: 3px 8px;
+        font-size: 14px;
+        gap: 8px;
+    }
+    & .storyboard-toggle strong {
+        font: 600 14px inherit;
+        letter-spacing: 0;
+    }
+    & .storyboard-toggle strong small {
+        font-size: 14px;
+        color: #ddd;
+    }
+    & .post-storyboard-order {
+        margin: 0;
+        padding: 0 4px;
+        border-color: #303030;
+    }
+    & .storyboard-icon {
+        width: 40px;
+        height: 32px;
+        background: #28282e;
+        border: 1px solid #3c3c42;
+        border-radius: 18px;
+    }
+    & .storyboard-generate.btn,
+    & .storyboard-save.btn {
+        height: 32px;
+        min-height: 32px;
+        padding: 0 16px;
+        font-size: 13px;
+        border-radius: 18px;
+        background: #eee;
+        color: #111;
+        border-color: #eee;
+        box-shadow: none;
+    }
+    & .storyboard-generate:disabled {
+        background: #333;
+        color: #888;
+        border-color: #333;
+    }
+    & .post-storyboard-body,
+    & .storyboard-segment.expanded .post-storyboard-body {
+        display: block;
+        padding: 0;
+    }
+    & .post-storyboard-composer,
+    & .storyboard-segment.expanded .post-storyboard-composer {
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+    }
+    & .storyboard-prompt.collapsed {
+        min-height: 64px;
+        max-height: 106px;
+        padding: 11px 16px;
+        background: #25252b;
+        border: 1px solid #404047;
+        border-radius: 12px;
+    }
+    & .storyboard-prompt.collapsed p {
+        font-size: 14px;
+        line-height: 28px;
+        color: #ddd;
+    }
+    & .post-storyboard-prompt-heading {
+        padding: 0;
+        margin-bottom: 10px;
+        min-height: 22px;
+    }
+    & .post-storyboard-prompt-heading .storyboard-prompt-label {
+        font-size: 14px;
+        color: #ddd;
+    }
+    & .storyboard-segment.expanded .storyboard-prompt {
+        border: 1px solid #333;
+        border-radius: 6px;
+        background: #202020;
+    }
+    & .storyboard-prompt .video-console-prompt-read {
+        padding: 16px;
+        font-size: 14px;
+        line-height: 1.9;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    & .storyboard-prompt .video-console-prompt-read p {
+        margin: 0 0 12px;
+    }
+    & .storyboard-prompt .video-rich-prompt {
+        max-height: none;
+        overflow: visible;
+    }
+    & .storyboard-prompt .planning-structure-editor {
+        max-height: none;
+    }
+    & .storyboard-settings {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 16px 0;
+        padding: 0;
+        border: 0;
+    }
+    & .storyboard-list .video-generation-settings {
+        width: auto;
+        flex: none;
+        max-width: 100%;
+        gap: 0;
+        border: 1px solid #383838;
+        border-radius: 7px;
+        background: #252525;
+        padding: 3px;
+    }
+    & .storyboard-list .video-model-select {
+        min-width: 130px;
+        max-width: 230px;
+        flex: none;
+    }
+    & .storyboard-list .video-resolution-select {
+        width: 85px;
+    }
+    & .storyboard-list .video-duration-control {
+        width: 110px;
+        border: 0;
+        background: none;
+    }
+    & .storyboard-list .video-generation-settings .drama-select-trigger {
+        height: 30px;
+        min-height: 30px;
+        background: transparent;
+        border: 0;
+        font-size: 12px;
+        border-radius: 3px;
+    }
+    & .storyboard-generation-actions {
+        margin-left: auto;
+        gap: 10px;
+    }
+    & .storyboard-rewrite {
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 6px;
+        background: linear-gradient(100deg, #f3b67d, #a08ee6);
+        color: #1b1526;
+        font-weight: 600;
+        font-size: 13px;
+    }
+    & .storyboard-assets {
+        margin: 18px 0 0;
+        padding: 16px 0 0;
+        border-top: 1px solid #303030;
+    }
+    & .storyboard-assets > strong {
+        font-size: 14px;
+        margin-bottom: 16px;
+    }
+    & .storyboard-asset-group {
+        gap: 20px;
+    }
+    & .storyboard-asset-group h4 {
+        width: 32px;
+        margin-top: 7px;
+        font-size: 12px;
+        font-weight: 400;
+    }
+    & .storyboard-asset-item,
+    & .storyboard-asset-thumb,
+    & .storyboard-asset-add {
+        width: 120px;
+    }
+    & .storyboard-asset-thumb,
+    & .storyboard-asset-add {
+        height: 120px;
+        border-radius: 7px;
+        background: #222;
+    }
+    & .storyboard-asset-thumb img {
+        object-fit: contain;
+    }
+    & .storyboard-result {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid #333;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+    }
+    & .storyboard-result video {
+        width: 280px;
+        max-height: 300px;
+        object-fit: contain;
+    }
+}
+@media (max-width: 1100px) {
+    .drama-original-workspace .pw-production[data-production-step="3"] .is-video-editor {
+        & .production-header {
+            height: auto;
+            min-height: 64px;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px;
+        }
+        & .production-project {
+            max-width: calc(100% - 110px);
+            flex: 1;
+        }
+        & .production-editor-toolbar-host {
+            order: 3;
+            flex-basis: 100%;
+        }
+        & .episode-workspace-ratio {
+            display: none;
+        }
+        & .production-console-account {
+            margin-left: auto;
+        }
+        & .storyboard-segment-header {
+            flex-wrap: wrap;
+        }
+        & .storyboard-segment-actions {
+            flex-wrap: wrap;
+            margin-left: 0;
+        }
+        & .storyboard-settings {
+            align-items: stretch;
+        }
+        & .storyboard-generation-actions {
+            margin-left: 0;
+        }
+    }
+}
+
+.drama-original-workspace .pw-production[data-production-step="3"] .is-video-editor .post-storyboard-order {
+    position: relative;
+    border: 0;
+    background: transparent;
+    font-size: 12px;
+}
+.drama-original-workspace .pw-production[data-production-step="3"] .is-video-editor .post-storyboard-order > summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 6px;
+}
+.drama-original-workspace .pw-production[data-production-step="3"] .is-video-editor .post-storyboard-order[open] {
+    background: #28282e;
+    border-radius: 8px;
+}

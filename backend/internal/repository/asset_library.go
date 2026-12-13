@@ -12,6 +12,7 @@ import (
 )
 
 type UserAssetPageFilter struct {
+	HomeSite      string
 	Kind          string
 	Category      string
 	FolderID      *string
@@ -37,9 +38,9 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	return assets, total, err
 }
 
-func (r *Repository) UserAssetFacets(userID string, status string) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
+func (r *Repository) UserAssetFacets(userID string, status string, homeSite string) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
 	base := func() *gorm.DB {
-		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: status}, false)
+		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: status, HomeSite: homeSite}, false)
 	}
 	var kindRows []UserAssetFacetRow
 	if err := base().Select("kind AS key, COUNT(*) AS count").Group("kind").Scan(&kindRows).Error; err != nil {
@@ -57,6 +58,15 @@ func (r *Repository) UserAssetFacets(userID string, status string) ([]UserAssetF
 }
 
 func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+	if filter.HomeSite != "" {
+		// An explicit reference makes the same Asset visible in the using site.
+		// EXISTS preserves one row/count even when several projects reference it.
+		query = query.Where(`assets.home_site = ? OR EXISTS (
+			SELECT 1 FROM project_asset_links AS link
+			JOIN projects AS project ON project.id = link.project_id
+			WHERE link.asset_id = assets.id AND project.user_id = assets.user_id AND project.home_site = ?
+		)`, filter.HomeSite, filter.HomeSite)
+	}
 	if value := strings.TrimSpace(filter.Kind); value != "" {
 		query = query.Where("kind = ?", value)
 	}

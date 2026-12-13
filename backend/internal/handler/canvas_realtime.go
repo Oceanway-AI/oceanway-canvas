@@ -118,5 +118,12 @@ func revalidateCanvasSession(ctx context.Context, c *gin.Context, svc *service.S
 	if user.ID != userID || (response != nil && len(response.Header.Values("Set-Cookie")) > 0) {
 		return service.Unauthorized("登录状态需要刷新")
 	}
+	gate, err := authorizeSuiteRoute(ctx, c, svc, user)
+	if err != nil {
+		return err
+	}
+	if gate != nil && len(gate.Header.Values("Set-Cookie")) > 0 {
+		return service.Unauthorized("登录状态需要刷新")
+	}
 	return nil
 }

@@ -33,6 +33,7 @@ const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 const DEFAULT_STORYBOARD_COLUMNS: StoryboardColumn[] = ["shotNumber", "durationSeconds", "videoMotionPrompt", "dialogue", "assets"];
 const LEGACY_STORYBOARD_COLUMNS: StoryboardColumn[] = ["shotNumber", "durationSeconds", "plotDescription", "dialogue"];
 const PREVIOUS_DEFAULT_STORYBOARD_COLUMNS: StoryboardColumn[] = ["shotNumber", "plotDescription", "videoMotionPrompt", "dialogue"];
+const DRAMA_COLUMNS = new Set<StoryboardColumn>(["shotNumber", "durationSeconds", "plotDescription", "dialogue", "shotSize", "camera", "imageGenerationPrompt", "videoMotionPrompt"]);
 
 function resolveStoryboardVisibleColumns(columns?: StoryboardColumn[]) {
     const isLegacyDefault = columns?.length === LEGACY_STORYBOARD_COLUMNS.length && LEGACY_STORYBOARD_COLUMNS.every((column) => columns.includes(column));
@@ -261,7 +262,7 @@ export function CanvasScriptNodeContent({
                         <Expand className="size-3.5" />
                     </button>
                 </Tooltip>
-                <Dropdown open={moreMenuOpen} onOpenChange={setMoreMenuOpen} menu={{ items: moreMenuItems, onClick: () => setMoreMenuOpen(false) }} trigger={["click"]} placement="bottomRight">
+                {!node.metadata?.dramaBinding && <Dropdown open={moreMenuOpen} onOpenChange={setMoreMenuOpen} menu={{ items: moreMenuItems, onClick: () => setMoreMenuOpen(false) }} trigger={["click"]} placement="bottomRight">
                     <button
                         type="button"
                         className="grid size-7 place-items-center rounded outline-none transition hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/10"
@@ -276,7 +277,7 @@ export function CanvasScriptNodeContent({
                     >
                         <MoreHorizontal className="size-3.5" />
                     </button>
-                </Dropdown>
+                </Dropdown>}
             </div>
             {batch ? (
                 <Modal title="批次详情" open={batchDetailsOpen} onCancel={() => setBatchDetailsOpen(false)} footer={null} width={560} centered destroyOnHidden>
@@ -339,7 +340,7 @@ export function CanvasScriptNodeContent({
                             <CompactInput value={row.videoMotionPrompt} placeholder="描述视频运动、镜头和动作" onChange={(value) => onUpdateRow(row.id, { videoMotionPrompt: value })} borderColor={theme.node.stroke} />
                             <CompactInput value={row.dialogue} placeholder="台词或旁白" onChange={(value) => onUpdateRow(row.id, { dialogue: value })} borderColor={theme.node.stroke} />
                             <div className="flex h-full min-w-0 items-center px-3">
-                                <StoryboardAssetsCell bindings={row.assetBindings || []} nodes={nodes} onEdit={() => onEditAssets(row.id)} disabled={node.metadata?.locked} />
+                                <StoryboardAssetsCell bindings={row.assetBindings || []} nodes={nodes} onEdit={() => onEditAssets(row.id)} disabled={node.metadata?.locked || Boolean(node.metadata?.dramaBinding)} />
                             </div>
                         </div>
                     ))
@@ -377,7 +378,7 @@ export function CanvasScriptNodeContent({
                     添加行
                 </button>
             </div>
-            <div className="relative grid shrink-0 grid-rows-[minmax(0,1fr)_28px] gap-2 rounded-b-[16px] p-2" style={{ height: composerHeight, background: theme.node.panel }}>
+            {node.metadata?.dramaBinding ? <p className="p-3 text-xs text-muted-foreground">镜头修改自动保存到作品。制作操作位于左侧本集流程栏。</p> : <div className="relative grid shrink-0 grid-rows-[minmax(0,1fr)_28px] gap-2 rounded-b-[16px] p-2" style={{ height: composerHeight, background: theme.node.panel }}>
                 <CanvasResourceMentionTextarea
                     rows={1}
                     references={mentionReferences}
@@ -462,7 +463,7 @@ export function CanvasScriptNodeContent({
                     />
                 </div>
                 <RowHandle side="left" top={composerHeight / 2} scale={scale} tone="idle" theme={theme} title="连接文本节点作为项目设定" onPointerDown={(event) => onConnectStart(event, "context", "target")} />
-            </div>
+            </div>}
             {rows.map((row, index) => {
                 const top = STORYBOARD_HEADER_HEIGHT + index * STORYBOARD_ROW_HEIGHT + STORYBOARD_ROW_HEIGHT / 2 - scrollTop;
                 if (top < STORYBOARD_HEADER_HEIGHT + 4 || top > STORYBOARD_HEADER_HEIGHT + tableHeight - 4) return null;
@@ -504,6 +505,7 @@ export function CanvasScriptEditor({
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const rows = node?.metadata?.storyboard?.rows || EMPTY_STORYBOARD_ROWS;
     const visibleColumns = resolveStoryboardVisibleColumns(node?.metadata?.storyboard?.visibleColumns);
+    const availableColumns = node?.metadata?.dramaBinding ? columnOptions.filter((option) => DRAMA_COLUMNS.has(option.value)) : columnOptions;
     const videoInputMode = node?.metadata?.storyboardVideoInputMode || "direct";
     const nodeById = useMemo(() => new Map(nodes.map((item) => [item.id, item])), [nodes]);
     const filteredRows = useMemo(() => {
@@ -551,7 +553,7 @@ export function CanvasScriptEditor({
     };
     const removeRow = (rowId: string) => onUpdateRows(rows.filter((row) => row.id !== rowId).map((row, index) => ({ ...row, shotNumber: index + 1 })));
 
-    const columns: ColumnsType<StoryboardRow> = columnOptions
+    const columns: ColumnsType<StoryboardRow> = availableColumns
         .filter((option) => visibleColumns.includes(option.value))
         .map((option) => ({
             title: option.label,
@@ -620,12 +622,12 @@ export function CanvasScriptEditor({
         <Modal title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))" centered destroyOnHidden>
             <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Input.Search className="w-72" allowClear placeholder="筛选画面、台词或提示词" value={query} onChange={(event) => setQuery(event.target.value)} />
-                <CheckboxGroup className="script-column-picker" options={columnOptions} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
+                <CheckboxGroup className="script-column-picker" options={availableColumns} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
                 <span className="min-w-0 flex-1" />
                 <Button icon={<Plus className="size-4" />} onClick={() => onUpdateRows([...rows, editorRow(rows.length + 1)])}>
                     新增镜头
                 </Button>
-                <Button icon={<ImageIcon className="size-4" />} disabled={!selectedIds.length} onClick={() => onGenerateImages(selectedIds)}>
+                {!node?.metadata?.dramaBinding && <><Button icon={<ImageIcon className="size-4" />} disabled={!selectedIds.length} onClick={() => onGenerateImages(selectedIds)}>
                     生成{videoInputMode === "keyframe" ? "首帧" : "分镜图"}
                 </Button>
                 <Segmented<StoryboardVideoInputMode>
@@ -638,7 +640,7 @@ export function CanvasScriptEditor({
                 />
                 <Button type="primary" icon={<Film className="size-4" />} disabled={!selectedIds.length} onClick={() => onGenerateVideos(selectedIds)}>
                     {videoInputMode === "keyframe" ? "确认首帧并生成" : "生成视频"}
-                </Button>
+                </Button></>}
             </div>
             <Table<StoryboardRow>
                 rowKey="id"

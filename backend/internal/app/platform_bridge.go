@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"yingce/backend/internal/kernel"
@@ -20,6 +21,7 @@ type (
 	PublicRuntimeLimits        = platform.PublicRuntimeLimits
 	FeatureAvailability        = platform.FeatureAvailability
 	PublicFeatureAvailability  = platform.PublicFeatureAvailability
+	DramaEditorAvailability    = platform.DramaEditorAvailability
 )
 
 const (
@@ -129,7 +131,15 @@ func (s *Service) FeatureEnabled(feature string) (bool, error) {
 }
 
 func (s *Service) RequireFeature(feature string) error {
+	if s.StudioNativeDraftsEnabled() && feature == FeatureEcommerce {
+		return nil
+	}
 	return s.platformDomain().RequireFeature(feature)
+}
+
+// Native workspaces are opt-in until background generation can carry a Platform authorization.
+func (s *Service) StudioNativeDraftsEnabled() bool {
+	return s.UsesPlatformIdentity() && os.Getenv("STUDIO_NATIVE_WORKSPACE_DRAFTS") == "true"
 }
 
 func (s *Service) AcquireChannelSlot(ctx context.Context, channelID string, fallbackScope string, ttl time.Duration) (func(), int, error) {

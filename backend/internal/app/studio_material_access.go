@@ -29,7 +29,7 @@ func (s *Service) StudioMaterialBrowseAccess(ctx context.Context, session platfo
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).Access(ctx, request)
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).Access(ctx, request)
 	if err != nil {
 		return empty, result.Response, studioMaterialError(err)
 	}
@@ -65,7 +65,7 @@ func (s *Service) StudioResourceAccess(ctx context.Context, user *model.User, se
 		return nil, c.response, BadAuthRequest("每批资源访问请求须为 1–100 项")
 	}
 	results := make([]ResourceAccessResult, len(requests))
-	items := []platformclient.AccessItem{}
+	items := map[string][]platformclient.AccessItem{}
 	files := map[string]string{}
 	for i, req := range requests {
 		results[i].ResourceID = req.ResourceID
@@ -106,26 +106,37 @@ func (s *Service) StudioResourceAccess(ctx context.Context, user *model.User, se
 			continue
 		}
 		id := strconv.Itoa(i)
-		items = append(items, platformclient.AccessItem{ItemID: id, AssetID: ref.AssetID, VersionID: ref.VersionID, BindingID: ref.BindingID, Purpose: purpose, Variant: variant})
+		items[ref.Product] = append(items[ref.Product], platformclient.AccessItem{ItemID: id, AssetID: ref.AssetID, VersionID: ref.VersionID, BindingID: ref.BindingID, Purpose: purpose, Variant: variant})
 		files[id] = ref.FileID
 	}
 	if len(items) == 0 {
 		return results, c.response, nil
 	}
-	if session.Origin == "" {
-		m, err := s.studioMaterialReadAuthority(ctx, user, session)
+	var accesses []platformclient.AccessResult
+	for product, group := range items {
+		ownerContext, err := s.storedProductContext(ctx, product)
 		if err != nil {
 			return nil, c.response, err
 		}
-		c.m = m
-	}
-	response, err := c.m.Access(ctx, platformclient.AccessRequest{Items: items})
-	c.collect(response.Response)
-	if err != nil {
-		return nil, c.response, studioMaterialError(err)
+		materials := s.studioGateway(ownerContext).Client.CurrentMaterials(session)
+		if session.Origin == "" {
+			materials, err = s.studioMaterialReadAuthority(ownerContext, user, session)
+			if err != nil {
+				return nil, c.response, err
+			}
+		}
+		response, err := materials.Access(ownerContext, platformclient.AccessRequest{Items: group})
+		c.collect(response.Response)
+		if err != nil {
+			return nil, c.response, studioMaterialError(err)
+		}
+		if len(response.Data.Results) != len(group) {
+			return nil, c.response, NewAppError(502, "素材访问响应不完整")
+		}
+		accesses = append(accesses, response.Data.Results...)
 	}
 	now := time.Now().UTC()
-	for _, access := range response.Data.Results {
+	for _, access := range accesses {
 		i, err := strconv.Atoi(access.ItemID)
 		if err != nil || i < 0 || i >= len(results) {
 			return nil, c.response, NewAppError(502, "素材访问响应不匹配")
@@ -180,7 +191,7 @@ func (s *Service) StudioLibraryFile(ctx context.Context, user *model.User, sessi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	materials := s.studioPlatform.Client.CurrentMaterials(session)
+	materials := s.studioGateway(ctx).Client.CurrentMaterials(session)
 	if session.Origin == "" {
 		var err error
 		materials, err = s.studioMaterialReadAuthority(ctx, user, session)

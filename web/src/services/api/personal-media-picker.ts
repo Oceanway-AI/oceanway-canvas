@@ -1,4 +1,5 @@
 import { http } from "./request";
+import { modelCatalogCanvasID, modelCatalogParams } from "@/lib/model-catalog-context";
 import type { PublicChannelModel } from "./logical-models";
 import type { PlatformPrice } from "@/lib/platform-models";
 
@@ -162,7 +163,7 @@ export function clearStudioPicker() {
 }
 export async function readStudioPicker(user: string, session: string, current: () => boolean) {
     if (!user || !session || !current()) throw invalid();
-    const owner = JSON.stringify([user, session]);
+    const owner = JSON.stringify([user, session, modelCatalogCanvasID()]);
     let prior: Stored | undefined;
     try {
         const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -171,7 +172,7 @@ export async function readStudioPicker(user: string, session: string, current: (
         /* cold read */
     }
     try {
-        const d = await http.get<Packet>("/model-catalog/media-snapshot", { params: prior ? { base_revision: prior.revision } : {} });
+        const d = await http.get<Packet>("/model-catalog/media-snapshot", { params: { ...modelCatalogParams(), ...(prior ? { base_revision: prior.revision } : {}) } });
         const next = await applyStudioPicker(d, prior);
         if (!current()) throw invalid();
         if (next !== prior) {

@@ -41,7 +41,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	gateway, err := platformintegration.NewGatewayFromEnv(os.Getenv)
+	sites, err := platformintegration.NewSitesFromEnv(os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func run(ctx context.Context) error {
 
 	repo := repository.NewStudio(db)
 	addr := env("CANVAS_BACKEND_ADDR", ":8080")
-	svc, err := service.NewStudio(repo, dataDir, gateway)
+	svc, err := service.NewSites(repo, dataDir, sites)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func run(ctx context.Context) error {
 		_ = listener.Close()
 		return err
 	}
-	httpServer := &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	httpServer := &http.Server{Handler: sites.Handler(r), ReadHeaderTimeout: 10 * time.Second}
 	svc.StartStudioWorker()
 	status.markStarted()
 	serveErr := make(chan error, 1)
@@ -238,7 +238,7 @@ func envDuration(key string, fallback time.Duration) (time.Duration, error) {
 	return parsed, nil
 }
 
-const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Studio-Identity-Version, X-Studio-Actor-ID"
+const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Studio-Identity-Version, X-Studio-Actor-ID, X-Studio-Drama-Contract"
 
 const corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 

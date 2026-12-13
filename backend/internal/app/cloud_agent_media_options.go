@@ -11,7 +11,7 @@ import (
 // Resolve configuration separately from content, graph planning and billed
 // execution. User changes, persisted settings and optional LLM hints have
 // different authority; only the last category may be normalized away.
-func (s *Service) resolveCloudAgentMediaConfiguration(a *cloudAgentMediaArgs, state *cloudAgentRuntime, raw string, doc, refs map[string]any) error {
+func (s *Service) resolveCloudAgentMediaConfiguration(userID string, a *cloudAgentMediaArgs, state *cloudAgentRuntime, raw string, doc, refs map[string]any) error {
 	if err := validateCloudAgentMediaConfigurationChange(a, state); err != nil {
 		return err
 	}
@@ -19,10 +19,21 @@ func (s *Service) resolveCloudAgentMediaConfiguration(a *cloudAgentMediaArgs, st
 	if err != nil {
 		return err
 	}
-	if selection != nil && !a.ConfigurationChange.includes("model") {
-		a.LogicalModelID, a.ChannelID, a.ChannelModelKey = selection.LogicalModelID, selection.ChannelID, selection.ModelKey
+	if s.UsesPlatformIdentity() {
+		if err := studioSelectAgentMediaModel(a, state, selection, func() (string, error) {
+			return s.studioAgentDefaultMediaModel(userID, state.RuntimeRunID, a.Mode)
+		}); err != nil {
+			return err
+		}
+		if selection != nil && selection.ModelKey != a.ChannelModelKey {
+			options.NativeVariantID, options.NativeParameters, options.ImageParameters = nil, nil, nil
+		}
+	} else {
+		if selection != nil && !a.ConfigurationChange.includes("model") {
+			a.LogicalModelID, a.ChannelID, a.ChannelModelKey = selection.LogicalModelID, selection.ChannelID, selection.ModelKey
+		}
+		cloudAgentApplyUniqueModelListSelection(state, raw, a)
 	}
-	cloudAgentApplyUniqueModelListSelection(state, raw, a)
 	if err := validateCloudAgentModelSelection(raw, *a); err != nil {
 		return err
 	}

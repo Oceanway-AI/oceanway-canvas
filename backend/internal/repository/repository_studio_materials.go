@@ -15,6 +15,18 @@ func (r *Repository) StudioMaterialAuthority(userID, sessionHash string) (*model
 	return &row, err
 }
 
+func (r *Repository) LatestStudioMaterialAuthority(userID string) (*model.StudioMaterialAuthority, error) {
+	var row model.StudioMaterialAuthority
+	err := r.db.Where("user_id = ? AND expires_at > ?", userID, time.Now().Add(time.Minute)).Order("updated_at DESC, session_hash ASC").First(&row).Error
+	return &row, err
+}
+
+func (r *Repository) LatestStudioMaterialAuthorityForProduct(userID, product string) (*model.StudioMaterialAuthority, error) {
+	var row model.StudioMaterialAuthority
+	err := r.db.Where("user_id = ? AND product = ? AND expires_at > ?", userID, product, time.Now().Add(time.Minute)).Order("updated_at DESC, session_hash ASC").First(&row).Error
+	return &row, err
+}
+
 func (r *Repository) SaveStudioMaterialAuthority(row model.StudioMaterialAuthority) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("expires_at < ?", time.Now()).Delete(&model.StudioMaterialAuthority{}).Error; err != nil {

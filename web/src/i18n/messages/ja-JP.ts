@@ -35,6 +35,7 @@ export const jaJP: Messages = {
             manage: "ワークスペース",
         },
         sidebar: {
+            drama: "Drama",
             home: "作成",
             projects: "ショートドラマ制作",
             ecommerce: "EC エージェント",
@@ -58,6 +59,7 @@ export const jaJP: Messages = {
             tasks: "履歴",
         },
         pageTitles: {
+            drama: "Drama",
             home: "作成",
             projects: "ショートドラマ制作",
             canvas: "フリーキャンバス",

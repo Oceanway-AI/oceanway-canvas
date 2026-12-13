@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
@@ -33,8 +35,9 @@ type CharacterAssetSummary struct {
 }
 
 type UpdateProjectCharacterRequest struct {
-	Name       string         `json:"name"`
-	Definition map[string]any `json:"definition"`
+	ExpectedVersionID string         `json:"expectedVersionId,omitempty"`
+	Name              string         `json:"name"`
+	Definition        map[string]any `json:"definition"`
 }
 
 type CharacterRepresentationInput struct {
@@ -186,7 +189,14 @@ func (s *Service) Character(userID string, assetID string) (CharacterAssetSummar
 	return s.characterAssetDetail(userID, asset)
 }
 
-func (s *Service) CreateCharacter(userID string, req CreateCharacterRequest) (CharacterAssetSummary, error) {
+func (s *Service) CreateCharacter(ctx context.Context, userID string, req CreateCharacterRequest) (CharacterAssetSummary, error) {
+	return s.createCharacter(userID, s.SiteProduct(ctx), req)
+}
+
+func (s *Service) createCharacter(userID, homeSite string, req CreateCharacterRequest) (CharacterAssetSummary, error) {
+	if homeSite == "" {
+		return CharacterAssetSummary{}, BadAuthRequest("角色卡缺少所属站点")
+	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return CharacterAssetSummary{}, BadAuthRequest("角色名称不能为空")
@@ -201,7 +211,7 @@ func (s *Service) CreateCharacter(userID string, req CreateCharacterRequest) (Ch
 	if err != nil {
 		return CharacterAssetSummary{}, err
 	}
-	asset := model.Asset{ID: assetID, UserID: userID, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
+	asset := model.Asset{ID: assetID, UserID: userID, HomeSite: homeSite, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
 	version := model.AssetVersion{ID: versionID, AssetID: assetID, Version: 1, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: string(definition), CreatedAt: now, UpdatedAt: now}
 	representations, err := s.characterRepresentationsForResources(userID, newID(), req.ImageResourceID, now)
 	if err != nil {
@@ -228,6 +238,9 @@ func (s *Service) UpdateCharacter(userID string, assetID string, req UpdateProje
 	asset, err := s.repo.UserCharacterAsset(userID, strings.TrimSpace(assetID))
 	if err != nil {
 		return CharacterAssetSummary{}, err
+	}
+	if req.ExpectedVersionID != "" && req.ExpectedVersionID != asset.PrimaryVersionID {
+		return CharacterAssetSummary{}, BadAuthRequest("资产版本已变化，请核对后保存")
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
@@ -290,7 +303,8 @@ func (s *Service) UnbindCharacterVoice(userID string, assetID string) (Character
 	return s.Character(userID, asset.ID)
 }
 func (s *Service) CreateProjectCharacter(userID string, projectID string, req CreateProjectCharacterRequest) (ProjectCharacterDetail, error) {
-	if _, err := s.repo.ProjectForUser(userID, projectID); err != nil {
+	project, err := s.repo.ProjectForUser(userID, projectID)
+	if err != nil {
 		return ProjectCharacterDetail{}, err
 	}
 	name := strings.TrimSpace(req.Name)
@@ -308,7 +322,7 @@ func (s *Service) CreateProjectCharacter(userID string, projectID string, req Cr
 	if err != nil {
 		return ProjectCharacterDetail{}, err
 	}
-	asset := model.Asset{ID: assetID, UserID: userID, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
+	asset := model.Asset{ID: assetID, UserID: userID, HomeSite: project.HomeSite, Kind: "entity", Category: model.AssetCategoryCharacter, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: name, PayloadJSON: payload, CreatedAt: now, UpdatedAt: now}
 	version := model.AssetVersion{ID: versionID, AssetID: assetID, Version: 1, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: string(definition), CreatedAt: now, UpdatedAt: now}
 	folderID, err := s.resolveProjectAssetFolderID(projectID, nil)
 	if err != nil {
@@ -340,6 +354,9 @@ func (s *Service) UpdateProjectCharacter(userID string, projectID string, assetI
 	asset, err := s.repo.ProjectCharacterAsset(userID, projectID, strings.TrimSpace(assetID))
 	if err != nil {
 		return ProjectCharacterDetail{}, err
+	}
+	if req.ExpectedVersionID != "" && req.ExpectedVersionID != asset.PrimaryVersionID {
+		return ProjectCharacterDetail{}, BadAuthRequest("资产版本已变化，请核对后保存")
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
@@ -527,42 +544,55 @@ func (s *Service) BindProjectCharacterVoice(userID string, projectID string, ass
 // resolveVoiceProfile 取得要绑定的声音：传了样本音频时复用同一样本已有的声音（并按 voiceName 改名），没有就新建一条用户上传声音；
 // 否则按 voiceProfileID 读取当前用户的声音库。角色库与短剧角色共用这一入口。
 func (s *Service) resolveVoiceProfile(userID, voiceProfileID, sampleResourceID, voiceName string) (*model.VoiceProfile, error) {
-	var profile *model.VoiceProfile
+	return resolveVoiceProfile(s.repo, userID, voiceProfileID, sampleResourceID, voiceName)
+}
+
+func resolveVoiceProfile(repo *repository.Repository, userID, voiceProfileID, sampleResourceID, voiceName string) (*model.VoiceProfile, error) {
+	profile, err := lookupVoiceProfileSelection(repo, userID, voiceProfileID, sampleResourceID)
+	if err != nil {
+		return nil, err
+	}
 	sampleResourceID = strings.TrimSpace(sampleResourceID)
 	if sampleResourceID != "" {
-		resource, resourceErr := s.repo.ResourceForUser(userID, sampleResourceID)
-		if resourceErr != nil || resource == nil || resource.Kind != "audio" || resource.Status != model.ResourceStatusReady || !isSupportedVoiceSampleMimeType(resource.MimeType) {
-			return nil, BadAuthRequest("请选择已上传完成的支持格式音频：MP3、WAV、M4A/AAC、FLAC、OGG/Opus 或 WebM")
-		}
-		var profileErr error
-		profile, profileErr = s.repo.VoiceProfileBySampleResource(userID, sampleResourceID)
-		if profileErr == nil {
-			if err := s.renameSampleVoiceProfile(userID, profile, voiceName); err != nil {
+		if profile != nil {
+			if err := renameSampleVoiceProfile(repo, userID, profile, voiceName); err != nil {
 				return nil, err
 			}
-		}
-		if profileErr != nil {
-			if !errors.Is(profileErr, gorm.ErrRecordNotFound) {
-				return nil, profileErr
-			}
+		} else {
 			name := strings.TrimSpace(voiceName)
 			if name == "" {
 				name = "上传声音 · " + sampleResourceID[:min(8, len(sampleResourceID))]
 			}
 			profile = &model.VoiceProfile{ID: newID(), UserID: userID, Name: name, Provider: "user_upload", VoiceKey: "sample:" + sampleResourceID, Language: "按样本使用", Timbre: "用户上传样本", SampleResourceID: sampleResourceID, CompatibleModelsJSON: "[]", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
-			if err := s.repo.CreateVoiceProfile(profile); err != nil {
+			if err := repo.CreateVoiceProfile(profile); err != nil {
 				return nil, err
 			}
-		}
-	} else {
-		var err error
-		profile, err = s.repo.VoiceProfileForUser(userID, strings.TrimSpace(voiceProfileID))
-		if err != nil || profile == nil || profile.Status != "active" {
-			return nil, BadAuthRequest("选择的声音素材不可用")
 		}
 	}
 	if profile == nil || strings.TrimSpace(profile.ID) == "" {
 		return nil, BadAuthRequest("声音素材不可用，请重新选择")
+	}
+	return profile, nil
+}
+
+// Validate the selection without creating or renaming a profile. A nil profile
+// means the ready sample may be registered inside the caller's transaction.
+func lookupVoiceProfileSelection(repo *repository.Repository, userID, voiceProfileID, sampleResourceID string) (*model.VoiceProfile, error) {
+	sampleResourceID = strings.TrimSpace(sampleResourceID)
+	if sampleResourceID != "" {
+		resource, err := repo.ResourceForUser(userID, sampleResourceID)
+		if err != nil || resource == nil || resource.Kind != "audio" || resource.Status != model.ResourceStatusReady || !isSupportedVoiceSampleMimeType(resource.MimeType) {
+			return nil, BadAuthRequest("请选择已上传完成的支持格式音频：MP3、WAV、M4A/AAC、FLAC、OGG/Opus 或 WebM")
+		}
+		profile, err := repo.VoiceProfileBySampleResource(userID, sampleResourceID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return profile, err
+	}
+	profile, err := repo.VoiceProfileForUser(userID, strings.TrimSpace(voiceProfileID))
+	if err != nil || profile == nil || profile.Status != "active" {
+		return nil, BadAuthRequest("选择的声音素材不可用")
 	}
 	return profile, nil
 }
@@ -610,6 +640,15 @@ func (s *Service) createNextCharacterVersion(projectID string, asset *model.Asse
 func (s *Service) prepareNextCharacterVersion(asset *model.Asset, name string, definitionJSON string, replacementRepresentations []model.AssetRepresentation, replacementVoice *model.CharacterVoiceBinding, dropVoice bool) (model.Asset, model.AssetVersion, []model.AssetRepresentation, *model.CharacterVoiceBinding, error) {
 	if asset == nil {
 		return model.Asset{}, model.AssetVersion{}, nil, nil, BadAuthRequest("角色资产不可用")
+	}
+	if replacementVoice != nil || dropVoice {
+		cast, err := s.repo.DramaCastForAsset(asset.UserID, asset.ID)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.Asset{}, model.AssetVersion{}, nil, nil, err
+		}
+		if cast != nil && cast.ParentID != "" {
+			return model.Asset{}, model.AssetVersion{}, nil, nil, BadAuthRequest("造型沿用所属角色的声音，请在角色资料中修改")
+		}
 	}
 	current, err := s.repo.AssetVersion(asset.PrimaryVersionID)
 	if err != nil || current == nil {
@@ -695,7 +734,36 @@ func (s *Service) characterCard(userID string, asset *model.Asset) (CharacterCar
 	if err != nil {
 		return CharacterCardSummary{}, err
 	}
-	return s.characterCardVersion(userID, version)
+	card, err := s.characterCardVersion(userID, version)
+	if err != nil {
+		return card, err
+	}
+	cast, bindingErr := s.repo.DramaCastForAsset(userID, asset.ID)
+	if bindingErr != nil && !errors.Is(bindingErr, gorm.ErrRecordNotFound) {
+		return card, bindingErr
+	}
+	if cast != nil {
+		card.Definition = cast.AssetDefinition
+		if cast.ImageResourceID != "" {
+			card.VisualStatus = "ready"
+		}
+		if cast.ParentID != "" {
+			parent, err := s.repo.DramaCast(cast.ProjectID, cast.ParentID)
+			if err != nil {
+				return card, err
+			}
+			parentVersion, err := s.repo.AssetVersion(parent.AssetVersionID)
+			if err != nil {
+				return card, err
+			}
+			parentCard, err := s.characterCardVersion(userID, parentVersion)
+			if err != nil {
+				return card, err
+			}
+			card.Voice, card.VoiceStatus = parentCard.Voice, parentCard.VoiceStatus
+		}
+	}
+	return card, nil
 }
 
 func (s *Service) characterCardVersion(userID string, version *model.AssetVersion) (CharacterCardSummary, error) {
@@ -832,11 +900,15 @@ func (s *Service) characterVoiceForResource(userID, resourceID, voiceName, instr
 // renameSampleVoiceProfile 让同一段样本复用的声音档案跟随用户最新给的名字
 // （例如画布上把「生成音频」改名为「杨过·声音」后重新绑定）。
 func (s *Service) renameSampleVoiceProfile(userID string, profile *model.VoiceProfile, voiceName string) error {
+	return renameSampleVoiceProfile(s.repo, userID, profile, voiceName)
+}
+
+func renameSampleVoiceProfile(repo *repository.Repository, userID string, profile *model.VoiceProfile, voiceName string) error {
 	voiceName = truncateRunes(strings.TrimSpace(voiceName), 160)
 	if profile == nil || profile.Provider != "user_upload" || voiceName == "" || voiceName == profile.Name {
 		return nil
 	}
-	if err := s.repo.RenameVoiceProfile(userID, profile.ID, voiceName); err != nil {
+	if err := repo.RenameVoiceProfile(userID, profile.ID, voiceName); err != nil {
 		return err
 	}
 	profile.Name = voiceName

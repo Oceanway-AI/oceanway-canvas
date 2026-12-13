@@ -3,6 +3,7 @@ import localforage from "localforage";
 import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { readImageMeta } from "@/lib/image-utils";
 import { getActiveUserScope } from "@/lib/user-scope";
+import { studioInstanceStorageKey } from "@/lib/studio-identity";
 import { imageToDataUrl } from "@/services/image-storage";
 
 export type CanvasDrawingSnapshot = {
@@ -32,9 +33,10 @@ export type CanvasDrawingRender = CanvasDrawingRenderDraft & {
     updatedAt: string;
 };
 
-const drawingStore = localforage.createInstance({ name: "yingce", storeName: "drawing_documents" });
-const drawingPreviewStore = localforage.createInstance({ name: "yingce", storeName: "drawing_previews" });
-const drawingRenderStore = localforage.createInstance({ name: "yingce", storeName: "drawing_generation_renders" });
+const drawingDatabase = studioInstanceStorageKey("yingce");
+const drawingStore = localforage.createInstance({ name: drawingDatabase, storeName: "drawing_documents" });
+const drawingPreviewStore = localforage.createInstance({ name: drawingDatabase, storeName: "drawing_previews" });
+const drawingRenderStore = localforage.createInstance({ name: drawingDatabase, storeName: "drawing_generation_renders" });
 const INITIAL_DRAWING_RENDER_MAX_DIMENSION = 2048;
 const INITIAL_DRAWING_RENDER_PADDING = 24;
 

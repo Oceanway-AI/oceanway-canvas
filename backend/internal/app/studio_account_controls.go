@@ -38,7 +38,7 @@ func (s *Service) StudioWorkspaceChoices(ctx context.Context, session platformcl
 	cursor := ""
 	seenCursors, seenIDs := map[string]bool{}, map[string]bool{}
 	for page := 0; page < 100; page++ {
-		result, err := s.studioPlatform.Client.Workspaces(ctx, session, platformclient.WorkspaceQuery{Cursor: cursor, Limit: 100})
+		result, err := s.studioGateway(ctx).Client.Workspaces(ctx, session, platformclient.WorkspaceQuery{Cursor: cursor, Limit: 100})
 		result.Response.AppendCookies(response.Header)
 		if err != nil {
 			return nil, response, platformIdentityError(err)

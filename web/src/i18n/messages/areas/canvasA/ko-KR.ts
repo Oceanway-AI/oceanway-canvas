@@ -676,6 +676,8 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         noDescription: "스킬 설명이 없습니다",
     },
     dramaAdopt: {
+        setImageTitle: "에셋 참조 이미지로 설정",
+        setVideoTitle: "구간 영상으로 설정",
         look: "의상 / 스타일링",
         chooseLook: "의상 또는 스타일 선택",
         baseLook: "기본 스타일 (캐릭터)",

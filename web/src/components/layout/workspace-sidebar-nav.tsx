@@ -1,8 +1,9 @@
-import { ShoppingBag } from "lucide-react";
-import { ChevronDown, ChevronRight, CircleUserRound, History as HistoryIcon, Image as ImageIcon, PanelLeftClose, PanelLeftOpen, Plus, Video } from "lucide-react";
+import { Clapperboard, ShoppingBag, FolderOpen } from "lucide-react";
+import { appProduct } from "@/lib/app-product";
+import { ChevronDown, ChevronRight, CircleUserRound, History as HistoryIcon, Image as ImageIcon, PanelLeftClose, PanelLeftOpen, Video } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -52,11 +53,34 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
 }
 
 function buildNav(features: FeatureAvailability, t: TFunction): { groups: WorkspaceNavGroup[]; footer: WorkspaceNavItem[] } {
+    if (appProduct === "studio") {
+        return {
+            groups: [
+                {
+                    items: [
+                        { ...toolItem("create", "/", t), id: "home", title: "创作" },
+                        { id: "projects", title: "项目", icon: FolderOpen, to: "/projects" },
+                        { ...toolItem("canvas", "/canvas", t), title: "自由画布" },
+                    ],
+                },
+                {
+                    heading: t("nav.sidebar.headingAssets"),
+                    items: [
+                        { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
+                        { ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") },
+                        ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: HistoryIcon, to: "/tasks" }] : []),
+                    ],
+                },
+            ],
+            footer: [],
+        };
+    }
     const groups: WorkspaceNavGroup[] = [
         {
             items: [
                 { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") },
                 ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
+                ...(features.shortDramaEnabled ? [{ id: "drama", title: t("nav.sidebar.drama"), icon: Clapperboard, to: "/drama" }] : []),
                 ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: ShoppingBag, to: "/ecommerce" }] : []),
                 { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") },
             ],

@@ -64,6 +64,15 @@ func RegisterAssetLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		if _, paged := c.GetQuery("page"); paged || hasUserAssetPageFilters(c) {
+			site := c.DefaultQuery("site", "current")
+			if site != "current" && site != "all" {
+				failService(c, service.BadAuthRequest("素材范围无效"))
+				return
+			}
+			homeSite := ""
+			if site == "current" && svc.UsesPlatformIdentity() {
+				homeSite = svc.SiteProduct(c.Request.Context())
+			}
 			page, pageSize, pageErr := parsePaginationQuery(c, 40)
 			if pageErr != nil {
 				fail(c, http.StatusBadRequest, pageErr)
@@ -74,7 +83,8 @@ func RegisterAssetLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 				folderID = &value
 			}
 			assets, pageErr := svc.UserAssetsPage(user.ID, page, pageSize, service.UserAssetPageFilter{
-				Kind: c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
+				HomeSite: homeSite,
+				Kind:     c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
 				Uncategorized: c.Query("uncategorized") == "1", Status: c.Query("status"), Query: c.Query("q"),
 			})
 			if pageErr != nil {
@@ -207,7 +217,7 @@ func RegisterAssetLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, service.BadAuthRequest("素材 ID 与请求路径不一致"))
 			return
 		}
-		asset, err := svc.UpsertUserAsset(user.ID, req.Asset)
+		asset, err := svc.UpsertUserAsset(c.Request.Context(), user.ID, req.Asset)
 		if err != nil {
 			failService(c, err)
 			return
@@ -344,9 +354,16 @@ func RegisterCanvasDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 		if !available || !enforceRateLimit(c, "canvas-write:"+user.ID, policy.Request.CanvasWritePerMinute, time.Minute) {
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 5<<20)
+		// Patches carry both new values and exact previous values for conflict
+		// detection. Keep the bound explicit, including large existing fields.
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20)
 		var req service.CanvasOperationsRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				fail(c, http.StatusRequestEntityTooLarge, service.BadAuthRequest("画布保存内容超过单次 16 MiB 上限，当前修改仍保留"))
+				return
+			}
 			fail(c, http.StatusBadRequest, service.BadAuthRequest("画布操作请求格式错误"))
 			return
 		}
@@ -372,7 +389,7 @@ func RegisterCanvasDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 }
 
 func hasUserAssetPageFilters(c *gin.Context) bool {
-	for _, key := range []string{"pageSize", "kind", "category", "folderId", "uncategorized", "status", "q"} {
+	for _, key := range []string{"pageSize", "kind", "category", "folderId", "uncategorized", "status", "q", "site"} {
 		if _, present := c.GetQuery(key); present {
 			return true
 		}

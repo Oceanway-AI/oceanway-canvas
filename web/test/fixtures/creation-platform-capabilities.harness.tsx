@@ -167,6 +167,8 @@ test("the real creator preserves separate native drafts through A to B to A and 
 });
 
 test("旧视频重试卡片重开后退出假重连，保留原提示词、不自动重发", async () => {
+    const originalURL = window.location.href;
+    window.history.replaceState(null, "", "/?conversation=legacy");
     const userId = "legacy-retry-fixture";
     const { setActiveUserScope } = await import("@/lib/user-scope");
     setActiveUserScope(userId);
@@ -200,7 +202,7 @@ test("旧视频重试卡片重开后退出假重连，保留原提示词、不�
             root.render(
                 <QueryClientProvider client={client}>
                     <App>
-                        <MemoryRouter>
+                        <MemoryRouter initialEntries={["/?conversation=legacy"]}>
                             <CreatePage />
                         </MemoryRouter>
                     </App>
@@ -218,6 +220,7 @@ test("旧视频重试卡片重开后退出假重连，保留原提示词、不�
         window.history.replaceState(null, "", previousUrl);
         apiClient.defaults.adapter = adapter;
         client.clear();
+        window.history.replaceState(null, "", originalURL);
     }
 });
 

@@ -676,6 +676,8 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         noDescription: "スキルの説明はありません",
     },
     dramaAdopt: {
+        setImageTitle: "素材の参照画像に設定",
+        setVideoTitle: "セグメントの動画に設定",
         look: "衣装・ヘアメイク",
         chooseLook: "衣装・スタイルを選択",
         baseLook: "基本スタイル（キャラクター本体）",

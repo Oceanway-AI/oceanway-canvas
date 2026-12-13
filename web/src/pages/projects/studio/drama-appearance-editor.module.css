@@ -1,0 +1,1254 @@
+/* Ported from oceanway-drama appearance-editor.module.css (e2364ebb). */
+.dialog:global(.modal) {
+    width: 1380px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 32px);
+    background: var(--ow-color-surface);
+    color: var(--ow-color-text);
+}
+.columns {
+    display: grid;
+    grid-template-columns: minmax(220px, 0.8fr) minmax(280px, 1fr) minmax(300px, 1.2fr);
+    gap: 24px;
+    align-items: start;
+}
+.left {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.middle,
+.right {
+    min-width: 0;
+}
+.columns :global(.field) {
+    min-width: 0;
+}
+.columns :global(.input),
+.columns :global(.textarea),
+.columns :global(.select) {
+    width: 100%;
+    min-width: 0;
+}
+.episodes {
+    margin: 0 0 18px;
+    border: 1px solid var(--ow-color-border);
+    border-radius: var(--film-radius-item);
+    padding: 12px;
+}
+.episodes header {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: var(--ow-type-ui-size);
+}
+.episodes > div:not(:global(.post-ui-search)) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 168px;
+    overflow: auto;
+    margin: 10px 0;
+}
+.episodes label {
+    display: flex;
+    gap: 8px;
+    font-size: var(--ow-type-caption-size);
+    align-items: flex-start;
+}
+.episodes input[type="checkbox"] {
+    flex-shrink: 0;
+    accent-color: var(--ow-color-focus);
+    margin-top: 3px;
+}
+.episodes span {
+    overflow-wrap: anywhere;
+}
+.episodes small,
+.voice small,
+.promptActions small {
+    font-size: var(--ow-type-caption-size);
+    color: var(--ow-color-text-muted);
+}
+.voice {
+    border-top: 1px solid var(--ow-color-border);
+    padding-top: 16px;
+}
+.voiceHeading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ow-type-ui-size);
+    font-weight: 500;
+    margin: 0 0 12px;
+}
+.voiceHeading > span {
+    color: var(--ow-color-text-muted);
+    font-size: var(--ow-type-caption-size);
+    font-weight: 400;
+}
+.prompt {
+    min-height: 240px;
+    resize: vertical;
+}
+.promptActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: -8px;
+    margin-bottom: 18px;
+}
+.generation {
+    border-top: 1px solid var(--ow-color-border);
+    padding-top: 16px;
+}
+.generation :global(.field) {
+    margin-bottom: 12px;
+}
+.generation > :global(.toolbar) {
+    margin: 12px 0 0;
+    flex-wrap: wrap;
+}
+.generation section {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.preview {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 420px;
+    aspect-ratio: 1/1;
+    max-height: 580px;
+    background: var(--ow-color-background);
+    border: 1px solid var(--ow-color-border);
+    border-radius: var(--film-radius-item);
+    overflow: hidden;
+}
+.preview > img,
+.preview > video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 580px;
+    object-fit: contain;
+}
+.preview > audio {
+    width: 100%;
+    max-width: 100%;
+}
+.emptyPreview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px;
+    color: var(--ow-color-text-muted);
+    text-align: center;
+}
+.emptyPreview small {
+    font-size: var(--ow-type-caption-size);
+}
+.expand {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--ow-color-border);
+    border-radius: var(--film-radius-item);
+    background: var(--ow-color-surface);
+    color: inherit;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.mediaActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+}
+.upload {
+    position: relative;
+    cursor: pointer;
+}
+.upload input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    cursor: pointer;
+}
+.upload:focus-within {
+    outline: var(--film-focus-width) solid var(--film-focus-color);
+    outline-offset: 2px;
+}
+.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.upload.disabled input {
+    cursor: not-allowed;
+}
+.footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--ow-color-border);
+    padding-top: 18px;
+    margin-top: 20px;
+}
+.fullPreview:global(.modal) {
+    width: 1100px;
+}
+.fullPreview > img,
+.fullPreview > video {
+    width: 100%;
+    max-height: 75dvh;
+    object-fit: contain;
+}
+.fullPreview > audio {
+    width: 100%;
+}
+@media (max-width: 1100px) {
+    .columns {
+        grid-template-columns: minmax(210px, 1fr) minmax(260px, 1fr);
+        gap: 20px;
+    }
+    .right {
+        grid-column: 1/-1;
+    }
+    .preview {
+        aspect-ratio: auto;
+        min-height: 280px;
+        max-height: 460px;
+    }
+    .preview > img,
+    .preview > video {
+        max-height: 460px;
+    }
+    .prompt {
+        min-height: 240px;
+    }
+}
+@media (max-width: 680px) {
+    .dialog:global(.modal) {
+        max-width: calc(100vw - 20px);
+        max-height: calc(100dvh - 20px);
+    }
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+    .right {
+        grid-column: auto;
+    }
+    .preview {
+        min-height: 240px;
+    }
+    .prompt {
+        min-height: 180px;
+    }
+    .mediaActions > :global(.btn) {
+        flex-grow: 1;
+    }
+}
+
+.references {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0;
+}
+.referenceModes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.referenceModes label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--ow-type-caption-size);
+}
+.referenceList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.referenceList > div {
+    position: relative;
+    width: 60px;
+    height: 60px;
+}
+.referenceList img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: var(--film-radius-item);
+}
+.referenceList button {
+    position: absolute;
+    right: 0;
+    top: 0;
+    border: 0;
+    background: color-mix(in srgb, var(--film-overlay-bg) 90%, transparent);
+    color: var(--ow-color-text);
+    border-radius: var(--film-radius-control);
+}
+.audio {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+.audio audio {
+    width: 100%;
+    min-width: 0;
+    max-width: 240px;
+    height: 36px;
+}
+.audioToggle {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+}
+.matchToggle {
+    display: grid;
+    gap: 7px;
+    margin: 18px 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--ow-color-border);
+}
+.matchToggle label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ow-type-ui-size);
+}
+.matchToggle small {
+    color: var(--ow-color-text-muted);
+    font-size: var(--ow-type-caption-size);
+    line-height: 1.5;
+}
+
+.matchToggle:global(.post-ui-switch) {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+.matchToggle:global(.post-ui-switch) > span {
+    flex: 1;
+    min-width: 0;
+}
+.episodes > :global(.post-ui-search) {
+    min-width: 0;
+    width: 100%;
+}
+.episodes > :global(.post-ui-search) input {
+    width: 100%;
+    min-width: 0;
+}
+.references > :global(.post-choice-group) {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+}
+.references > :global(.post-choice-group) > button {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* Reference selection and preview affordances stay local to this editor. */
+.episodes header > strong,
+.references > strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+.referenceList > div {
+    border-radius: var(--film-radius-item);
+    transition: box-shadow var(--post-motion-fast) var(--pw-ease);
+}
+.referenceList > div:is(:hover, :focus-within) {
+    box-shadow: 0 0 0 2px var(--film-selection-border);
+}
+.referenceList button {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    transition:
+        color var(--post-motion-fast) var(--pw-ease),
+        background-color var(--post-motion-fast) var(--pw-ease);
+}
+.referenceList button:hover {
+    background: var(--film-error-bg);
+    color: var(--film-error-text);
+}
+.expand > svg {
+    transition: transform var(--post-motion-normal) var(--pw-ease);
+}
+.expand:is(:hover, :focus-visible) > svg {
+    transform: scale(1.1);
+}
+@media (prefers-reduced-motion: reduce) {
+    .referenceList > div,
+    .referenceList button,
+    .expand > svg {
+        transition-duration: 0ms !important;
+        transform: none !important;
+    }
+}
+.referenceFieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.embedded {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 14px;
+}
+.embeddedBody {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+.embeddedPreview {
+    flex: none;
+    height: var(--preview-height);
+    min-height: 150px;
+    overflow: auto;
+}
+.embeddedInputs {
+    flex: 1;
+    min-height: 180px;
+    overflow: auto;
+    padding: 0 2px 8px;
+}
+.embeddedInputs .references {
+    margin-top: 0;
+}
+.embeddedInputs .middle {
+    display: flex;
+    flex-direction: column;
+}
+.embeddedInputs .prompt {
+    min-height: 270px;
+    resize: vertical;
+    font-size: 13px;
+    line-height: 1.8;
+}
+.embeddedInputs .generation {
+    margin-top: 5px;
+}
+.embeddedInputs .referenceList > div {
+    width: 48px;
+    height: 48px;
+}
+.embeddedInputs .referenceList {
+    gap: 6px;
+}
+.embeddedInputs .references {
+    gap: 8px;
+}
+.embeddedInputs .promptActions {
+    gap: 6px;
+    margin-top: 0;
+}
+.embeddedInputs .promptActions :global(.btn) {
+    font-size: 11px;
+    padding: 4px 7px;
+}
+.embeddedInputs .mediaActions {
+    margin: 5px 0;
+}
+.embeddedInputs .mediaActions :global(.btn) {
+    font-size: 11px;
+    padding: 4px 7px;
+}
+.embeddedInputs .references > strong {
+    font-size: 12px;
+}
+.embeddedInputs .references > small {
+    font-size: 10px;
+    color: var(--ow-color-text-muted);
+}
+.embeddedInputs :global(.field) {
+    margin-bottom: 12px;
+}
+.embeddedInputs :global(.textarea),
+.embeddedInputs :global(.input) {
+    width: 100%;
+    min-width: 0;
+}
+.embeddedMedia {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px;
+}
+.embeddedMedia .preview {
+    flex: 1;
+    min-height: 120px;
+    aspect-ratio: auto;
+    max-height: none;
+    border: 0;
+    background: transparent;
+}
+.embeddedMedia .preview > img,
+.embeddedMedia .preview > video {
+    max-height: 100%;
+    object-fit: contain;
+}
+.embeddedMedia .mediaActions {
+    gap: 5px;
+    flex: none;
+    justify-content: center;
+    margin: 7px 0 0;
+}
+.embeddedMedia .mediaActions :global(.btn) {
+    font-size: 11px;
+    min-height: 28px;
+    padding: 4px 7px;
+}
+.embeddedMedia > p {
+    font-size: 10px;
+    margin: 5px 0;
+}
+.embedded .footer {
+    flex: none;
+    margin-top: 8px;
+    padding-top: 9px;
+}
+.embedded .footer :global(.btn) {
+    font-size: 12px;
+}
+.details {
+    border-top: 1px solid var(--ow-color-border);
+    padding-top: 12px;
+    margin-top: 14px;
+}
+.details > summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--ow-color-text-muted);
+    margin-bottom: 12px;
+}
+.details .episodes {
+    padding: 9px;
+}
+.details .episodes header {
+    font-size: 12px;
+}
+.details .episodes small {
+    font-size: 11px;
+}
+.embedded > :global(.notice),
+.embedded > :global(.error-banner) {
+    flex: none;
+    max-height: 100px;
+    overflow: auto;
+    font-size: 12px;
+    margin: 6px 0;
+}
+.embedded .matchToggle {
+    font-size: 12px;
+    margin: 13px 0;
+}
+.embedded .matchToggle :global(.post-switch-copy) {
+    font-size: 12px;
+}
+@media (max-width: 760px) {
+    .embedded {
+        padding: 12px;
+    }
+    .embeddedInputs .prompt {
+        min-height: 200px;
+    }
+    .embeddedMedia .preview {
+        min-height: 180px;
+    }
+    .embeddedPreview {
+        min-height: 180px;
+    }
+}
+
+.embedded,
+.embeddedBody,
+.embeddedInputs,
+.embeddedPreview,
+.embeddedMedia {
+    box-sizing: border-box;
+}
+
+/* Step 2 composer follows the observed Tiaoyue asset editor. */
+.embedded {
+    padding: 0;
+    color: #e4e4e7;
+    background: transparent;
+    --ow-color-text: #e4e4e7;
+    --ow-color-text-muted: #a1a1aa;
+    --ow-color-surface: #27272a;
+    --ow-color-border: #ffffff1a;
+    --ow-color-primary: #9e4cff;
+    --ow-color-focus: #b37dff;
+}
+.embeddedInputs {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 16px;
+    overflow: visible;
+    border: 1px solid #ffffff0f;
+    border-radius: 20px;
+    background: #27272a;
+    min-height: 160px;
+    box-shadow: inset 0 1px 0 #ffffff04;
+}
+.embeddedBody {
+    overflow: visible;
+}
+.compactReferences {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    min-width: 0;
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    height: 40px;
+}
+.compactReferenceModes {
+    flex: none;
+    background: #ffffff0b !important;
+    border: 0 !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    min-height: 30px !important;
+}
+.compactReferenceModes :global(.post-choice) {
+    font-size: 12px !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 0 9px !important;
+    border: 0 !important;
+    border-radius: 5px !important;
+    background: transparent !important;
+    color: #a1a1aa !important;
+    white-space: nowrap;
+}
+.compactReferenceModes :global(.post-choice)[data-checked] {
+    color: white !important;
+    background: #9e4cff !important;
+}
+.compactReferenceModes :global(.post-choice)[data-disabled] {
+    opacity: 0.4;
+}
+.referenceMenu {
+    position: relative;
+    flex: none;
+}
+.referenceMenu > summary {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px dashed #ffffff1f;
+    border-radius: 7px;
+    list-style: none;
+    color: #a1a1aa;
+    cursor: pointer;
+}
+.referenceMenu > summary::-webkit-details-marker,
+.editorOptions > summary::-webkit-details-marker {
+    display: none;
+}
+.referenceMenu > summary:hover {
+    color: white;
+    border-color: #9e4cff;
+}
+.referenceMenuBody {
+    position: absolute;
+    top: 40px;
+    left: 0;
+    z-index: 25;
+    background: #303034;
+    border: 1px solid #ffffff1f;
+    border-radius: 10px;
+    box-shadow: 0 8px 32px #0006;
+    padding: 5px;
+    min-width: 142px;
+}
+.referenceMenuBody > label,
+.referenceMenuBody > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    width: 100%;
+    padding: 8px;
+    border: 0;
+    background: transparent;
+    color: #e4e4e7;
+    font: 12px/1.5 inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 6px;
+}
+.referenceMenuBody > label:hover,
+.referenceMenuBody > button:hover {
+    background: #ffffff0c;
+}
+.referenceMenuBody > button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.compactReferenceList {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 2px;
+}
+.compactReferenceList > div {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    position: relative;
+    border-radius: 7px;
+}
+.compactReferenceList a {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 7px;
+    overflow: hidden;
+}
+.compactReferenceList img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.compactReferenceList button {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #18181b;
+    color: #fafafa;
+    opacity: 0;
+    cursor: pointer;
+}
+.compactReferenceList > div:is(:hover, :focus-within) > button {
+    opacity: 1;
+}
+.expandPrompt {
+    margin-left: auto;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    background: transparent;
+    color: #a1a1aa;
+    border: 0;
+    cursor: pointer;
+    border-radius: 5px;
+}
+.expandPrompt:hover {
+    background: #ffffff0d;
+    color: white;
+}
+.compactPrompt {
+    display: block;
+    flex: 1;
+    min-height: 45px;
+    max-height: none;
+    width: 100%;
+    resize: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    color: #e4e4e7;
+    font:
+        13px/1.75 Inter,
+        "PingFang SC",
+        "Microsoft YaHei",
+        sans-serif;
+    padding: 0 1px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: #52525b transparent;
+}
+.compactPrompt:disabled {
+    opacity: 0.7;
+}
+.compactPrompt::placeholder {
+    color: #71717a;
+}
+.compactToolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    min-height: 34px;
+    margin-top: 6px;
+    position: relative;
+    flex-wrap: wrap;
+}
+.compactGeneration {
+    display: contents;
+}
+.compactGeneration > :global(.btn) {
+    order: 10;
+    flex: none;
+    margin-left: auto;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50% !important;
+    background: #fafafa !important;
+    color: #18181b !important;
+    box-shadow: none;
+    font-size: 0 !important;
+    position: relative;
+}
+.compactGeneration > :global(.btn) > svg {
+    display: none;
+}
+.compactGeneration > :global(.btn)::after {
+    content: "↑";
+    font: 24px/1 sans-serif;
+    display: block;
+}
+.compactGeneration > :global(.btn):disabled {
+    opacity: 0.35;
+}
+.compactGeneration > :global(.media-confirmation-footer) {
+    order: 20;
+    flex: 1 0 100%;
+    max-height: 240px;
+    overflow: auto;
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid #ffffff14;
+}
+.compactGeneration > :global(.media-confirmation-footer) :global(.toolbar) {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+.compactGeneration > :global(.media-confirmation-footer) :global(.btn) {
+    font-size: 12px;
+    min-height: 30px;
+    padding: 4px 10px;
+}
+.compactGeneration > :global(p) {
+    flex: 1 0 100%;
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 5px 0;
+}
+.toolIcon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #c4c4cb;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.toolIcon:hover,
+.toolIcon[aria-checked="true"] {
+    background: #9e4cff20;
+    color: #b37dff;
+}
+.toolIcon:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.editorOptions {
+    position: static;
+    flex: none;
+}
+.editorOptions > summary {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 30px;
+    list-style: none;
+    border-radius: 5px;
+    color: #a1a1aa;
+    cursor: pointer;
+}
+.editorOptions > summary:hover,
+.editorOptions[open] > summary {
+    background: #ffffff0d;
+    color: #fafafa;
+}
+.editorOptionsPanel {
+    position: absolute;
+    z-index: 24;
+    left: 0;
+    right: 0;
+    bottom: 40px;
+    max-height: min(600px, 75dvh);
+    overflow: auto;
+    background: #27272a;
+    border: 1px solid #ffffff20;
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 12px 40px #0008;
+    scrollbar-width: thin;
+}
+.editorOptionsPanel > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    font-size: 13px;
+}
+.editorOptionsPanel > header > button {
+    display: grid;
+    place-items: center;
+    background: transparent;
+    border: 0;
+    color: #a1a1aa;
+    cursor: pointer;
+}
+.editorOptionsPanel :global(.input),
+.editorOptionsPanel :global(.textarea) {
+    background: #18181b;
+    border-color: #ffffff14;
+    border-radius: 8px;
+    color: #e4e4e7;
+}
+.editorOptionsPanel :global(.field) {
+    font-size: 12px;
+}
+.editorOptionsPanel .footer {
+    position: sticky;
+    bottom: -16px;
+    margin: 16px -16px -16px;
+    padding: 12px 16px;
+    background: #27272a;
+    border-top: 1px solid #ffffff14;
+}
+.editorOptionsPanel .footer :global(.btn) {
+    font-size: 12px;
+    min-height: 32px;
+    padding: 5px 12px;
+}
+.embeddedInputs > :global(.notice),
+.embeddedInputs > :global(.error-banner) {
+    flex: none;
+    max-height: 90px;
+    overflow: auto;
+    font-size: 12px;
+    margin: 5px 0;
+    line-height: 1.5;
+}
+.compactTaskStatus {
+    flex: none;
+    max-height: 70px;
+    overflow: auto;
+    font-size: 11px;
+    color: #a1a1aa;
+}
+.compactTaskStatus > div {
+    padding: 3px 0;
+    font-size: 11px;
+}
+.compactTaskStatus:empty {
+    display: none;
+}
+.promptExpanded {
+    position: fixed;
+    z-index: 180;
+    inset: 78px 24px 20px;
+    height: auto;
+    background: #27272a;
+    border-radius: 20px;
+    box-shadow: 0 0 0 100vmax #0009;
+}
+.promptExpanded .embeddedInputs {
+    min-height: 0;
+}
+.promptExpanded .embeddedPreview {
+    display: none;
+}
+.embeddedMedia {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #303032;
+}
+.embeddedMedia .preview {
+    min-height: 0;
+    border-radius: 0;
+}
+.embeddedMedia .preview img,
+.embeddedMedia .preview video {
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.embeddedMedia .mediaActions {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 0;
+    opacity: 0;
+    transition: opacity 0.16s;
+}
+.embeddedMedia:is(:hover, :focus-within) .mediaActions {
+    opacity: 1;
+}
+.embeddedMedia .mediaActions :global(.btn) {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: #151517cc;
+    color: #f4f4f5;
+    font-size: 12px;
+}
+.embeddedMedia .mediaActions :global(.btn):disabled {
+    opacity: 0.5;
+}
+.embeddedMedia .expand {
+    top: 12px;
+    right: 12px;
+    background: #151517aa;
+    border: 0;
+    color: white;
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    opacity: 0;
+}
+.embeddedMedia:is(:hover, :focus-within) .expand {
+    opacity: 1;
+}
+.embeddedMedia > p {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    max-width: calc(100% - 50px);
+    background: #18181bcc;
+    color: #d4d4d8;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 10px;
+    margin: 0;
+}
+.embeddedMedia .emptyPreview {
+    font-size: 12px;
+    color: #71717a;
+    gap: 10px;
+}
+.embeddedMedia .emptyPreview small {
+    font-size: 11px;
+}
+.embeddedMedia .emptyPreview svg {
+    width: 32px;
+    height: 32px;
+}
+@media (max-width: 760px) {
+    .embeddedInputs {
+        padding: 12px;
+        border-radius: 16px;
+    }
+    .compactToolbar {
+        gap: 1px;
+    }
+    .compactReferenceModes :global(.post-choice) {
+        font-size: 11px !important;
+        padding: 0 7px !important;
+    }
+    .compactReferenceList > div {
+        width: 32px;
+        height: 32px;
+    }
+    .compactReferences {
+        gap: 6px;
+    }
+    .embeddedMedia .mediaActions {
+        opacity: 1;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        gap: 4px;
+    }
+    .embeddedMedia .mediaActions :global(.btn) {
+        height: 27px;
+        min-height: 27px;
+        padding: 0 7px;
+        font-size: 10px;
+    }
+    .promptExpanded {
+        inset: 62px 8px 8px;
+    }
+    .editorOptionsPanel {
+        max-height: 65dvh;
+    }
+}
+.upscaleBadge {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    height: 30px;
+    min-width: 30px;
+    border: 0;
+    border-radius: 7px;
+    background: #18181bcc;
+    color: #ddd;
+    font-size: 11px;
+    padding: 0 7px;
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+.embeddedMedia .expand {
+    right: 54px;
+}
+.previewActions {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.previewActions > a,
+.previewActions > button,
+.replaceMenu > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 15px;
+    background: #18181bcc;
+    border: 0;
+    border-radius: 20px;
+    color: #ddd;
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+}
+.replaceMenu {
+    position: relative;
+}
+.replaceMenu > summary {
+    list-style: none;
+}
+.replaceMenu > summary::-webkit-details-marker {
+    display: none;
+}
+.replaceMenu > div {
+    position: absolute;
+    bottom: 38px;
+    right: 0;
+    min-width: 165px;
+    padding: 6px;
+    border: 1px solid #ffffff1c;
+    border-radius: 12px;
+    background: #29292d;
+    box-shadow: 0 8px 24px #0006;
+    z-index: 30;
+}
+.replaceMenu > div > button,
+.replaceMenu > div > label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    width: 100%;
+    padding: 9px;
+    border: 0;
+    background: none;
+    border-radius: 6px;
+    color: #ccc;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+.replaceMenu > div > button:hover,
+.replaceMenu > div > label:hover {
+    background: #ffffff08;
+}
+.replaceMenu button:disabled,
+.replaceMenu label:has(input:disabled) {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.previewActions > button:disabled {
+    opacity: 0.4;
+}
+.editorOptionsTrigger {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 27px;
+    height: 30px;
+    border: 0;
+    background: none;
+    border-radius: 5px;
+    color: #a1a1aa;
+    cursor: pointer;
+}
+.editorOptionsTrigger:hover,
+.editorOptionsTrigger[aria-expanded="true"] {
+    background: #ffffff0d;
+    color: #fafafa;
+}
+.editorOptionsPanel {
+    position: relative;
+    inset: auto;
+    width: 430px;
+    max-width: calc(100vw - 32px);
+    max-height: min(600px, var(--available-height), 75dvh);
+}

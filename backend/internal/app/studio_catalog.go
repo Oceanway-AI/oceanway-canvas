@@ -19,7 +19,7 @@ const StudioPlatformChannelID = "oceanway-platform"
 func (s *Service) StudioModelCatalog(ctx context.Context, session platformclient.SessionContext, owner ...*model.User) (*ModelCatalogResponse, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.Models(ctx, session)
+	result, err := s.studioGateway(ctx).Client.Models(ctx, session)
 	if err != nil {
 		return nil, result.Response, platformIdentityError(err)
 	}
@@ -28,7 +28,7 @@ func (s *Service) StudioModelCatalog(ctx context.Context, session platformclient
 		return nil, result.Response, err
 	}
 	if len(owner) == 1 && owner[0] != nil && owner[0].PlatformAuthenticated {
-		s.studioMediaCatalog.remember(studioCatalogScopeFor(owner[0].ID, session, owner[0].PlatformSessionID), result.Data.Items)
+		s.studioMediaCatalog.remember(s.studioCatalogScope(ctx, owner[0].ID, session, owner[0].PlatformSessionID), result.Data.Items)
 	}
 	channel := PublicChannelCatalog{ID: StudioPlatformChannelID, Name: "OceanWay", DisplayName: "OceanWay", Models: []PublicChannelModel{}, PlatformGroups: groups}
 	for _, item := range result.Data.Items {
@@ -69,6 +69,7 @@ func studioCatalogModelVariant(item platformclient.Model, wire json.RawMessage, 
 		tags = append(tags, model.ChannelModelTag{Text: tag, Color: "blue"})
 	}
 	m := PublicChannelModel{ID: strconv.Itoa(item.ID), ModelKey: item.ModelName, DisplayName: firstNonEmpty(content.DisplayName, item.ModelName), ChannelLabel: item.DisplayVendor, Description: firstNonEmpty(content.Tagline, item.Description), Icon: item.DisplayIcon, Capability: item.ModelType, Tags: tags, PricingMode: "platform", PriceLabel: "以平台报价为准", Available: selectErr == nil, Platform: wire}
+	m.platformDefault = item.IsDefault
 	if selectErr != nil {
 		m.UnavailableReason = selectErr.Error()
 	} else {

@@ -5,11 +5,59 @@ description: Studio PostgreSQL 业务表、Platform 主体与清理边界
 
 # 后端数据库
 
-## Studio 结构基线 v102
+## 三站共同结构与原生资产基线 v114
 
 开发、测试和部署统一使用 PostgreSQL。`database.Open` 默认使用 `postgres`，必须配置 `DATABASE_URL`，其他驱动直接拒绝。Redis 用于限流、并发槽位和跨实例协调，启动必须配置 `REDIS_URL`。数据目录保存技能包、临时媒体和加密设置密钥。
 
-`MigrateStudioSchema` 从空库建立 `StudioModels()` 中的业务表，登记版本 98 至 102。已发布的 v98 至 v101 可通过 `migrate-schema up` 升级，迁移使用 PostgreSQL 事务与 advisory lock，重复执行校验完整版本链和 checksum。服务启动和 ready 检查要求 v102。下文旧版本编号用于字段溯源。
+`MigrateStudioSchema` 从空库建立 `StudioModels()` 中的业务表，登记版本 98 至 114。迁移使用 PostgreSQL 事务与 advisory lock，重复执行校验版本和 checksum。源码的服务启动和 ready 检查要求 v114；运行候选和实际环境版本分别见交付证据。v110 按同一 OAC 后端、同一业务库、三个站点入口实施，不转换旧三库 peer 数据。下文旧版本编号用于字段溯源。
+
+v114 `drama_native_assets` 将影视设定接入既有 `assets`、`asset_versions`、`asset_representations`、`project_asset_links` 和 `character_voice_bindings`。`drama_casts.asset_id` 是真实原生资产 ID；`drama_takes.asset_version_id` 将原产物历史关联到不可变版本。角色、场景、道具分别使用 `character`、`environment`、`prop` 分类。每个造型保留自己的资产和 `parent_id`，读取时沿用角色身份与声音，不用名称或别名归并不同资产。
+
+资料及当前媒体只写原生版本。`drama_casts` 保留影视用途、造型范围、状态、修订及稳定 ID；旧名称、描述、图片和声音列仅作为升级输入保留，ORM 禁止继续写入，公开 DTO 由原生当前版本投影。制作编辑、原生角色编辑和媒体回写共用资产版本及原影视锁/失效规则，保存不派发生成。普通素材快照不能覆盖被影视绑定的资产。
+
+升级为旧设定与各条 `DramaTake` 建立原生版本关联，不改原作品、镜头、素材、历史产物、任务、预算或画布 JSON。历史版本中的设定注明为升级时资料，原请求仍以原 Task/Take 记录为准。画布打开后的投影保留媒体节点 ID、坐标、连线、手工节点及草稿；旧专用 Frame 只退出展示协议，含手工内容的框保留为普通框。v114 的隔离副本验收不等于已迁移运行库，运行切换前须保留配套备份，旧 v113 二进制不能直接写已迁移库。
+
+v113 `drama_step_execution` 将原status=paused转换为waiting，固定为manual并清除autoEpisodeIds及普通local_edit原因，保留真实执行受限原因；只递增制作修订，不更新资产、分集、镜头、任务、费用或队列许可，不触发生成。waiting表示等待下一步。物理列run_while_paused保留既有作业许可，当前表示已受理步骤可以完成必要子任务；切回分步不撤销该许可。新的模式命令使用production.mode，不恢复整个旧队列。
+
+v112 `drama_media_retry_policy` 为 `drama_jobs` 增加 `auto_retry`、可空 `retry_limit`、可空 `next_retry_at`。每次新的媒体派发固定重试次数；旧在途和失败作业不回填、不自动重启。`settings.mediaRetries` 为0–5，缺省3，0关闭；退避5/15/30秒，后续30秒。每次失败保留原Task尝试，原Platform回执明确失败且资金released时才可创建下一次任务；仍走同一预算授权、并发及版本检查。超时回执不明/已有产物只沿原恢复路径，不重新收费。策略不增加本地账本，不改变既有作品或媒体结果。
+
+v111 `drama_episode_asset_preparation` 增加 `drama_episodes.asset_cast_ids_json`。空串表示未完成本集资产提取，`[]` 表示已提取且没有必需资产；其他值为本集所需既有 DramaCast ID。新集先进入 `assets` 阶段，资产需求独立于正式镜头。迁移只补列，不删除或重拆已有集、镜头、提示词、素材及历史结果。已存在分镜的作品继续读取原镜头引用。`settings.autoEpisodeIds` 存在原 settings JSON 中，空列表为全剧；分步模式不自动派发后续制作。
+
+画布 `metadata.dramaBinding` 保存业务对象 ID、字段、读取 revision 和已保存基线，用于客户端草稿与 CAS 保存；它不取代 Drama 表。画布位置与缩放仍存原画布，普通笔记不进入业务模型。Agent 请求的 `pageContext` 只含作品和选区标识，服务端核对归属并读取当前内容；运行中固定该目标。无画布的作品 Agent 同样绑定 `studio_executions.drama_project_id` 和原作品预算。
+
+v110 `shared_workspace_projects` 将 `projects` 作为共同项目基础记录，增加 `platform_workspace_id`、`home_site`（`studio|drama|commerce`）、`main_canvas_id`。类型使用 `general|short-drama|commerce`；影视字段继续沿现有 Project／Drama 领域维护。`ecommerce_projects.id` 与共同 `projects.id` 相同，商品 Draft／Plan、目标商品、主图采用槽及领域 revision 保留在扩展表；名称、状态和创建／更新时间只从共同头读取，扩展表旧重复列移除。新建和保存均同事务处理，目录不通过复制记录或画布条目模拟项目。
+
+项目画布的归属使用 `canvas_projects.project_id`；`projects.main_canvas_id` 为唯一主画布指针，`canvas_unit_links` 为具体内容定位。显式创建主画布在项目行锁下复用已有主画布，辅助画布不会替换主指针。项目目录、项目详情和 Drama 主画布 GET 均只读。主画布不能单独删除或移出项目；保存不能把已关联画布重新写到其他项目。删除项目仍沿已有事务保留并解除画布关联，画布内容继续作为自由画布存在。
+
+项目素材仅通过 `project_asset_links` 引用既有 Asset，不复制文件、不自动创建采用事实。`assets.home_site` 记录新业务素材的可信来源站点；被其他项目引用时保持原来源。`studio_material_authorities`、`studio_material_uploads`、`studio_material_references` 增加 `product`，`tasks` 增加 `platform_product`，用于同库下选择对应 Platform 客户端和恢复持久任务，不在客户端传入授权身份。v110 不回填旧测试数据的来源站点或主画布，也不把历史 Suite 绑定当作共同项目事实。
+
+`Task.PlatformProduct` 不进入公开 JSON；执行产品还固定在加密的 `studioExecutionEnvelope.product`，任务恢复时使用原产品。三类素材 `product` 分别标记授权、上传意图、固定绑定的产品；三站模式的 `session_hash` 同时含产品，避免同 Host／同会话串用授权。固定原件继续按 `user+asset+version` 唯一，跨站引用使用原 binding 对应客户端，不另建同文件资源。
+
+共同入口为 `GET/POST /api/workspace/projects`、`GET /api/workspace/projects/:id`、`POST /api/workspace/projects/:id/canvases`。详情直接返回共同头、画布摘要、ProjectUnit 摘要、真实项目素材及 CanvasUnitLink。普通项目新建不创建画布或影视工作流；画布创建需明确 `role=main|auxiliary`。
+
+### 历史 Suite 结构（v107–v109）
+
+以下是旧候选的字段来源，不作为当前三站之间通信的实现要求；共同项目与画布关系以上述 v110 为准。
+
+v107 `studio_suite_source_slots` 为实际 `drama_shots` 增加 `still_revision`（初始0）及 `still_adoption_id`；为实际 `ecommerce_projects` 增加 `target_product_id`、`main_image_revision`（初始0）及 `main_image_adoption_id`。新商品项目显式创建时分配目标商品ID，既有行迁移时保持空，仅首次显式启用时分配；原保存不会覆盖该身份或采用指针。静帧采用同时检查episode revision及still revision，只增本镜头槽修订；主图采用同时检查项目/槽修订、原Draft事实摘要及原Skus.ID，推进项目和主图槽修订。Draft/Plan、脚本文本、其他镜头与原生成结果不被采用事务改写。
+
+`suite_adoptions` 保存不可变的成功采用历史和命令回执：环境、产品、用户/空间/项目、command、候选固定版本、目标JSON、意图摘要、源/槽结果修订及本域Resource/Binding和固定asset/version/file/SHA。环境/用户/项目/command唯一；同号异载荷拒绝。只有本域固定图片引用ready后，源当前指针与历史在同一事务提交；pending不进成功历史。该表不存Cookie、密钥、短票据或签名URL。删除源对象不抹除历史，历史资源进入引用扫描，Platform原件仍由正式绑定协议管理。
+
+v108 `studio_suite_main_canvas_handoff` 新增 `suite_canvas_bindings`（环境/源产品/实际空间/项目/main唯一，canvas ID唯一）、`suite_handoffs`（持久操作者/目标/基线/命令摘要/受信返回位置）及 `suite_entry_tickets`（32字节随机票据的SHA摘要、接收产品/操作者/环境/有效期）。交接保留，过期票据不能解析；同命令可在重新核权后换短票据，唯一主画布和手工布局保持。原自由画布目录不混入需要回源核权的主画布；主画布从授权跨产品目录进入，直接读取/保存也重新核权。
+
+v109 `studio_suite_candidate_delivery` 新增 `suite_candidates`、`suite_outboxes` 与 `suite_inboxes`。候选按环境/ID/版本固定目标、基线及媒体摘要；环境/用户/command唯一，改变目标、基线或图片须另存版本。私人保存不创建送达事件。显式送回在本地事务核对不可变候选并保存唯一 outbox；源端正式媒体就绪后将 inbox、收到的候选与受理事实在同一事务提交，不更新采用指针。机器恢复只查询已知发送方/接收方/环境/event/digest 的受理事实，无 Cookie、操作者令牌或首次送达能力；未受理事件等待用户登录后显式重试。所有候选版本及成功采用历史均保护本域 Resource 引用，不删除 Platform 原件。上述表不存 Cookie、签名媒体 URL 或模型凭据。列表显式标注最近 100 版本/历史的展示上限。
+
+迁移仅新增字段/表，旧对话、Draft/Plan、Resource和任务保持；不伪造旧采用历史或批量填充商品身份。旧制品不应直接连接已迁v109库；恢复应使用v109兼容候选或与停写点匹配的配套快照，保留本轮新增历史，不能用旧库覆盖新业务写。
+
+v106 `studio_drama_duplicate_names` 将 `projects` 的 `(user_id,name)` 唯一索引 `idx_projects_user_name` 改为条件唯一索引 `idx_projects_unique_name`，仅约束 `type IS DISTINCT FROM 'short-drama'` 的项目。短剧名称是可重复的展示字段，创建、草稿保存、开工和重命名均按项目 ID 区分；其他项目继续保留同账号名称唯一约束。迁移不改任何项目 ID、名称、命令、任务或预算，原 `drama_rejecting/drama_rejected` 记录保留原授权清理和拒绝终态。已产生同名短剧后不能直接重建旧全局唯一索引；v105制品不可直接运行于v106数据库，回退必须保留v106兼容性或使用迁移前配套快照。
+
+v105 `studio_drama_editor_commands` 为 `project_units` 新增非空 `revision`（既有行初始0），并新增 `drama_commands`：用户/产品/command唯一键、空间、动作、目标、作品ID、意图hash、状态、最小结果回执和时间。`drama_jobs.result_json`保存专用`prompt_candidate`候选结果，不覆盖有效Segment提示词；输入快照沿Job payload，模型选择按原加密合同保有。草稿/资产创建/候选入队的业务写与回执同事务；根开工恢复沿既有加密 `studio_executions`。命令表不存凭据、临时URL或完整请求文本。新旧调用分别按客户端读版本或原历史语义执行，不能把请求内CAS当浏览器并发保护。
+
+同批为 `studio_executions` 增加 `drama_project_id`（非空，默认空，索引），只有服务端从真实CanvasProject归属解析后填写。普通精修和Agent子执行保持原canvas/task身份，冻结父整剧EXB用于原请求恢复；本地子记录结束不释放共享根授权。根清理检查活跃DramaJob、关联Task/Agent，按原根锁与子入队串行，避免执行完成但结果尚未回填时提前释放。已有非短剧执行父字段为空，继续原生命周期。
+
+v104 `studio_native_drama_features` 恢复原生短剧的设置方案表 `drama_settings_presets`，按用户保存名称、设置 JSON 和草稿总额。扩展角色的分类、独立画风与来源关联，分集的对白模式及重写审阅状态，剧情段的实际内容时长，版本记录的内容时长，以及作业的暂停期间显式执行标志。既有作品与任务继续使用原 ID。整剧实际额度、预占与结算从 Platform 原预算池读取。
+
+v103 `studio_native_workspaces` 增加 `drama_episodes.source_windows_json`（按原文章节取材的起止引句）、`ecommerce_projects.active_round_id` 和 `ecommerce_rounds`（按所有者、项目及轮次保存的历史快照）。历史轮次按项目及去重键唯一，修改使用版本校验；迁移不会重新生成任务或恢复本地账务。旧项目的内联历史在显式转换或按轮次保存时处理。
 
 v102 `studio_team_canvas_scope` 为 `canvas_projects` 增加 `platform_workspace_id` 和 `creator_user_id`，为 `canvas_mutation_receipts` 增加 `actor_user_id` 和 `membership_generation`。已有画布的空间字段保持空串，继续按个人归属读取。团队画布按团队分区，成员操作的回执同时绑定操作人和当时的成员代次。
 
@@ -43,6 +91,8 @@ v101 为 `studio_material_references` 增加 `binding_command_id varchar(128) NO
 ## Platform 主体与作者
 
 业务归属字段直接保存 Platform 数字用户 ID 的规范十进制字符串。`StudioCurrentUser` 将当前 Identity 响应投影成请求内用户对象，登录不写入本地账号或身份映射。同名账号按各自 ID 隔离。
+
+实例启动时将固定产品写入 `system_settings.platform_instance_product`，值为 JSON 字符串。`STUDIO_PLATFORM_PRODUCT` 省略时为 `studio`，也支持已登记的 `drama` 和 `commerce`。启动及清理命令核对该绑定，切换产品配置后要求使用对应的独立 schema。旧无绑定且已有内容的数据库按 Studio 归属接续。新产品首次绑定要求空创作库，允许迁移自带的 schema 记录、技能分类设置和默认分类根。两个实例同时首次绑定通过 schema 范围事务锁确定一个产品。此记录沿用既有表，schema 版本保持 104。
 
 `PlatformAuthenticated`、`PlatformSessionID` 和动作权限仅存在于请求内。当前 `studio:admin` 产品角色映射到 `content:manage`、`skills:builtin:delete`、`skills:categories:write` 和 `skills:curation:write`，每次请求重新校验。技能作者展示与检索使用 `author_name`、`author_avatar_url` 快照，创建、导入和元数据修改由 handler 注入当前已验证主体。
 
@@ -182,12 +232,12 @@ Studio schema 94 新增 `studio_executions`：任务 ID、用户/command 唯一�
 
 | 表 | 用途 | 约束 |
 | --- | --- | --- |
-| `drama_productions` | 每个项目一行的控制面：`status`（draft/running/paused/completed）、全剧阶段 `stage`、作品设置 `settings_json`、作品圣经摘要 `bible_json`、分集游标 `plan_cursor` / `plan_done`、样片确认 `sample_approved`、参考图放行 `assets_released`、暂停原因 | 主键 `project_id`；用户操作只写状态、设置与确认列；调度循环只写进度列，状态变更带 `status = running` 条件 |
-| `drama_casts` | 全剧设定：角色（`kind=character`，含别名、外貌与声线 `voice_instructions`）、关键道具（`kind=prop`）和场景（`kind=scene`），当前参考图 `image_resource_id` 与状态 | 作品圣经建档；剧本里首次出现的人物、道具或地点即时建档，按标准名与别名归并；锁定后不再重新生成 |
+| `drama_productions` | 每个项目一行的控制面：`status`（draft/running/waiting/completed）、全剧阶段 `stage`、作品设置 `settings_json`、作品圣经摘要 `bible_json`、分集游标 `plan_cursor` / `plan_done`；历史sample_approved/assets_released保留，pause_reason仅记录真实执行受限原因 | 主键 `project_id`；用户模式命令固定自动范围；调度写进度，状态更新核对读取版本。等待下一步不等于任务停止 |
+| `drama_casts` | 影视资产使用：角色（`kind=character`）、道具（`kind=prop`）、场景（`kind=scene`）及造型；`asset_id` 指向原生资料与媒体，保留影视状态、修订和关系 | 新建同步建立原生资产；分镜首次发现实体的旧建档分支仍在，资产先行的粒度缺口另行收敛 |
 | `drama_episodes` | 集标题、大纲、钩子、悬念、素材类型 `source_format`（Schema 73）、阶段（queued → script → prompts → review → video → render → done）、`approved`（逐集确认模式下已确认本集提示词）、`media_released`、错误、成片资源、`final_stale`、`revision` | `(project_id, number)` 唯一；用户修改递增 `revision`，调度写入以 `revision` 为条件 |
-| `drama_shots` | 镜头脚本：剧情段 `segment_index` / `segment_title`、场景与场景设定 `scene_cast_id`、出场角色 `cast_ids_json`、关键道具 `prop_ids_json`、说话人、台词、动作、景别、运镜、转场 `transition`、时长、起幅画面 `image_prompt`、运动描述 `video_prompt`、原文出处 | 镜头只是撰写段提示词的素材，不产出媒体；修改后所在段的提示词与视频标记过期 |
+| `drama_shots` | 镜头脚本：剧情段 `segment_index` / `segment_title`、场景与场景设定 `scene_cast_id`、出场角色 `cast_ids_json`、关键道具 `prop_ids_json`、说话人、台词、动作、景别、运镜、转场 `transition`、时长、起幅画面 `image_prompt`、运动描述 `video_prompt`、原文出处；v107独立静帧槽修订/采用指针 | 镜头脚本仍是段提示词的素材，不自动产出媒体；静帧显式采用与段视频分离。脚本修改后所在段的提示词与视频标记过期 |
 | `drama_segments` | 剧情段：模型撰写的完整视频提示词 `video_prompt`、撰写状态 `prompt_status`（空串待撰写、`running`、`ready`、`stale`、`failed`）与 `prompt_error`、撰写时的秒数 `prompt_seconds`、用户改写 `video_prompt_override`、按段视频模型 `video_model_json`、用户指定的参考图 `reference_cast_ids_json`（Schema 74）、视频状态 `video_status`、`video_resource_id`、`video_seconds`、`video_error`、本段视频最后一帧 `tail_frame_resource_id`、`revision` | `(episode_id, segment_index)` 唯一；剧本写入时建行，重新改编时重建；结果按 `revision` 条件写入，过期结果作废；某段视频变化会让后续已生成的段过期（它们承接的是旧最后一帧） |
-| `drama_takes` | 历史版本：设定参考图（`cast`）、剧情段视频（`video`，`owner_id` 为段 ID）与单集成片（`final`） | `(owner_id, kind)` 内递增 `version`；版本始终入库 |
+| `drama_takes` | 历史产物：设定参考图（`cast`）、剧情段视频（`video`，`owner_id` 为段 ID）与单集成片（`final`） | `(owner_id, kind)` 内递增 `version`；cast 产物以 `asset_version_id` 关联原生历史版本；原记录保留 |
 | `drama_jobs` | 调度队列：类型（bible/plan/cast_image/script/segment_prompt/segment_video/render）、目标、优先级、关联任务、重试次数、历次提交 `attempts_json`、错误 | 任务在派发时才创建；`segment_prompt` / `segment_video` 的 `shot_id` 存放 `drama_segments.id` |
 
 参考图方案 `settings_json.assets` 新增可选的 `resolution`（`1k` / `1.5k` / `2k` / `4k`，空串按图片模型默认档位），不改表结构；旧作品没有该字段，按模型默认档位处理。
@@ -245,7 +295,7 @@ Agent 详情、活动任务和调度扫描使用 PostgreSQL `REPEATABLE READ` �
 
 资源引用快照同时读取素材表现的 `resource_id` 和 `metadata_json`（包括嵌套资源字段）；不能先按 `resource_id` 过滤表现记录，否则仅在 metadata 中引用的共享资源会漏检。素材批量删除保留其他素材仍引用的资源；管理员删除也复用这一引用边界。
 
-短剧表直接持有的资源不在任何 JSON 文档里，单独查询并记为 `短剧` 引用：`drama_casts.image_resource_id`、`drama_segments.video_resource_id` / `tail_frame_resource_id`、`drama_episodes.final_resource_id` 与 `drama_takes.resource_id`（只看当前用户的作品）。素材“彻底删除”和 24 小时孤儿资源清理都保留这些资源；此前它们未纳入引用快照，上传的参考图与段视频尾帧可能被误清理。
+影视引用扫描读取原生 Asset 当前版本的参考图、声音及所有历史表现，并保留 `drama_segments.video_resource_id` / `tail_frame_resource_id`、`drama_episodes.final_resource_id` 与 `drama_takes.resource_id`（只看当前用户的作品）。v114 不再以 `drama_casts.image_resource_id` 的旧升级输入作为当前指针。素材“彻底删除”和孤儿资源清理仍保护上述当前及历史引用。
 
 Studio 引用快照跳过已退出的公告和反馈表。Platform Resource 在本地物理清理事务中受保护，正式路由当前禁用永久删除。
 

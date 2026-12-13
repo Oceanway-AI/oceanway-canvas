@@ -230,6 +230,13 @@ func (r *Repository) ConfirmProjectCharacterCandidate(candidate *model.ProjectAs
 }
 
 func saveCharacterVersion(tx *gorm.DB, asset *model.Asset, version *model.AssetVersion, representations []model.AssetRepresentation, voice *model.CharacterVoiceBinding) error {
+	cast, err := lockNativeDramaAsset(tx, asset.ID)
+	if err != nil {
+		return err
+	}
+	if err := prepareNativeDramaVersion(tx, cast, asset, version, representations, voice); err != nil {
+		return err
+	}
 	if err := tx.Create(version).Error; err != nil {
 		return err
 	}
@@ -253,5 +260,5 @@ func saveCharacterVersion(tx *gorm.DB, asset *model.Asset, version *model.AssetV
 	if result.RowsAffected != 1 {
 		return gorm.ErrRecordNotFound
 	}
-	return nil
+	return finishNativeDramaAsset(tx, cast, *version, representations)
 }

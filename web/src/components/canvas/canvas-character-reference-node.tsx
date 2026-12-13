@@ -1,5 +1,7 @@
 import { Image as ImageIcon, Mic } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { DramaReferenceContext } from "./drama-reference-view";
+import { DRAMA_CAST_KIND_LABEL } from "@/lib/drama/drama-format";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { translate } from "@/i18n";
@@ -47,6 +49,9 @@ export function CanvasCharacterReferenceNodeContent({ node }: { node: CanvasNode
     const metadata = node.metadata;
     const name = metadata?.characterName || node.title || t("canvasA.characterNode.unnamed");
     const role = typeof metadata?.characterDefinition?.role === "string" ? metadata.characterDefinition.role.trim() : "";
+    const drama = useContext(DramaReferenceContext);
+    const binding = metadata?.dramaBinding;
+    const look = binding?.kind === "cast" ? drama?.map.assets.get(binding.id) : undefined;
     const visualReady = metadata?.characterVisualStatus === "ready";
     const voiceReady = metadata?.characterVoiceStatus === "ready";
     const cover = useCharacterCoverSrc(metadata?.characterCoverUrl);
@@ -64,11 +69,12 @@ export function CanvasCharacterReferenceNodeContent({ node }: { node: CanvasNode
                 </div>
             )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
-            <span className="absolute left-3.5 top-3 text-[var(--fs-label)] font-medium uppercase tracking-[.24em] text-white/55">Character</span>
+            <span className="absolute left-3.5 top-3 text-[var(--fs-label)] font-medium uppercase tracking-[.24em] text-white/55">{look?.kind === "character" ? (look.parentId ? look.lookName || "角色造型" : "基础造型") : look ? DRAMA_CAST_KIND_LABEL[look.kind] : "Character"}</span>
             <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-4 pb-3">
                 <div className="min-w-0 flex-1">
                     <div className="truncate text-[var(--fs-heading)] font-semibold leading-6 tracking-tight">{name}</div>
                     <div className="truncate text-[var(--fs-label)] leading-4 text-white/55">
+                        {look && `${visualReady ? "已就绪" : "待准备"} · ${drama?.map.uses.get(look.id)?.length || 0} 段 · `}
                         {role || (voiceReady && metadata?.characterVoiceName ? t("canvasA.characterNode.voiceWithName", { name: metadata.characterVoiceName }) : t("canvasA.characterNode.card"))}
                     </div>
                 </div>

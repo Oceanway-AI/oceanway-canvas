@@ -106,6 +106,29 @@ func (w *taskLifecycleCoordinator) cancelTask(ctx context.Context, userID string
 }
 
 func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userID string, id string, intent model.TaskCancellationIntent) (*model.Task, error) {
+	return w.cancelTaskWithCommit(userID, id, intent, nil)
+}
+
+// taskUpstreamSubmitted 表示任务已进入上游提交/生成阶段，可能已经产生上游费用。
+// 调用方应先 hydrateTaskProviderRequestID，避免 request ID 尚未写回时误判。
+func taskUpstreamSubmitted(task *model.Task) bool {
+	return strings.TrimSpace(task.ProviderRequestID) != "" || task.MediaStage != "" || !taskStageAllowsUserCancellation(task.Status, task.Stage)
+}
+
+func taskStageAllowsUserCancellation(status model.TaskStatus, stage string) bool {
+	switch strings.ToLower(strings.TrimSpace(stage)) {
+	case "":
+		return status == model.TaskStatusQueued
+	case "queued", "等待队列调度":
+		return true
+	case "后端接管任务", "正在准备创作":
+		return status == model.TaskStatusRunning || status == model.TaskStatusQueued
+	default:
+		return false
+	}
+}
+
+func (w *taskLifecycleCoordinator) cancelTaskWithCommit(userID, id string, intent model.TaskCancellationIntent, onQueuedCancel func(*repository.Repository) error) (*model.Task, error) {
 	s := w.service
 	switch intent.Source {
 	case model.TaskCancellationUserRequest, model.TaskCancellationParentCancelled, model.TaskCancellationParentFailed, model.TaskCancellationWorkerContext:
@@ -116,6 +139,9 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 	if err != nil {
 		return nil, err
 	}
+	if onQueuedCancel != nil && task.Status != model.TaskStatusQueued {
+		return nil, repository.ErrTaskStateConflict
+	}
 	if task.Status != model.TaskStatusQueued && task.Status != model.TaskStatusRunning {
 		if task.Status == model.TaskStatusCancelled {
 			return taskForOutput(*task), nil
@@ -123,13 +149,16 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 		return nil, fmt.Errorf("任务当前状态为 %s，无法取消", task.Status)
 	}
 
-	// 先从请求日志补齐上游 ID，再做条件更新。取消与 worker 完成之间
+	// 先从账单和请求日志补齐上游 ID，再做条件更新。取消与 worker 完成之间
 	// 以数据库终态为准，避免“用户已取消但迟到结果又把任务写成成功”。
 	s.hydrateTaskProviderRequestID(task)
 	// 用户一旦看到任务进入上游提交/生成阶段，即使 request ID 尚未来得及写回，
 	// 也必须按“可能已经产生上游费用”处理。父任务失败和 worker context 属于
 	// 内部协调，仍需继续走下面的上游取消/对账流程，不能被这条 UI 规则截断。
 	if intent.Source == model.TaskCancellationUserRequest && taskUpstreamSubmitted(task) {
+		if onQueuedCancel != nil {
+			return nil, repository.ErrTaskStateConflict
+		}
 		return nil, BadAuthRequest("第三方请求已提交，任务不可取消")
 	}
 	originalStatus := task.Status
@@ -140,7 +169,22 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 	task.Error = "任务已取消"
 	recordTaskDiagnostic(task, "cancellation", "task_cancelled", taskSubmissionOutcome(task, originalStatus == model.TaskStatusQueued), "reconcile_cancellation", nil)
 	intent.Diagnostic = *task.Diagnostic
-	cancelled, err := s.repo.CancelTaskIfStatus(userID, id, task.Status, now, intent)
+	var cancelled bool
+	if onQueuedCancel == nil {
+		cancelled, err = s.repo.CancelTaskIfStatus(userID, id, task.Status, now, intent)
+	} else {
+		err = s.repo.Transaction(func(repo *repository.Repository) error {
+			applied, err := repo.CancelQueuedTaskIfCurrent(task, now, intent)
+			if err != nil {
+				return err
+			}
+			if !applied {
+				return repository.ErrTaskStateConflict
+			}
+			cancelled = true
+			return onQueuedCancel(repo)
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +215,7 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 
 	if task.ProviderRequestID != "" {
 		// 上游取消可能需要轮询确认，不能阻塞取消接口；请求上下文也不能因
-		// 浏览器关闭而中断。后台恢复继续查询原请求状态。
+		// 浏览器关闭而中断。后台对账会继续负责退款或费用核对。
 		cancelTask := *task
 		started := s.runWorkerTask(func() {
 			requestCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -192,23 +236,4 @@ func (w *taskLifecycleCoordinator) cancelTaskWithIntent(_ context.Context, userI
 	}
 
 	return taskForOutput(*task), nil
-}
-
-// taskUpstreamSubmitted 表示任务已进入上游提交/生成阶段，可能已经产生上游费用。
-// 调用方应先 hydrateTaskProviderRequestID，避免 request ID 尚未写回时误判。
-func taskUpstreamSubmitted(task *model.Task) bool {
-	return strings.TrimSpace(task.ProviderRequestID) != "" || task.MediaStage != "" || !taskStageAllowsUserCancellation(task.Status, task.Stage)
-}
-
-func taskStageAllowsUserCancellation(status model.TaskStatus, stage string) bool {
-	switch strings.ToLower(strings.TrimSpace(stage)) {
-	case "":
-		return status == model.TaskStatusQueued
-	case "queued", "等待队列调度":
-		return true
-	case "后端接管任务", "正在准备创作":
-		return status == model.TaskStatusRunning || status == model.TaskStatusQueued
-	default:
-		return false
-	}
 }

@@ -148,6 +148,22 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		return snapshot, err
 	}
 	snapshot.Direct = append(snapshot.Direct, dramaReferences...)
+	if r.studioSchema {
+		var candidates []model.SuiteCandidate
+		if err := r.db.Where("user_id = ? AND resource_id IN ?", userID, resourceIDs).Find(&candidates).Error; err != nil {
+			return snapshot, err
+		}
+		for _, candidate := range candidates {
+			snapshot.Direct = append(snapshot.Direct, ResourceDirectReference{Kind: "跨产品候选", ID: candidate.ID + ":" + strconv.FormatInt(candidate.Version, 10), Title: "已保存候选版本", ResourceID: candidate.ResourceID})
+		}
+		var adoptions []model.SuiteAdoption
+		if err := r.db.Where("user_id = ? AND resource_id IN ?", userID, resourceIDs).Find(&adoptions).Error; err != nil {
+			return snapshot, err
+		}
+		for _, adoption := range adoptions {
+			snapshot.Direct = append(snapshot.Direct, ResourceDirectReference{Kind: "跨产品采用历史", ID: adoption.ID, Title: adoption.Product + " 已采用版本", ResourceID: adoption.ResourceID})
+		}
+	}
 	var leases []model.CloudAgentResourceLease
 	if err := r.db.Where("user_id = ? AND resource_id IN ? AND expires_at > ?", userID, resourceIDs, time.Now()).Find(&leases).Error; err != nil {
 		return snapshot, err

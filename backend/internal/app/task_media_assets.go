@@ -79,6 +79,14 @@ func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
 	if err != nil {
 		return err
 	}
+	homeSite := task.PlatformProduct
+	if projectID != "" {
+		project, err := s.repo.ProjectForUser(task.UserID, projectID)
+		if err != nil {
+			return err
+		}
+		homeSite = project.HomeSite
+	}
 	checkpoint, err := s.decodeMediaCheckpoint(&task)
 	if err != nil {
 		return err
@@ -141,7 +149,7 @@ func (s *Service) registerRecoveredMediaAssets(task model.Task) error {
 		if err := validateStructuredStorageQuotaWithPolicy(usage, "asset", true, int64(len(payload)), policy.Resource); err != nil {
 			return err
 		}
-		asset := &model.Asset{ID: assetID, UserID: task.UserID, Kind: checkpoint.Mode, Category: model.AssetCategoryMaterial, Status: model.AssetVersionStatusConfirmed, Title: title, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
+		asset := &model.Asset{ID: assetID, UserID: task.UserID, HomeSite: homeSite, Kind: checkpoint.Mode, Category: model.AssetCategoryMaterial, Status: model.AssetVersionStatusConfirmed, Title: title, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
 		if err := s.repo.UpsertAsset(asset); err != nil {
 			return err
 		}

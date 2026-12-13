@@ -1,0 +1,1360 @@
+/* Migrated from oceanway-drama 4bb1645/apps/web/components/post-focus.css. Only the CSS root scope is adapted. */
+/* Local desktop editor components. Layout and presentation only; controllers stay in apps/web. */
+.drama-original-workspace .post-prompt-help {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+.drama-original-workspace .post-prompt-help > button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--pw-muted);
+}
+.drama-original-workspace .post-prompt-help-tip {
+    visibility: hidden;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 70;
+    width: 240px;
+    padding: 10px 12px;
+    border: 1px solid var(--pw-line);
+    border-radius: 6px;
+    background: var(--pw-panel);
+    box-shadow: 0 8px 24px #0005;
+    color: var(--pw-muted);
+    font-size: 11px;
+    line-height: 1.7;
+}
+.drama-original-workspace .post-prompt-help:not([data-dismissed="true"]):is(:hover, :focus-within) .post-prompt-help-tip {
+    visibility: visible;
+}
+@media (min-width: 1000px) {
+    .drama-original-workspace {
+        /* Keep the accepted assets / prompt / sequence arrangement. */
+        & .pw-production.pw-editing {
+            min-height: 0;
+        }
+        & .video-console-grid {
+            position: relative;
+            grid-template-columns: 232px minmax(0, 1fr) clamp(300px, 24vw, 370px);
+            grid-template-rows: minmax(0, 1fr) 260px;
+            height: calc(100dvh - 100px);
+            min-height: 590px;
+        }
+        & .video-console-grid > .ep-console-assets {
+            grid-column: 1;
+            grid-row: 1/3;
+        }
+        & .video-console-grid > .video-console-editor {
+            grid-column: 2;
+            grid-row: 1;
+            min-width: 0;
+            border-right: 1px solid var(--pw-soft-line);
+            padding: 0 20px 18px;
+            overflow: auto;
+        }
+        & .video-console-grid > .video-console-timeline {
+            grid-column: 2/4;
+            grid-row: 2;
+        }
+
+        /* One focus, press and disabled treatment for every small control. */
+        & .video-console-grid :is(button, a, input, [tabindex]):focus-visible {
+            outline: 1.5px solid var(--post-focus-ring);
+            outline-offset: 3px;
+        }
+        & .video-console-grid :is(.ep-icon-button, .post-prompt-help > button, .video-expand, .video-shot-tools button) {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: var(--post-key-size);
+            height: var(--post-key-size);
+            min-height: var(--post-key-size);
+            padding: 0;
+            border: 1px solid transparent;
+            border-radius: 5px;
+            background: transparent;
+            color: var(--pw-muted);
+            box-shadow: none;
+            transition:
+                color var(--post-motion),
+                background-color var(--post-motion),
+                border-color var(--post-motion);
+            transform: none;
+        }
+        & .video-console-grid :is(.ep-icon-button, .post-prompt-help > button, .video-expand, .video-shot-tools button):hover:not(:disabled) {
+            color: var(--pw-text);
+            background: var(--pw-raised);
+            border-color: var(--post-control-edge);
+        }
+        & .video-console-grid :is(.ep-icon-button, .video-shot-tools button):active:not(:disabled) {
+            background: var(--post-control-selected);
+        }
+        & .video-console-grid button:disabled {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+        & .video-console-grid :is(.video-shot-tools button, .ep-icon-button) > svg {
+            width: 15px;
+            height: 15px;
+            stroke-width: 1.6;
+        }
+        & .video-console-grid :is(.video-shot-tools button, .video-asset-actions button):has(.lucide-trash2):hover:not(:disabled) {
+            color: var(--film-error-title);
+            background: var(--film-error-bg);
+            border-color: var(--film-error-border);
+        }
+
+        /* Compact related assets: quiet frames, clear selection, tools on hover or focus. */
+        & .video-console-grid .ep-assets-tabs {
+            margin-inline: 10px;
+            padding: 3px;
+            gap: 2px;
+            border-color: var(--post-control-edge);
+            border-radius: var(--post-control-radius);
+            box-shadow: inset 0 1px 3px #0002;
+        }
+        & .video-console-grid .ep-assets-tabs button {
+            font-size: 10px;
+            transition:
+                background-color var(--post-motion),
+                color var(--post-motion);
+        }
+        & .video-console-grid .ep-assets-tabs button.active {
+            background: var(--post-control-selected);
+            box-shadow: var(--post-control-relief) !important;
+        }
+        & .video-console-grid .ep-assets-scroll {
+            padding-inline: 14px;
+        }
+        & .video-console-grid .ep-asset-group h3 {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 11px;
+            color: var(--pw-muted);
+        }
+        & .video-console-grid .ep-asset-group h3:after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            margin-left: 5px;
+            background: var(--pw-soft-line);
+        }
+        & .video-console-grid .video-asset-picture,
+        & .video-console-grid .ep-asset-tile img {
+            height: 76px;
+        }
+        & .video-console-grid .video-asset-picture {
+            border-radius: 5px;
+            box-shadow: 0 0 0 1px var(--post-control-edge);
+            background: var(--pw-well);
+        }
+        & .video-console-grid .ep-asset-tile {
+            height: 100%;
+            width: 100%;
+            border-radius: 5px !important;
+            overflow: hidden;
+        }
+        & .video-console-grid .ep-asset-tile img {
+            transition:
+                filter var(--post-motion-fast),
+                transform var(--post-motion-normal) var(--pw-ease);
+            filter: brightness(0.9);
+        }
+        & .video-console-grid .video-asset-item:is(:hover, :focus-within) img {
+            filter: brightness(1.04);
+            transform: scale(1.035);
+        }
+        & .video-console-grid .video-asset-item:is(:hover, :focus-within) .video-asset-picture {
+            box-shadow: 0 0 0 1px var(--post-control-hover);
+        }
+        & .video-console-grid .video-asset-actions {
+            right: 3px;
+            bottom: 3px;
+            gap: 3px;
+            padding: 2px;
+            border: 1px solid #ffffff18;
+            border-radius: 4px;
+            background: #101113e8;
+            opacity: 0;
+            transition: opacity var(--post-motion);
+        }
+        & .video-console-grid .video-asset-item:is(:hover, :focus-within) .video-asset-actions {
+            opacity: 1;
+        }
+        & .video-console-grid .video-asset-actions button {
+            width: 25px;
+            height: 25px;
+            border: 1px solid transparent;
+            border-radius: 3px;
+            background: transparent;
+            color: var(--pw-text);
+        }
+        & .video-console-grid .video-asset-actions button:hover {
+            background: var(--pw-raised);
+        }
+        & .video-console-grid .ep-asset-tiles {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px 12px;
+        }
+        & .video-console-grid .video-asset-name {
+            font-size: 12px;
+            line-height: 1.6;
+            color: var(--pw-muted);
+        }
+        & .video-console-grid .video-asset-item:is(:hover, :focus-within) .video-asset-name {
+            color: var(--pw-text);
+        }
+        & .video-console-grid .ep-asset-group .empty {
+            font-size: 11px;
+            color: var(--pw-muted);
+        }
+
+        /* One prompt surface: editing, assistance and model parameters share a boundary. */
+        & .video-console-grid .ep-console-editor-heading {
+            margin-inline: -20px;
+            padding-inline: 20px;
+        }
+        & .video-console-grid .ep-console-tools {
+            gap: 3px;
+        }
+        & .post-prompt-composer {
+            flex: 1;
+            min-height: 260px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-rows: minmax(150px, 1fr) auto auto;
+            column-gap: 10px;
+            row-gap: 12px;
+            margin-top: 16px;
+            padding: 0 14px 12px;
+            border: 1px solid var(--post-control-edge);
+            border-radius: 9px;
+            background: var(--pw-well);
+            box-shadow:
+                inset 0 1px 0 #ffffff05,
+                0 4px 18px #0001;
+            transition:
+                border-color var(--post-motion-fast),
+                box-shadow var(--post-motion-fast);
+        }
+        & .post-prompt-composer:focus-within {
+            border-color: color-mix(in srgb, var(--pw-accent) 42%, var(--pw-line));
+            box-shadow:
+                inset 0 1px 0 #ffffff06,
+                0 0 0 1px #ffffff03;
+        }
+        & .video-console-grid .ep-prompt-area {
+            grid-column: 1/-1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            max-height: none;
+            margin-inline: -14px;
+            overflow: visible;
+            border: 0;
+            border-radius: 9px 9px 0 0;
+            background: none;
+            box-shadow: none;
+            flex: none;
+        }
+        & .video-console-grid .ep-prompt-area .video-rich-prompt {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: 0 18px;
+            scrollbar-width: thin;
+        }
+        & .video-console-grid .ep-prompt-area .video-rich-prompt > div:first-child {
+            height: 100%;
+        }
+        /* Structured subshots scroll inside the prompt row, never beneath model controls. */
+        & .video-console-grid .ep-prompt-area .video-planning-editor {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            width: 100%;
+            max-height: 420px;
+            overflow: auto;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
+        }
+        & .video-console-grid .video-planning-editor > .card {
+            min-width: 0;
+            margin: 0;
+        }
+        & .video-console-grid .ep-rich-prompt {
+            min-height: 100%;
+            padding: 20px 0 14px;
+            max-width: 100%;
+            font-size: 15px;
+            line-height: 2.15;
+            letter-spacing: 0.015em;
+        }
+        & .post-prompt-composer .video-asset-tag {
+            color: var(--pw-text);
+            background: var(--post-control-selected);
+            border-color: color-mix(in srgb, var(--pw-accent) 30%, var(--pw-line));
+            box-shadow: inset 0 1px 0 #ffffff09;
+        }
+        & .post-prompt-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-height: 44px;
+            padding: 5px 12px;
+            border-bottom: 1px solid var(--pw-soft-line);
+            flex: none;
+        }
+        & .video-console-grid .post-prompt-toolbar .video-expand {
+            position: static;
+            opacity: 1;
+            width: 28px;
+            height: 28px;
+            min-height: 28px;
+            flex: none;
+        }
+        & .post-prompt-count {
+            display: inline-flex;
+            gap: 3px;
+            align-items: baseline;
+            margin-left: auto;
+            white-space: nowrap;
+            color: var(--pw-muted);
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+        & .post-prompt-count-limit {
+            opacity: 0.65;
+        }
+        & .post-prompt-count small {
+            font-size: 10px;
+            margin-left: 3px;
+            opacity: 0.65;
+        }
+        & .post-prompt-count[data-exceeded="true"] {
+            color: var(--film-error-title);
+        }
+
+        /* Actual model capabilities, with the shared Model Picker and compact segmented presets. */
+        & .video-console-grid .ep-generation-bar {
+            display: contents;
+        }
+        & .video-console-grid .video-generation-settings {
+            grid-column: 1/-1;
+            grid-row: 2;
+            display: grid;
+            grid-template-columns: minmax(160px, 1fr) 126px 170px;
+            gap: 10px;
+            max-width: none;
+            min-width: 0;
+            width: 100%;
+            padding: 0;
+            background: none;
+            align-items: center;
+        }
+        & .video-console-grid .video-generation-settings > .video-model-select,
+        & .video-console-grid .video-generation-settings > .video-resolution-select {
+            position: relative;
+            width: 100%;
+            min-width: 0;
+            max-width: none;
+            flex: none;
+        }
+        & .video-console-grid :is(.video-model-select, .video-resolution-select, .video-duration-control):before {
+            content: none;
+        }
+        & .video-console-grid :is(.video-model-select > .drama-select-trigger, .video-resolution-select .drama-inline-options, .video-duration-control) {
+            height: var(--post-control-height);
+            min-height: var(--post-control-height);
+            border: 1px solid var(--post-control-edge);
+            border-radius: var(--post-control-radius);
+            background: var(--post-control-bg);
+            box-shadow: var(--post-control-relief);
+            transition:
+                background-color var(--post-motion),
+                border-color var(--post-motion);
+        }
+        & .video-console-grid .video-model-select > .drama-select-trigger {
+            padding: 0 10px;
+            gap: 8px;
+            font-size: 12px;
+        }
+        & .video-console-grid .video-model-select > .drama-select-trigger:hover:not(:disabled),
+        & .video-console-grid .video-duration-control:hover {
+            border-color: var(--post-control-hover);
+        }
+        & .video-console-grid .video-model-select > .drama-select-trigger[aria-expanded="true"] {
+            border-color: var(--pw-accent);
+            background: var(--pw-raised);
+        }
+        & .video-console-grid .video-model-select > .drama-select-trigger > svg {
+            width: 13px;
+            height: 13px;
+            transition: transform var(--post-motion);
+        }
+        & .video-console-grid .video-model-select > .drama-select-trigger[aria-expanded="true"] > svg {
+            transform: rotate(180deg);
+        }
+        & .video-console-grid .video-resolution-select .drama-inline-options {
+            display: flex;
+            padding: 3px;
+            gap: 2px;
+        }
+        & .video-console-grid :is(.video-resolution-select, .video-duration-presets) .drama-inline-options > label {
+            flex: 1;
+            min-width: 0;
+            min-height: 28px;
+            padding: 0;
+            border: 0;
+            border-radius: 3px;
+            background: none;
+            box-shadow: none;
+        }
+        & .video-console-grid :is(.video-resolution-select, .video-duration-presets) .drama-inline-options > label > span {
+            min-height: 28px;
+            padding: 0 6px;
+            border: 1px solid transparent;
+            border-radius: 3px;
+            background: none;
+            box-shadow: none;
+            color: var(--pw-muted);
+            font-size: 11px;
+            white-space: nowrap;
+            transition:
+                color var(--post-motion),
+                background-color var(--post-motion);
+        }
+        & .video-console-grid :is(.video-resolution-select, .video-duration-presets) .drama-inline-options > label[data-selected="true"] > span {
+            background: var(--post-control-selected);
+            color: var(--pw-text);
+            border-color: color-mix(in srgb, var(--pw-accent) 22%, transparent);
+            box-shadow:
+                inset 0 1px 0 #ffffff0b,
+                0 1px 2px #0003;
+        }
+        & .video-console-grid :is(.video-resolution-select, .video-duration-presets) .drama-inline-options > label:hover:has(input:not(:disabled)) > span {
+            color: var(--pw-text);
+            background: var(--pw-raised);
+        }
+        & .video-console-grid .video-duration-control {
+            position: relative;
+            width: 170px;
+            gap: 4px;
+            padding: 3px 3px 3px 8px;
+            font-variant-numeric: tabular-nums;
+        }
+        & .video-console-grid .video-duration-control > svg {
+            display: none;
+        }
+        & .video-console-grid .video-duration-control > input {
+            width: 24px;
+            font-size: 12px;
+            height: 28px;
+            background: none;
+            box-shadow: none;
+            border-radius: 3px;
+        }
+        & .video-console-grid .video-duration-control > span:not(.drama-select) {
+            font-size: 10px;
+            margin-right: 5px;
+        }
+        & .video-console-grid .video-duration-control:focus-within {
+            outline: none;
+            border-color: var(--post-control-hover);
+        }
+        & .video-console-grid .video-duration-control > .video-duration-presets {
+            width: auto;
+            max-width: none;
+            flex: 1;
+            min-width: 0;
+            border-left: 1px solid var(--pw-soft-line);
+            border-radius: 0;
+            padding-left: 3px;
+        }
+        & .video-console-grid .video-duration-presets .drama-inline-options {
+            display: flex;
+            height: 28px;
+            padding: 0;
+            gap: 2px;
+            border: 0;
+            background: none;
+            box-shadow: none;
+        }
+        & .video-console-grid .video-duration-presets .drama-inline-options > label > span {
+            padding-inline: 5px;
+            font-size: 10px;
+        }
+        & .video-console-grid .video-duration-presets .drama-select-trigger {
+            min-height: 28px;
+            height: 28px;
+            width: 100%;
+            padding: 0 6px;
+        }
+        & .video-console-grid .video-duration-presets .drama-select-value {
+            display: block;
+            font-size: 10px;
+        }
+
+        /* Assist near text; generation and its real quote stay together in the composer footer. */
+        & .video-console-grid .video-generation-actions {
+            grid-column: 2;
+            grid-row: 3;
+            margin: 0;
+            min-width: 0;
+            width: auto;
+            gap: 7px;
+            flex-wrap: nowrap;
+            align-items: center;
+        }
+        & .video-console-grid .video-match {
+            margin: 0;
+            padding: 0 10px 0 0;
+            gap: 7px;
+            border-right: 1px solid var(--pw-soft-line);
+            font-size: 11px;
+            white-space: nowrap;
+        }
+        & .video-console-grid .video-match > span {
+            display: inline;
+            position: static;
+            width: auto;
+            height: auto;
+            clip-path: none;
+            overflow: visible;
+            font-size: 11px;
+        }
+        & .video-console-grid .video-match > input {
+            width: 26px;
+            height: 15px;
+            box-shadow: inset 0 1px 2px #0003;
+            transition: background-color var(--post-motion);
+        }
+        & .video-console-grid .post-prompt-toolbar .video-rewrite {
+            height: 28px;
+            min-height: 28px;
+            min-width: 0;
+            width: auto;
+            padding: 0 6px;
+            gap: 6px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            background: none;
+            box-shadow: none;
+            color: var(--pw-muted);
+            font-size: 11px;
+            transform: none;
+        }
+        & .video-console-grid .post-prompt-toolbar .video-rewrite:hover:not(:disabled) {
+            color: var(--pw-text);
+            border-color: var(--post-control-edge);
+            background: var(--pw-raised);
+        }
+        & .video-console-grid .ep-generate-button {
+            height: 34px;
+            min-height: 34px;
+            width: auto;
+            min-width: 144px;
+            padding: 0 12px;
+            gap: 9px;
+            border-radius: var(--post-control-radius);
+            font-size: 12px;
+            transform: none;
+        }
+        & .video-console-grid .ep-generate-button:disabled {
+            opacity: 1;
+            border-color: var(--post-control-edge);
+            background: var(--post-control-bg);
+            box-shadow: none;
+            color: var(--pw-muted);
+        }
+        & .video-console-grid .video-generation-cost {
+            font-size: 9px;
+            opacity: 0.7;
+        }
+        & .video-console-grid .video-generation-actions .video-schedule-button {
+            width: 32px;
+            height: 34px;
+            min-height: 34px;
+            border: 1px solid var(--post-control-edge);
+            border-radius: var(--post-control-radius);
+            background: var(--post-control-bg);
+            box-shadow: var(--post-control-relief);
+        }
+        & .video-console-grid .video-quote-status {
+            grid-column: 1;
+            grid-row: 3;
+            align-self: center;
+            margin: 0;
+            min-height: 0;
+            font-size: 10px;
+            line-height: 1.6;
+        }
+        & .video-console-grid .video-quote-status .link-button {
+            text-align: left;
+            font-size: 10px;
+        }
+
+        /* Sequence: clearer current clip and an accessible tool strip without layout shifts. */
+        & .video-console-timeline .ep-timeline-track:before {
+            content: "V1";
+            padding-top: 54px;
+        }
+        & .video-console-grid .video-console-timeline .ep-timeline-heading > .ep-icon-button {
+            border: 1px solid var(--post-control-edge);
+            border-radius: 5px;
+            padding: 0;
+            margin-left: 2px;
+        }
+        & .video-console-grid .post-sequence-title {
+            gap: 8px;
+        }
+        & .video-console-grid .post-sequence-title small {
+            padding: 3px 6px;
+            border: 1px solid var(--pw-soft-line);
+            border-radius: 4px;
+            font-size: 9px;
+            font-variant-numeric: tabular-nums;
+        }
+        & .video-console-grid .video-save-state {
+            gap: 12px;
+            font-size: 10px;
+        }
+        & .video-console-grid .video-save-state > .link-button,
+        & .video-console-grid .video-timeline-multi {
+            padding: 6px 8px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            color: var(--pw-muted);
+            font-size: 10px;
+        }
+        & .video-console-grid .video-save-state > .link-button:hover,
+        & .video-console-grid .video-timeline-multi:hover {
+            background: var(--pw-raised);
+            color: var(--pw-text);
+        }
+        & .video-console-grid .video-shot-wrapper {
+            grid-template-rows: 154px 34px;
+        }
+        & .video-console-grid .post-clip-film {
+            transition:
+                border-color var(--post-motion),
+                filter var(--post-motion);
+            filter: brightness(0.86);
+        }
+        & .video-console-grid .video-shot-wrapper:is(:hover, :focus-within) .post-clip-film,
+        & .video-console-grid .ep-timeline-shot.active .post-clip-film {
+            filter: brightness(1);
+        }
+        & .video-console-grid .post-clip-caption {
+            height: 31px;
+            background: var(--post-control-bg);
+            transition:
+                background-color var(--post-motion),
+                border-color var(--post-motion);
+        }
+        & .video-console-grid .post-clip-caption strong {
+            font-size: 11px;
+        }
+        & .video-console-grid .post-clip-caption small {
+            font-size: 10px;
+            color: var(--pw-muted);
+        }
+        & .video-console-grid .ep-timeline-shot.active .post-clip-caption {
+            background: var(--post-control-selected);
+        }
+        & .video-console-grid .ep-timeline-shot.active .post-clip-film > b {
+            background: var(--pw-accent);
+            color: var(--camera-on-action);
+        }
+        & .video-console-grid .video-shot-tools {
+            height: 32px;
+            gap: 4px;
+            padding-top: 2px;
+            opacity: 0.5;
+            transition: opacity var(--post-motion);
+        }
+        & .video-console-grid .video-shot-wrapper:is(:hover, :focus-within) .video-shot-tools,
+        & .video-console-grid .video-shot-wrapper:has(.ep-timeline-shot.active) .video-shot-tools {
+            opacity: 1;
+        }
+        & .video-console-grid .video-insert {
+            height: 26px;
+            min-height: 26px;
+            color: var(--pw-muted);
+            border-radius: 4px;
+            transition:
+                color var(--post-motion),
+                background-color var(--post-motion);
+        }
+        & .video-console-grid .video-insert:hover:not(:disabled) {
+            color: var(--pw-text);
+            background: var(--pw-raised);
+        }
+
+        /* Fixed preview: a normal grid pane, with the original player and playback controls. */
+        & .video-console-grid > .post-docked-monitor {
+            position: relative;
+            grid-column: 3;
+            grid-row: 1;
+            min-width: 0;
+            min-height: 0;
+            height: auto;
+            max-height: none;
+            overflow: hidden;
+            padding: 0;
+            transform: none;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            background: var(--pw-panel);
+            z-index: auto;
+            animation: none;
+        }
+        & .post-docked-monitor .post-preview-heading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 44px;
+            min-height: 44px;
+            padding: 0 16px;
+            border-bottom: 1px solid var(--pw-soft-line);
+            color: var(--pw-muted);
+            font-size: 11px;
+        }
+        & .post-docked-monitor .post-preview-heading > small {
+            margin-left: auto;
+            font-size: 10px;
+            font-variant-numeric: tabular-nums;
+        }
+        & .post-docked-monitor .video-preview-player {
+            position: relative;
+            width: calc(100% - 28px);
+            height: auto;
+            min-height: 0;
+            aspect-ratio: auto;
+            flex: 1;
+            margin: 14px;
+            display: flex;
+            overflow: hidden;
+            border-radius: 0;
+            background: none;
+        }
+        & .post-docked-monitor .video-preview-player > video {
+            position: static;
+            width: 100%;
+            height: 0;
+            min-height: 0;
+            flex: 1;
+            object-fit: contain;
+            background: #08090a;
+        }
+        & .post-docked-monitor .video-processing-tools {
+            position: static;
+            top: auto;
+            right: auto;
+            order: -1;
+            display: flex;
+            justify-content: flex-end;
+            width: auto;
+            height: 27px;
+            padding: 0 0 7px;
+            gap: 9px;
+            background: none;
+            border: 0;
+            z-index: auto;
+        }
+        & .post-docked-monitor .preview-player-controls {
+            position: static;
+            padding: 12px 0 0;
+            background: none;
+        }
+        & .post-docked-monitor .preview-player-row {
+            min-height: 28px;
+            margin-bottom: 3px;
+            gap: 6px;
+        }
+        & .post-docked-monitor .preview-player-play {
+            height: 27px;
+            width: 28px;
+            border-color: #ffffff28;
+            background: #ffffff0a;
+        }
+        & .post-docked-monitor .preview-player-time {
+            font-size: 10px;
+            font-variant-numeric: tabular-nums;
+        }
+        & .post-docked-monitor .preview-player-volume {
+            width: 32px;
+        }
+        & .post-docked-monitor .video-preview-player:fullscreen {
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            background: #08090a;
+        }
+        & .post-docked-monitor .empty {
+            margin: auto;
+            padding: 24px;
+            font-size: 11px;
+        }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-original-workspace .video-console-grid * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* Script reference is nonmodal: editing, model selection and playback remain accessible. */
+.drama-original-workspace .post-script-window {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translate3d(var(--script-x, calc(100vw - 432px)), var(--script-y, 121px), 0);
+    width: 408px;
+    height: 430px;
+    min-width: 300px;
+    min-height: 180px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    resize: both;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 80;
+    border: 1px solid var(--pw-line);
+    border-radius: 10px;
+    background: var(--pw-panel);
+    box-shadow:
+        0 20px 60px #0007,
+        0 3px 12px #0004,
+        inset 0 1px 0 #ffffff0b;
+    animation: post-script-enter var(--post-motion-fast) ease-out;
+}
+.drama-original-workspace .post-script-window .post-script-heading {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0 7px 0 13px;
+    border-bottom: 1px solid var(--pw-soft-line);
+    background: linear-gradient(#ffffff03, transparent);
+}
+.drama-original-workspace .post-script-window .post-script-drag {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    padding: 0 4px 0 0;
+    border: 0;
+    background: none;
+    color: var(--pw-muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.drama-original-workspace .post-script-window .post-script-drag:active {
+    cursor: grabbing;
+}
+.drama-original-workspace .post-script-window .post-script-drag > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+    font-size: 11px;
+    color: var(--pw-text);
+}
+.drama-original-workspace .post-script-window .post-script-drag > svg {
+    flex: none;
+}
+.drama-original-workspace .post-script-window .post-script-key {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    flex: none;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--pw-muted);
+    transition:
+        background-color var(--post-motion-fast),
+        color var(--post-motion-fast);
+}
+.drama-original-workspace .post-script-window .post-script-key:hover {
+    background: var(--pw-raised);
+    color: var(--pw-text);
+    border-color: var(--pw-soft-line);
+}
+.drama-original-workspace .post-script-window :is(button, [tabindex]):focus-visible {
+    outline: 1.5px solid var(--pw-accent);
+    outline-offset: 2px;
+}
+.drama-original-workspace .post-script-window .post-script-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 20px 24px;
+    scrollbar-width: thin;
+}
+.drama-original-workspace .post-script-window .post-script-content[hidden] {
+    display: none;
+}
+.drama-original-workspace .post-script-window .script-result {
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    border: 0;
+    background: none;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--pw-text);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 2.2;
+    font-family: inherit;
+    letter-spacing: 0.025em;
+}
+.drama-original-workspace .post-script-window[data-collapsed="true"] {
+    height: 42px !important;
+    min-height: 42px;
+    resize: none;
+}
+.drama-original-workspace .post-script-window[data-collapsed="true"] .post-script-heading {
+    border-bottom: 0;
+}
+@keyframes post-script-enter {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-original-workspace .post-script-window,
+    .drama-original-workspace .post-script-window * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* The prompt toolbar belongs to normal flow at every viewport size. */
+.drama-original-workspace {
+    & .video-console-grid .post-prompt-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+        flex: none;
+    }
+    & .video-console-grid .post-prompt-count {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 3px;
+        flex: 0 0 auto;
+        margin-left: auto;
+        white-space: nowrap;
+        color: var(--pw-muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+    }
+    & .video-console-grid .post-prompt-count > * {
+        white-space: nowrap;
+        flex: none;
+    }
+    & .video-console-grid .post-prompt-count-limit {
+        opacity: 0.65;
+    }
+    & .video-console-grid .post-prompt-count small {
+        font-size: 10px;
+        margin-left: 3px;
+        opacity: 0.65;
+    }
+    & .video-console-grid .post-prompt-count[data-exceeded="true"] {
+        color: var(--film-error-title);
+    }
+    & .video-console-grid .post-prompt-toolbar .video-expand {
+        position: static;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 28px;
+        width: 28px;
+        height: 28px;
+        min-height: 28px;
+        padding: 0;
+        opacity: 1;
+        border: 0;
+        background: none;
+        color: var(--pw-muted);
+    }
+    & .video-console-grid .post-prompt-toolbar .video-rewrite {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    & .video-console-grid .post-video-match {
+        flex: 0 0 auto;
+        gap: 8px;
+        min-height: 30px;
+        margin: 0;
+        padding-right: 10px;
+        border-right: 1px solid var(--pw-soft-line);
+        white-space: nowrap;
+    }
+    & .video-console-grid .post-video-match strong {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--pw-muted);
+    }
+    & .video-console-grid .post-video-match > .post-switch-control {
+        margin-left: 0;
+    }
+    & .video-console-grid .post-console-asset-tabs {
+        margin: 10px 12px 0;
+        min-width: 0;
+    }
+    & .video-console-grid .post-console-asset-tabs > .post-tabs-list {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        padding: 3px;
+        gap: 2px;
+        overflow-x: auto;
+    }
+    & .video-console-grid .post-console-asset-tabs .post-tabs-tab {
+        flex: 1;
+        min-width: 0;
+        min-height: 30px;
+        padding: 6px 5px;
+        font-size: 10px;
+        white-space: nowrap;
+    }
+    & .video-console-grid .post-console-asset-tabs .post-tabs-indicator {
+        top: 3px;
+        bottom: 3px;
+        height: calc(100% - 6px);
+    }
+    & .episode-view-toolbar .post-episode-views {
+        min-width: 0;
+        max-width: 100%;
+    }
+    & .episode-view-toolbar .post-episode-views > .post-tabs-list {
+        padding: 3px;
+        gap: 2px;
+        max-width: 100%;
+    }
+    & .episode-view-toolbar .post-episode-views .post-tabs-tab {
+        min-height: 28px;
+        padding: 5px 12px;
+        font-size: 10px;
+        white-space: nowrap;
+    }
+    & .episode-view-toolbar .post-episode-views .post-tabs-indicator {
+        top: 3px;
+        bottom: 3px;
+        height: calc(100% - 6px);
+    }
+}
+@media (max-width: 999px) {
+    .drama-original-workspace {
+        & .video-console-grid .post-prompt-composer {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            width: 100%;
+            min-width: 0;
+            margin: 10px 0 0;
+            padding: 0 14px 14px;
+            border: 1px solid var(--post-control-edge);
+            border-radius: var(--post-radius-card);
+            background: var(--pw-well);
+        }
+        & .video-console-grid .post-prompt-composer .ep-prompt-area {
+            display: flex;
+            flex-direction: column;
+            flex: none;
+            min-width: 0;
+            min-height: 0;
+            width: auto;
+            margin: 0 -14px;
+            border: 0;
+            overflow: visible;
+        }
+        & .video-console-grid .ep-prompt-area .video-rich-prompt {
+            display: block;
+            flex: none;
+            width: 100%;
+            height: auto;
+            min-width: 0;
+            min-height: 220px;
+            max-height: 420px;
+            overflow: auto;
+            padding: 0 16px;
+        }
+        & .video-console-grid .ep-prompt-area .video-rich-prompt > div {
+            height: auto;
+            min-height: 220px;
+        }
+        & .video-console-grid .ep-prompt-area .ep-rich-prompt {
+            width: 100%;
+            min-height: 220px;
+            padding: 18px 0;
+            font-size: 14px;
+            line-height: 2;
+            overflow-wrap: anywhere;
+        }
+        & .video-console-grid .post-prompt-toolbar {
+            width: 100%;
+            padding: 8px 12px;
+            border-block: 1px solid var(--pw-soft-line);
+        }
+        & .video-console-grid .post-prompt-toolbar .video-rewrite {
+            height: 30px;
+            min-height: 30px;
+            padding: 4px 8px;
+            font-size: 11px;
+            box-shadow: none;
+        }
+        & .video-console-grid .ep-generation-bar {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 12px;
+            width: 100%;
+            padding: 14px 0 0;
+        }
+        & .video-console-grid .video-generation-settings {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 10px;
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+        }
+        & .video-console-grid .video-generation-settings > .video-model-select {
+            grid-column: 1/-1;
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+        }
+        & .video-console-grid .video-generation-settings > .video-resolution-select {
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+        }
+        & .video-console-grid .video-generation-settings > .video-duration-control {
+            width: 100%;
+            min-width: 0;
+            min-height: var(--post-control-height);
+        }
+        & .video-console-grid .video-duration-control > .video-duration-presets {
+            width: auto;
+            min-width: 0;
+            max-width: none;
+            flex: 1;
+        }
+        & .video-console-grid .video-duration-presets .drama-select-value {
+            display: block;
+            font-size: 10px;
+        }
+        & .video-console-grid .video-duration-presets .drama-inline-options {
+            min-width: 0;
+            max-width: 100%;
+            gap: 2px;
+            padding: 2px;
+        }
+        & .video-console-grid .video-duration-presets .drama-inline-options > label {
+            flex: 1;
+            min-width: 0;
+        }
+        & .video-console-grid .video-duration-presets .drama-inline-options > label > span {
+            padding-inline: 4px;
+            font-size: 10px;
+            white-space: nowrap;
+        }
+        & .video-console-grid .video-generation-actions {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            width: 100%;
+            max-width: 100%;
+            margin: 0;
+        }
+        & .video-console-grid .video-generation-actions > .ep-generate-button {
+            width: auto;
+            min-width: 0;
+            max-width: 100%;
+            white-space: normal;
+        }
+        & .video-console-grid .video-quote-status {
+            margin: 12px 0 0;
+            font-size: 10px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+    }
+}
+@media (max-width: 540px) {
+    .drama-original-workspace {
+        & .video-console-grid .post-prompt-toolbar {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 6px 12px;
+        }
+        & .video-console-grid .post-prompt-toolbar .post-video-match {
+            grid-column: 1;
+            grid-row: 1;
+            justify-self: start;
+            border-right: 0;
+            padding-right: 0;
+        }
+        & .video-console-grid .post-prompt-toolbar .video-rewrite {
+            grid-column: 2;
+            grid-row: 1;
+            justify-self: end;
+        }
+        & .video-console-grid .post-prompt-toolbar .post-prompt-count {
+            grid-column: 1;
+            grid-row: 2;
+            margin-left: 0;
+            justify-self: start;
+        }
+        & .video-console-grid .post-prompt-toolbar .video-expand {
+            grid-column: 2;
+            grid-row: 2;
+            justify-self: end;
+        }
+        & .video-console-grid .video-generation-settings {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        & .video-console-grid .video-generation-settings > .video-model-select {
+            grid-column: 1;
+        }
+        & .video-console-grid .video-generation-actions > .ep-generate-button {
+            flex: 1;
+        }
+        & .episode-view-toolbar .post-episode-views .post-tabs-tab {
+            padding-inline: 9px;
+        }
+    }
+}
+@media (min-width: 1000px) and (max-width: 1399px) {
+    .drama-original-workspace {
+        & .video-console-grid .video-generation-settings {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        & .video-console-grid .video-generation-settings > .video-model-select {
+            grid-column: 1/-1;
+        }
+        & .video-console-grid .video-generation-settings > .video-duration-control {
+            width: 100%;
+        }
+    }
+}
+
+/* Director state feedback never remounts the prompt or media player. */
+.drama-original-workspace {
+    & .video-console-grid :is(.ep-assets-heading h2, .ep-console-editor-heading h2, .video-save-state > .link-button, .video-scenes > button, .ep-assets-add-menu > button, .ep-scene-label) {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+    & .video-console-grid :is(.ep-assets-heading h2, .ep-console-editor-heading h2) > svg {
+        flex: none;
+        color: var(--pw-muted);
+        stroke-width: 1.6;
+    }
+    & .video-console-grid .ep-assets-add-menu > button > svg {
+        color: var(--pw-muted);
+        flex: none;
+    }
+    & .episode-view-toolbar .post-tabs-tab > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    & :is(.post-console-asset-tabs, .post-episode-views) .post-tabs-tab {
+        gap: 5px;
+    }
+    & .video-console-grid .post-clip-film {
+        position: relative;
+        transition:
+            border-color var(--post-motion-fast) var(--pw-ease),
+            filter var(--post-motion-normal) var(--pw-ease);
+    }
+    & .video-console-grid .post-clip-film::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 0;
+        height: 2px;
+        background: var(--pw-accent);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform var(--post-motion-normal) var(--pw-ease);
+        pointer-events: none;
+    }
+    & .video-console-grid .ep-timeline-shot:is(.active, [aria-pressed="true"]) .post-clip-film::after {
+        transform: scaleX(1);
+    }
+    & .video-console-grid .post-clip-caption {
+        transition:
+            background-color var(--post-motion-fast) var(--pw-ease),
+            color var(--post-motion-fast) var(--pw-ease);
+    }
+    & .video-console-grid .video-shot-tools {
+        transition: opacity var(--post-motion-fast) var(--pw-ease);
+    }
+    & .video-console-grid :is(.ep-assets-add-menu, .ep-asset-search) {
+        animation: post-director-reveal var(--post-motion-normal) var(--pw-ease);
+    }
+    & .post-script-window .post-script-content:not([hidden]) {
+        animation: post-director-reveal var(--post-motion-normal) var(--pw-ease);
+    }
+    & .video-rewrite-compare h3 {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+}
+@keyframes post-director-reveal {
+    from {
+        opacity: 0;
+        transform: translateY(-3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-original-workspace .video-console-grid :is(.post-clip-film, .post-clip-caption, .video-shot-tools),
+    .drama-original-workspace .video-console-grid .post-clip-film::after {
+        transition-duration: 0ms !important;
+    }
+    .drama-original-workspace .video-console-grid :is(.ep-assets-add-menu, .ep-asset-search),
+    .drama-original-workspace .post-script-window .post-script-content {
+        animation-duration: 0ms !important;
+    }
+}

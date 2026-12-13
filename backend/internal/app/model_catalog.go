@@ -69,6 +69,7 @@ type PublicChannelCatalog struct {
 
 // PublicChannelModel 公开的渠道模型信息（脱敏）
 type PublicChannelModel struct {
+	platformDefault   bool
 	Platform          json.RawMessage            `json:"platform,omitempty"`
 	UnavailableReason string                     `json:"unavailableReason,omitempty"`
 	ID                string                     `json:"id"`

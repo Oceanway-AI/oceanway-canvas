@@ -338,7 +338,7 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
         prompt,
         ...(workflow ? { provider: workflow.provider } : {}),
         model: workflow?.taskModel || config.model,
-        ...(platform && (mode === "image" || mode === "video")
+        ...(platform && (mode === "text" || mode === "image" || mode === "video")
             ? {
                   platform: {
                       expectedPriceVersion: platform.price.version,

@@ -38,7 +38,8 @@ func TestRegistryMatchesLegacyClassification(t *testing.T) {
 		want []string
 		pred func(Policy) bool
 	}{
-		{"write", legacyWrite, Policy.Write},
+		// Domain editing follows the existing write permission; it no longer needs a canvas.
+		{"write", append(legacyWrite, DramaEdit), Policy.Write},
 		{"cacheable", legacyCacheable, func(p Policy) bool { return p.Cacheable }},
 		{"readOnly", legacyReadOnly, Policy.ReadOnly},
 		// Model discovery now depends on canvas references and uses paginated offsets.

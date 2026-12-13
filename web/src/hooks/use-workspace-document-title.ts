@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
+import { dramaProductTitle } from "@/lib/drama/product-navigation";
 import { workspacePageTitleKey } from "@/lib/workspace-page-title";
 import type { DramaSummary } from "@/services/api/drama";
 import { useUserStore } from "@/stores/use-user-store";
@@ -30,7 +31,7 @@ export function useWorkspaceDocumentTitle() {
     const pageLabel = titleKey ? t(titleKey) : "";
     const section = slug === "settings" ? new URLSearchParams(search).get("section") : null;
     const sectionLabel = section ? t(`settings.sections.${section}.label`, { defaultValue: "" }) : "";
-    const title = canvasId ? canvasTitle || pageLabel : dramaProjectId ? dramaName || pageLabel : sectionLabel ? `${sectionLabel} · ${pageLabel}` : pageLabel;
+    const title = slug === "drama" ? dramaProductTitle(pathname) : canvasId ? canvasTitle || pageLabel : dramaProjectId ? dramaName || pageLabel : sectionLabel ? `${sectionLabel} · ${pageLabel}` : pageLabel;
     const setPageTitle = useDocumentTitleStore((state) => state.setPageTitle);
 
     useLayoutEffect(() => setPageTitle(title), [setPageTitle, title]);

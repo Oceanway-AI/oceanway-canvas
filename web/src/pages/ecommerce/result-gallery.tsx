@@ -1,7 +1,7 @@
 import { appURL } from "@/lib/app-path";
 import { Button, Input, Popconfirm, Popover, Select } from "antd";
 import { ArrowDownToLine, Crop, Images, Languages, Layers3, Maximize2, Paintbrush2, RotateCcw, RotateCw, Scissors, Sparkles, Trash2, Type, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ModelPicker } from "@/components/model-picker";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { parseBackendGenerationResult } from "@/services/api/generation-task";
@@ -16,6 +16,8 @@ import { writeCommerceImageTransfer } from "./image-transfer";
 import { commerceCanvasAspect } from "./canvas-layout";
 import { CommerceGeneratingArtwork, CommerceResultImage } from "./result-image";
 import { commerceCopyHasDirections } from "./consumer-copy";
+import { commerceImageOptions, normalizeCommerceImageSettings } from "./image-settings";
+import { platformModelDetailPending } from "@/lib/platform-native-media";
 
 export function imageResultAsset(task?: GenerationTask) {
     return task?.outputs?.find((output) => output.materializedAssetId)?.materializedAssetId;
@@ -61,7 +63,15 @@ export function SingleImageEditor({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const lock = useRef(false);
-    const profile = modelCapabilityConfigFor(config, edited.imageModel).image;
+    const profile = imageModels.includes(edited.imageModel) && !platformModelDetailPending(config, edited.imageModel) ? modelCapabilityConfigFor(config, edited.imageModel).image : undefined;
+    const choices = commerceImageOptions(profile);
+    useEffect(() => {
+        if (!profile) return;
+        setEdited((current) => {
+            const settings = normalizeCommerceImageSettings(profile, current);
+            return current.ratio === settings.ratio && current.resolution === settings.resolution ? current : { ...current, ...settings };
+        });
+    }, [config, edited.imageModel]);
     const refs = commerceImageReferences(draft, edited, 0, false);
     return (
         <section className="ecommerce-image-editor" aria-label="单张图片 AI 编辑">
@@ -89,21 +99,21 @@ export function SingleImageEditor({
                     showOptionPrices
                     onChange={(value) => {
                         const next = modelCapabilityConfigFor(config, value).image;
-                        setEdited({ ...edited, imageModel: value, ratio: next?.size.default || "1:1", resolution: next?.resolution.supported ? next.resolution.default : next?.quality.default || "auto" });
+                        setEdited({ ...edited, imageModel: value, ...(next ? normalizeCommerceImageSettings(next, { ratio: "", resolution: "" }) : {}) });
                     }}
                 />
             </label>
             <div className="ecommerce-image-editor-parameters">
                 <label className="ecommerce-field">
                     <span>图片比例</span>
-                    <Select aria-label="单图图片比例" value={edited.ratio} options={profile?.size.values.map((value) => ({ value, label: imageSizeLabel(value) }))} onChange={(ratio) => setEdited({ ...edited, ratio })} />
+                    <Select aria-label="单图图片比例" value={edited.ratio} options={choices.ratios.map((value) => ({ value, label: imageSizeLabel(value) }))} onChange={(ratio) => setEdited({ ...edited, ratio })} />
                 </label>
                 <label className="ecommerce-field">
                     <span>分辨率 / 画质</span>
                     <Select
                         aria-label="单图分辨率"
                         value={edited.resolution}
-                        options={(profile?.resolution.supported ? profile.resolution.values : [profile?.quality.default || "auto"]).map((value) => ({ value, label: value.toUpperCase() }))}
+                        options={choices.resolutions.map((value) => ({ value, label: value === "auto" ? "默认" : value.toUpperCase() }))}
                         onChange={(resolution) => setEdited({ ...edited, resolution })}
                     />
                 </label>

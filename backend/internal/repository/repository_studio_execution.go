@@ -14,8 +14,25 @@ func (r *Repository) StudioExecution(userID, taskID string) (*model.StudioExecut
 	return &v, err
 }
 
+func (r *Repository) StudioExecutionByCommand(userID, commandID string) (*model.StudioExecution, error) {
+	var row model.StudioExecution
+	err := r.db.First(&row, "user_id = ? AND command_id = ?", userID, commandID).Error
+	return &row, err
+}
+
 // Compare the encrypted snapshot so concurrent detail reads merge instead of
 // replacing each other's frozen selections. A released root cannot gain data.
+func (r *Repository) RefreshStudioDramaCapabilities(userID, taskID, previous, next string) error {
+	x := r.db.Model(&model.StudioExecution{}).Where("user_id=? AND task_id=? AND state='drama' AND released=false AND envelope_encrypted=?", userID, taskID, previous).Update("envelope_encrypted", next)
+	if x.Error != nil {
+		return x.Error
+	}
+	if x.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	return nil
+}
+
 func (r *Repository) SaveStudioAgentCatalog(userID, taskID, previous, next string) (bool, error) {
 	result := r.db.Model(&model.StudioExecution{}).
 		Where("task_id = ? AND user_id = ? AND state = ? AND released = ? AND envelope_encrypted = ?", taskID, userID, "agent", false, previous).
@@ -114,6 +131,21 @@ func (r *Repository) SubmitStudioExecution(task *model.Task) (bool, error) {
 	return changed, err
 }
 
+// Call inside the same transaction that claims a previously unsent child.
+func (r *Repository) RunningDramaForDispatch(projectID string, taskIDs ...string) (bool, error) {
+	var row model.DramaProduction
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Select("status", "pause_reason").First(&row, "project_id = ?", projectID).Error
+	if err != nil {
+		return false, err
+	}
+	if row.PauseReason == "run_budget_exhausted" || len(taskIDs) != 1 {
+		return false, nil
+	}
+	var count int64
+	err = r.db.Model(&model.DramaJob{}).Where("project_id = ? AND (task_id = ? OR id = ?) AND status IN ? AND run_while_paused = ?", projectID, taskIDs[0], taskIDs[0], []string{model.DramaJobQueued, model.DramaJobRunning}, true).Count(&count).Error
+	return count == 1, err
+}
+
 // Serialize retry reservation and dispatch with cancellation and replacement
 // of the active Pi step. Querying an already submitted request needs no such gate.
 func (r *Repository) WithActiveStudioAgentStep(task *model.Task, fn func(*Repository) error) (bool, error) {
@@ -201,6 +233,72 @@ func (r *Repository) CompleteStudioExecution(taskID string) error {
 	return r.db.Model(&model.StudioExecution{}).Where("task_id = ?", taskID).Update("state", "completed").Error
 }
 
+func (r *Repository) ActivateStudioDramaBudget(owner, id, hash, envelope, auth string) error {
+	q := r.db.Model(&model.StudioExecution{}).Where("user_id=? AND task_id=? AND state=? AND intent_hash=?", owner, id, "drama_admitting", hash).Updates(map[string]any{"state": "drama", "envelope_encrypted": envelope, "authorization_encrypted": auth})
+	if q.Error != nil {
+		return q.Error
+	}
+	if q.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	return nil
+}
+
+// Idle at the native review gate is not terminal. Keep the delegation until
+// the project ends or is deleted, and never release it while a child is running.
+func (r *Repository) CompleteInactiveStudioDramas() error {
+	var candidates []model.StudioExecution
+	if err := r.db.Select("task_id", "user_id").Where(`state = 'drama' AND NOT EXISTS
+		(SELECT 1 FROM drama_productions d WHERE d.project_id = studio_executions.task_id AND d.status <> ?)
+		AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = studio_executions.task_id AND t.status IN ?)
+		AND NOT EXISTS (SELECT 1 FROM drama_jobs j WHERE j.project_id = studio_executions.task_id AND j.status IN ?)`,
+		model.DramaStatusCompleted, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}, []string{model.DramaJobQueued, model.DramaJobRunning}).Limit(50).Find(&candidates).Error; err != nil {
+		return err
+	}
+	for _, candidate := range candidates {
+		if err := r.Transaction(func(repo *Repository) error {
+			var root model.StudioExecution
+			if err := repo.db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&root, "task_id = ? AND user_id = ?", candidate.TaskID, candidate.UserID).Error; err != nil {
+				return err
+			}
+			if root.State != "drama" || root.Released {
+				return nil
+			}
+			if children, err := repo.ActiveStudioDramaCanvasChildren(root.TaskID); err != nil || children > 0 {
+				return err
+			}
+			// Fresh reads after the same root lock used by local candidate admission
+			// close the check-before-enqueue window of a single bulk UPDATE.
+			var active int64
+			if err := repo.db.Model(&model.DramaProduction{}).Where("project_id = ? AND status <> ?", root.TaskID, model.DramaStatusCompleted).Count(&active).Error; err != nil || active > 0 {
+				return err
+			}
+			if err := repo.db.Model(&model.Task{}).Where("project_id = ? AND status IN ?", root.TaskID, []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning}).Count(&active).Error; err != nil || active > 0 {
+				return err
+			}
+			if err := repo.db.Model(&model.DramaJob{}).Where("project_id = ? AND status IN ?", root.TaskID, []string{model.DramaJobQueued, model.DramaJobRunning}).Count(&active).Error; err != nil || active > 0 {
+				return err
+			}
+			return repo.db.Model(&root).Update("state", "completed").Error
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Caller must keep this lock in the transaction which creates the local Job.
+func (r *Repository) LockStudioDramaBudget(owner, projectID string) error {
+	var root model.StudioExecution
+	if err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&root, "task_id = ? AND user_id = ?", projectID, owner).Error; err != nil {
+		return err
+	}
+	if root.State != "drama" || root.Released {
+		return ErrTaskStateConflict
+	}
+	return nil
+}
+
 func (r *Repository) StudioExecutionsToRelease() ([]model.StudioExecution, error) {
 	var rows []model.StudioExecution
 	err := r.db.Where("state = ? AND released = ?", "completed", false).Limit(50).Find(&rows).Error
@@ -213,7 +311,7 @@ func (r *Repository) ReleaseStudioExecution(taskID string) error {
 
 // The insert winner owns the single dispatch. Persist the request and its
 // product identity together before any network I/O, including on restart.
-func (r *Repository) RegisterStudioGeneration(execution model.StudioExecution, task *model.Task) (bool, error) {
+func (r *Repository) RegisterStudioGeneration(execution model.StudioExecution, task *model.Task, activeLimit ...int) (bool, error) {
 	var first bool
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		put := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&execution)
@@ -231,6 +329,11 @@ func (r *Repository) RegisterStudioGeneration(execution model.StudioExecution, t
 			return nil
 		}
 		first = true
+		if len(activeLimit) > 0 && activeLimit[0] > 0 {
+			if err := enforceActiveTaskLimit(tx, task.UserID, activeLimit[0]); err != nil {
+				return err
+			}
+		}
 		return tx.Create(task).Error
 	})
 	return first, err

@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 )
 
@@ -43,6 +44,13 @@ func (r *Repository) AssetsForUserIDs(userID string, ids []string) ([]model.Asse
 }
 
 func (r *Repository) UpsertAsset(asset *model.Asset) error {
+	var bound int64
+	if err := r.db.Model(&model.DramaCast{}).Where("asset_id = ?", asset.ID).Count(&bound).Error; err != nil {
+		return err
+	}
+	if bound > 0 {
+		return kernel.BadAuthRequest("影视资产请通过资产编辑保存，不能用本地素材快照覆盖")
+	}
 	result := r.db.Model(&model.Asset{}).
 		Where("id = ? AND user_id = ?", asset.ID, asset.UserID).
 		Updates(map[string]any{"folder_id": asset.FolderID, "kind": asset.Kind, "category": asset.Category, "status": asset.Status, "primary_version_id": asset.PrimaryVersionID, "title": asset.Title, "payload_json": asset.PayloadJSON, "updated_at": asset.UpdatedAt})
@@ -70,6 +78,13 @@ func (r *Repository) FindExpiredArchivedAssets(cutoff time.Time, limit int) ([]m
 
 func (r *Repository) ReplaceAssets(userID string, assets []model.Asset) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		var bound int64
+		if err := tx.Model(&model.DramaCast{}).Where("asset_id IN (?)", tx.Model(&model.Asset{}).Select("id").Where("user_id = ?", userID)).Count(&bound).Error; err != nil {
+			return err
+		}
+		if bound > 0 {
+			return kernel.BadAuthRequest("资产仍被影视作品引用，不能整体替换素材库")
+		}
 		if err := tx.Delete(&model.Asset{}, "user_id = ?", userID).Error; err != nil {
 			return err
 		}
@@ -82,13 +97,13 @@ func (r *Repository) ReplaceAssets(userID string, assets []model.Asset) error {
 
 func (r *Repository) CanvasProjects(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Where("COALESCE(project_id, '') = ''").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
 	return projects, err
 }
 
 func (r *Repository) CanvasProjectSummaries(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Where("COALESCE(project_id, '') = ''").Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
 	return projects, err
 }
 
@@ -102,6 +117,11 @@ func (r *Repository) CanvasProjectForUser(userID string, id string) (*model.Canv
 
 func (r *Repository) UpsertCanvasProject(project *model.CanvasProject) error {
 	return r.Transaction(func(tx *Repository) error {
+		if project.ProjectID != "" {
+			if _, err := tx.ProjectForUser(project.UserID, project.ProjectID); err != nil {
+				return err
+			}
+		}
 		if project.Revision > 0 {
 			if err := tx.LockCanvasMutation(project.UserID, project.ID); err != nil {
 				return err
@@ -115,6 +135,9 @@ func (r *Repository) UpsertCanvasProject(project *model.CanvasProject) error {
 			}
 			if err := tx.checkCanvasEditLeases(before, project); err != nil {
 				return err
+			}
+			if before.ProjectID != "" && before.ProjectID != project.ProjectID {
+				return ErrCanvasProjectOwnership
 			}
 		}
 		return tx.upsertCanvasProject(project)
@@ -170,6 +193,15 @@ func (r *Repository) DeleteCanvasProject(userID string, id string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if before.ProjectID != "" {
+			project, err := repo.ProjectForUser(userID, before.ProjectID)
+			if err != nil {
+				return err
+			}
+			if project.MainCanvasID == id {
+				return ErrProjectMainCanvasProtected
+			}
 		}
 		if err := New(tx).checkCanvasEditLeases(before, nil); err != nil {
 			return err

@@ -1,0 +1,140 @@
+.drama-workspace-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    flex: 0 0 68px;
+    height: 68px;
+    min-width: 0;
+    padding: 0 var(--space-5);
+    border-bottom: 1px solid var(--drama-line, var(--border));
+    background: var(--drama-panel, var(--background));
+    color: var(--foreground);
+    position: relative;
+    z-index: var(--z-panel);
+}
+.drama-workspace-project,
+.drama-workspace-tools,
+.drama-workspace-nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.drama-workspace-project > a,
+.drama-workspace-project > .drama-workspace-back,
+.drama-workspace-header .drama-workspace-tools > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+}
+.drama-workspace-tools > button > svg {
+    flex: none;
+}
+.drama-workspace-header .drama-workspace-tools > .btn {
+    border: 1px solid var(--drama-line-strong, var(--border));
+    background: var(--surface-hover);
+    color: var(--foreground);
+}
+.drama-workspace-project > button {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+.drama-workspace-tools {
+    justify-content: flex-end;
+}
+.drama-workspace-identity {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+}
+.drama-workspace-identity > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.drama-workspace-identity > strong {
+    font-size: var(--fs-ui);
+}
+.drama-workspace-identity > span {
+    font-size: var(--fs-caption);
+    color: var(--muted-foreground);
+}
+.drama-workspace-header .ow-studio-account-trigger {
+    flex: none;
+    border-radius: var(--radius-sm);
+}
+.drama-workspace-header .ow-studio-account-trigger .ow-account-avatar,
+.drama-workspace-header .ow-studio-account-trigger .ow-workspace-avatar-person {
+    border-radius: var(--radius-sm);
+}
+.drama-workspace-nav-item > button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 36px;
+    padding: 0 var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+    color: var(--drama-muted, var(--muted-foreground));
+    font-size: var(--fs-ui);
+}
+.drama-workspace-nav-item > button.active {
+    color: var(--foreground);
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+.drama-workspace-header button:hover,
+.drama-workspace-header a:hover {
+    background: var(--surface-hover);
+}
+.drama-episode-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    flex: none;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--drama-line);
+    background: var(--drama-panel);
+}
+@media (max-width: 1280px) {
+    .drama-workspace-header {
+        gap: var(--space-2);
+        padding-inline: var(--space-3);
+    }
+    .drama-workspace-nav-item > button {
+        padding-inline: var(--space-2);
+    }
+    .drama-workspace-tools .drama-view-switch button > span {
+        display: none;
+    }
+}
+@media (max-width: 760px) {
+    .drama-workspace-header {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: 48px 40px;
+        height: 88px;
+        flex-basis: 88px;
+        row-gap: 0;
+    }
+    .drama-workspace-nav {
+        grid-row: 2;
+        grid-column: 1 / -1;
+        justify-content: center;
+    }
+    .drama-workspace-tools {
+        grid-row: 1;
+        grid-column: 2;
+    }
+}

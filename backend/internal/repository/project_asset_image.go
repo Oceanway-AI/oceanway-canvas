@@ -36,6 +36,10 @@ func (r *Repository) ProjectAssetImageReferences(userID string, assetIDs []strin
 func (r *Repository) CommitProjectAssetImage(projectID string, expectedVersionID string, asset *model.Asset, version *model.AssetVersion, representation *model.AssetRepresentation) (bool, error) {
 	applied := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		cast, err := lockNativeDramaAsset(tx, asset.ID)
+		if err != nil {
+			return err
+		}
 		var existing int64
 		if err := tx.Model(&model.AssetRepresentation{}).Where("task_id = ? AND role = ?", representation.TaskID, "primary").Count(&existing).Error; err != nil {
 			return err
@@ -64,6 +68,9 @@ func (r *Repository) CommitProjectAssetImage(projectID string, expectedVersionID
 			return err
 		}
 		if err := tx.Create(representation).Error; err != nil {
+			return err
+		}
+		if err := finishNativeDramaAsset(tx, cast, *version, []model.AssetRepresentation{*representation}); err != nil {
 			return err
 		}
 		// 资产可能被多个项目引用，所有关联项目都需要刷新。

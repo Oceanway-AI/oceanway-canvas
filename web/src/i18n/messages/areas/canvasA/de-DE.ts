@@ -676,6 +676,8 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         noDescription: "Keine Beschreibung",
     },
     dramaAdopt: {
+        setImageTitle: "Als Referenzbild verwenden",
+        setVideoTitle: "Als Segmentvideo verwenden",
         look: "Kleidung / Styling",
         chooseLook: "Kleidung oder Look auswählen",
         baseLook: "Grundaussehen der Figur",

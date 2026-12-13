@@ -1,6 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App } from "antd";
+import { App, Button } from "antd";
+import { useSuiteCanvasSource } from "@/components/suite/canvas-context";
+import { appProduct } from "@/lib/app-product";
+import { prepareSuiteDramaResource } from "@/services/suite-resource-transfer";
 import { ArrowRight, Image as ImageIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
@@ -14,7 +17,11 @@ import { Callout } from "@/components/ui/product/callout";
 import { defaultDramaAdoptTarget, type DramaAdoptTarget } from "@/lib/canvas/drama-canvas-projection";
 import { DRAMA_CAST_KIND_LABEL, dramaCastDisplayName } from "@/lib/drama/drama-format";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
-import { adoptDramaSegmentVideo, DRAMA_ERROR_REASON, getDramaCastImpact, getDramaEpisode, setDramaCastImage, type DramaCast, type DramaSegment, type DramaSummary } from "@/services/api/drama";
+import { adoptDramaSegmentVideo, previewDramaAction, DRAMA_ERROR_REASON, getDramaCastImpact, getDramaEpisode, type DramaCast, type DramaSegment, type DramaSummary, type DramaActionPreviewInput } from "@/services/api/drama";
+import { setDramaCastImage } from "@/services/drama-asset-edit";
+import { submitDramaWorkspaceCommand } from "@/services/drama-workspace-command";
+import { WorkspaceCommandRecovery } from "@/pages/projects/studio/workspace-command-recovery";
+import { useUserStore } from "@/stores/use-user-store";
 import { ApiError } from "@/services/api/request";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -46,9 +53,17 @@ function formatSeconds(ms: number) {
 export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onAdopted }: CanvasDramaAdoptModalProps) {
     const { t } = useTranslation();
     const { message } = App.useApp();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const adoptionPreviewSupported = useUserStore((state) => state.features.dramaEditor?.previewOperations?.includes("segment.adopt") === true);
     const dramaId = summary.project.id;
     const isVideo = node.type === CanvasNodeType.Video;
     const resourceId = resourceIdFromStorageKey(node.metadata?.storageKey);
+    const source = useSuiteCanvasSource();
+    const crossProduct = appProduct !== "drama" && source?.ref.ownerProduct === "drama" && source.ref.projectId === dramaId;
+    const [preparedResource, setPreparedResource] = useState("");
+    const [preparing, setPreparing] = useState(false);
+    const resourcePrepared = !crossProduct || preparedResource === resourceId;
+    const adoptionTaskId = crossProduct ? undefined : node.metadata?.taskId;
     const fallback = defaultDramaAdoptTarget(node, nodes);
     const firstEpisode = summary.episodes.find((episode) => episode.stats.segments > 0) || summary.episodes[0];
     const [castId, setCastId] = useState(fallback?.kind === "cast" ? fallback.castId : "");
@@ -70,13 +85,42 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
     });
     const segments = useMemo(() => [...(episodeQuery.data?.segments || [])].sort((left, right) => left.index - right.index), [episodeQuery.data?.segments]);
     const segment = segmentIndex === null ? undefined : segments.find((item) => item.index === segmentIndex);
+    const videoRead = useRef<{ episodeId: string; index: number; segmentId: string; segmentRevision: number; episodeRevision: number; productionRevision: number } | null>(null);
+    if (segment && episodeQuery.data && (videoRead.current?.episodeId !== episodeId || videoRead.current.index !== segment.index))
+        videoRead.current = { episodeId, index: segment.index, segmentId: segment.id, segmentRevision: segment.revision, episodeRevision: episodeQuery.data.episode.revision, productionRevision: summary.production.revision };
     const episode = summary.episodes.find((item) => item.id === episodeId);
     const targetCast = cast?.find((item) => item.id === castId);
+    const castRead = useRef<{ id: string; revision: number } | null>(null);
+    if (targetCast && castRead.current?.id !== targetCast.id) castRead.current = { id: targetCast.id, revision: targetCast.revision };
     const character = targetCast?.parentId ? cast?.find((item) => item.id === targetCast.parentId) : targetCast;
     const characterLooks = character?.kind === "character" ? (cast || []).filter((item) => item.parentId === character.id).sort((left, right) => left.position - right.position) : [];
     const laterWithVideo = segment ? segments.filter((item) => item.index > segment.index && item.videoResourceId).length : 0;
     // 并行出片的段不以上一段尾帧为首帧，换掉本段不影响后续段，不提供级联重生成。
     const parallelVideo = summary.production.settings.videoContinuity === "parallel";
+    const basis = videoRead.current;
+    const adoptionInput: DramaActionPreviewInput | null =
+        basis && resourceId && segment?.id === basis.segmentId
+            ? {
+                  operation: "segment.adopt",
+                  target: { episodeId: basis.episodeId, segments: [basis.index] },
+                  input: { onlySelected: true, adopt: { resourceId, taskId: adoptionTaskId, cascade: cascade && !parallelVideo, expectedSegmentId: basis.segmentId, expectedRevision: basis.segmentRevision } },
+                  expectedProductionRevision: basis.productionRevision,
+                  expectedEpisodeRevision: basis.episodeRevision,
+                  dispatchPolicy: "selected_only",
+              }
+            : null;
+    const adoptionPreview = useQuery({
+        queryKey: [...dramaKeys.resource(dramaId, "adoption-preview"), adoptionInput],
+        queryFn: ({ signal }) => previewDramaAction(dramaId, adoptionInput!, signal),
+        enabled: resourcePrepared && platformIdentity && isVideo && adoptionPreviewSupported && Boolean(adoptionInput),
+        staleTime: 15_000,
+        retry: false,
+    });
+    const rawAffected = adoptionPreview.data?.effects.affectedSegments;
+    const affected =
+        Array.isArray(rawAffected) && rawAffected.every((item) => item && typeof item.id === "string" && typeof item.index === "number" && typeof item.revision === "number")
+            ? (rawAffected as Array<{ id: string; index: number; revision: number }>)
+            : undefined;
 
     const castOptions = useMemo(
         () =>
@@ -90,17 +134,29 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
         [cast],
     );
 
-    const blocker = !resourceId
-        ? node.metadata?.fileUpload === "uploading" || node.metadata?.status === "loading"
-            ? t("canvasA.dramaAdopt.mediaPending")
-            : t("canvasA.dramaAdopt.mediaNotStored")
-        : isVideo
-          ? !segment
-              ? t("canvasA.dramaAdopt.chooseSegment")
-              : ""
-          : !targetCast
-            ? t("canvasA.dramaAdopt.chooseCast")
-            : "";
+    const blocker = !resourcePrepared
+        ? "请先引用此文件并检查采用影响"
+        : !resourceId
+          ? node.metadata?.fileUpload === "uploading" || node.metadata?.status === "loading"
+              ? t("canvasA.dramaAdopt.mediaPending")
+              : t("canvasA.dramaAdopt.mediaNotStored")
+          : isVideo
+            ? !segment
+                ? t("canvasA.dramaAdopt.chooseSegment")
+                : platformIdentity && segment.id !== videoRead.current?.segmentId
+                  ? "原片段已重新拆分，请重新选择目标片段"
+                  : platformIdentity && !adoptionPreviewSupported && cascade
+                    ? "暂时无法检查后续片段，请先仅采用本段"
+                    : platformIdentity && adoptionPreviewSupported && (!adoptionPreview.data?.allowed || !adoptionPreview.data.previewId || adoptionPreview.isFetching || (cascade && !affected))
+                      ? adoptionPreview.isError
+                          ? "无法读取受影响的片段，请重试"
+                          : adoptionPreview.data && !adoptionPreview.data.allowed
+                            ? "暂时无法采用，请查看下方原因"
+                            : "正在读取采用影响与费用"
+                      : ""
+            : !targetCast
+              ? t("canvasA.dramaAdopt.chooseCast")
+              : "";
     const warnings = isVideo && segment ? videoWarnings(node, segment, summary.production.settings.aspectRatio).map((warning) => t(warning.key, warning.values)) : [];
 
     const submit = async () => {
@@ -108,13 +164,43 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
         setSubmitting(true);
         try {
             if (!isVideo && targetCast) {
-                const result = await setDramaCastImage(dramaId, targetCast.id, resourceId, restyle, { source: "canvas", taskId: node.metadata?.taskId });
+                const result = await setDramaCastImage(dramaId, targetCast.id, resourceId, restyle, { source: "canvas", taskId: adoptionTaskId }, { expectedRevision: castRead.current?.revision });
                 const name = dramaCastDisplayName(result.cast);
                 if (result.unchanged) message.info(t("canvasA.dramaAdopt.castUnchanged", { name }));
                 else message.success(result.affectedSegments ? t("canvasA.dramaAdopt.castReplacedRestyle", { name, count: result.affectedSegments }) : t("canvasA.dramaAdopt.castReplaced", { name }));
                 onAdopted(node.id, { kind: "cast", castId: targetCast.id }, resourceId);
             } else if (isVideo && segment && episode) {
-                const result = await adoptDramaSegmentVideo(dramaId, episode.id, segment.index, { resourceId, taskId: node.metadata?.taskId, cascade: cascade && !parallelVideo, expectedRevision: segment.revision });
+                if (platformIdentity) {
+                    const basis = videoRead.current;
+                    if (!basis || basis.segmentId !== segment.id) throw new Error("片段内容尚未加载完成，请重新选择");
+                    if (adoptionPreviewSupported && adoptionPreview.data?.expiresAt && Date.parse(adoptionPreview.data.expiresAt) <= Date.now()) {
+                        await adoptionPreview.refetch();
+                        throw new Error("受影响的片段或费用已更新，请查看后再次确认");
+                    }
+                    const result = await submitDramaWorkspaceCommand(dramaId, {
+                        operation: "segment.video.adopt",
+                        id: basis.segmentId,
+                        episodeId: basis.episodeId,
+                        index: basis.index,
+                        input: {
+                            resourceId,
+                            taskId: adoptionTaskId,
+                            cascade: cascade && !parallelVideo,
+                            expectedRevision: basis.segmentRevision,
+                            expectedEpisodeRevision: basis.episodeRevision,
+                            expectedSegmentId: basis.segmentId,
+                            expectedProductionRevision: basis.productionRevision,
+                            expectedSegments: cascade && !parallelVideo ? affected : undefined,
+                            previewId: adoptionPreview.data?.previewId,
+                            dispatchPolicy: "selected_only",
+                        },
+                    });
+                    message.success(result.unchanged ? "本段已在使用该视频" : "已采用本段视频，可在任务中查看后续处理进度");
+                    onAdopted(node.id, { kind: "segment", episodeId: basis.episodeId, segmentIndex: basis.index, segmentId: basis.segmentId }, result.resourceId);
+                    onClose();
+                    return;
+                }
+                const result = await adoptDramaSegmentVideo(dramaId, episode.id, segment.index, { resourceId, taskId: adoptionTaskId, cascade: cascade && !parallelVideo, expectedRevision: segment.revision });
                 const label = t("canvasA.dramaAdopt.segmentLabel", { episode: episode.number, segment: segment.index + 1 });
                 if (result.unchanged) {
                     message.info(t("canvasA.dramaAdopt.videoUnchanged", { label }));
@@ -140,8 +226,37 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
     };
 
     return (
-        <AppModal open centered title={t("canvasA.dramaAdopt.title")} width={520} onCancel={onClose} okText={t("canvasA.dramaAdopt.ok")} confirmLoading={submitting} okButtonProps={{ disabled: Boolean(blocker) }} onOk={() => void submit()}>
+        <AppModal open centered title={t(isVideo ? "canvasA.dramaAdopt.setVideoTitle" : "canvasA.dramaAdopt.setImageTitle")} width={520} onCancel={onClose} okText={t("canvasA.dramaAdopt.ok")} confirmLoading={submitting} okButtonProps={{ disabled: Boolean(blocker) }} onOk={() => void submit()}>
+            {platformIdentity && isVideo ? (
+                <WorkspaceCommandRecovery
+                    projectId={dramaId}
+                    operations={["segment.video.adopt"]}
+                    onRecovered={(result, record) => {
+                        if (record.intent.operation !== "segment.video.adopt" || !("resourceId" in result) || record.intent.input.resourceId !== resourceId) return;
+                        onAdopted(node.id, { kind: "segment", episodeId: record.intent.episodeId, segmentIndex: record.intent.index, segmentId: result.segmentId }, result.resourceId);
+                        onClose();
+                    }}
+                />
+            ) : null}
             <p className="mb-4 text-sm text-muted-foreground">{isVideo ? t("canvasA.dramaAdopt.videoIntro") : t("canvasA.dramaAdopt.imageIntro")}</p>
+            {crossProduct && !resourcePrepared ? (
+                <div className="mb-4 grid gap-2">
+                    <p className="text-sm text-muted-foreground">先把这份固定文件加入 Drama 的可用素材，再确认采用目标。关闭本窗口不会替换角色或片段。</p>
+                    <Button
+                        loading={preparing}
+                        disabled={!resourceId}
+                        onClick={() => {
+                            setPreparing(true);
+                            void prepareSuiteDramaResource(dramaId, resourceId)
+                                .then(setPreparedResource)
+                                .catch((e) => message.error(e instanceof Error ? e.message : "引用素材失败"))
+                                .finally(() => setPreparing(false));
+                        }}
+                    >
+                        引用此文件并检查采用
+                    </Button>
+                </div>
+            ) : null}
 
             {isVideo ? (
                 <div className="grid gap-3">
@@ -155,6 +270,7 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
                             onChange={(value: string) => {
                                 setEpisodeId(value);
                                 setSegmentIndex(null);
+                                videoRead.current = null;
                             }}
                             placeholder={t("canvasA.dramaAdopt.chooseEpisode")}
                         />
@@ -168,7 +284,10 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
                             loading={episodeQuery.isLoading}
                             disabled={!segments.length}
                             options={segments.map((item) => ({ value: item.index, label: t("canvasA.dramaAdopt.segmentOption", { number: item.index + 1, title: item.title }) }))}
-                            onChange={(value: number) => setSegmentIndex(value)}
+                            onChange={(value: number) => {
+                                videoRead.current = null;
+                                setSegmentIndex(value);
+                            }}
                             placeholder={episodeQuery.isLoading ? t("canvasA.dramaAdopt.loadingSegments") : segments.length ? t("canvasA.dramaAdopt.chooseSegmentShort") : t("canvasA.dramaAdopt.noSegments")}
                         />
                     </label>
@@ -182,12 +301,19 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
                                 onChange={(value) => setCascade(value === "cascade")}
                                 options={[
                                     { value: "single", label: t("canvasA.dramaAdopt.single") },
-                                    { value: "cascade", label: t("canvasA.dramaAdopt.cascade"), disabled: !laterWithVideo },
+                                    { value: "cascade", label: t("canvasA.dramaAdopt.cascade"), disabled: (platformIdentity && !adoptionPreviewSupported) || !laterWithVideo },
                                 ]}
                             />
                             <p className="text-xs leading-5 text-muted-foreground">
-                                {cascade ? t("canvasA.dramaAdopt.cascadeNote", { count: laterWithVideo }) : laterWithVideo ? t("canvasA.dramaAdopt.singleNote") : t("canvasA.dramaAdopt.lastSegmentNote")}
+                                {cascade
+                                    ? platformIdentity
+                                        ? "将处理下方列出的后续片段，其他制作保持暂停。"
+                                        : t("canvasA.dramaAdopt.cascadeNote", { count: laterWithVideo })
+                                    : laterWithVideo
+                                      ? t("canvasA.dramaAdopt.singleNote")
+                                      : t("canvasA.dramaAdopt.lastSegmentNote")}
                             </p>
+                            {platformIdentity && !adoptionPreviewSupported ? <p className="text-xs leading-5 text-muted-foreground">暂时无法检查后续片段；当前只采用本段，不生成后续视频。</p> : null}
                         </div>
                     ) : null}
                 </div>
@@ -239,6 +365,27 @@ export function CanvasDramaAdoptModal({ node, nodes, summary, cast, onClose, onA
                     {targetCast ? <p className="text-xs leading-5 text-muted-foreground">{restyle ? t("canvasA.dramaAdopt.restyleNote") : t("canvasA.dramaAdopt.keepNote")}</p> : null}
                 </div>
             )}
+            {platformIdentity && isVideo && adoptionPreviewSupported ? (
+                <div className="drama-sg-note" role="status">
+                    {cascade && affected ? (
+                        <ul>
+                            {affected.map((item) => (
+                                <li key={item.id}>
+                                    第 {item.index + 1} 段 · {segments.find((candidate) => candidate.id === item.id)?.title || item.id}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
+                    {adoptionPreview.data?.dependencies.map((item, index) => (
+                        <p key={`${item.objectId}:${index}`}>{item.message}</p>
+                    ))}
+                    {adoptionPreview.isError ? (
+                        <button type="button" onClick={() => void adoptionPreview.refetch()}>
+                            重新检查影响范围
+                        </button>
+                    ) : null}
+                </div>
+            ) : null}
 
             {blocker && resourceId === "" ? (
                 <Callout tone="warning" className="mt-4">

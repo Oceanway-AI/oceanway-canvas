@@ -52,3 +52,16 @@ func TestProductMatchingDistinguishesIndustriesAndSubcategories(t *testing.T) {
 		t.Fatal("unknown product forced into a category", unknown)
 	}
 }
+
+func TestAmbiguousComponentDoesNotReplaceProductIndustry(t *testing.T) {
+	match := ResolveProduct("尾部带导管螺旋桨的筒形水下航行器", "水下航行器的商品套图")
+	if match.Node.RootID == "bt" || match.Group == "maternal" {
+		t.Fatalf("an underwater vehicle matched baby tubing: %+v", match)
+	}
+	if got := ResolveProduct("吸奶器导管", "吸奶器配件"); got.Node.RootID != "bt" {
+		t.Fatalf("explicit baby-product context was lost: %+v", got)
+	}
+	if got := ResolveProduct("柔性电气导管", "电气安装配件"); got.Node.RootID != "ha" {
+		t.Fatalf("specific electrical conduit was lost: %+v", got)
+	}
+}

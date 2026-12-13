@@ -25,6 +25,7 @@ func TestStudioAgentCatalogPagesFrozenLargeProfiles(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		item := base
 		item.ModelName = fmt.Sprintf("video-%02d", i)
+		item.IsDefault = i == 1
 		models = append(models, item)
 	}
 	encrypted, err := s.encryptStudioValue(studioExecutionEnvelope{Catalog: models})
@@ -52,6 +53,9 @@ func TestStudioAgentCatalogPagesFrozenLargeProfiles(t *testing.T) {
 		page := result.(map[string]any)
 		for _, row := range page["models"].([]map[string]any) {
 			name := row["name"].(string)
+			if row["is_default"] != (name == "video-01") {
+				t.Fatalf("incorrect default marker on %s", name)
+			}
 			if seen[name] {
 				t.Fatal("paging duplicated a candidate")
 			}

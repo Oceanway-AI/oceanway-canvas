@@ -1,4 +1,7 @@
+import { DramaContentSkeleton } from "@/components/drama/drama-loading";
 import { loadPlatformLibraryPage, uploadLibraryMaterial } from "@/services/platform-library-assets";
+import { appProduct } from "@/lib/app-product";
+import { AddToDramaProject } from "./add-to-drama-project";
 import { deletePlatformMaterial, patchPlatformMaterial, platformMaterialFileURL } from "@/services/api/platform-materials";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { WorkspaceErrorState, WorkspaceLoadingState } from "@/components/layout/workspace-state";
@@ -20,7 +23,7 @@ import { resourceStorageTitle, resourceStorageLabel } from "@/lib/canvas/resourc
 import { AssetBatchUploadModal } from "./asset-batch-upload-modal";
 import { assetGridCardMinWidth, type AssetGridDensity, assetGridDensityOptions, parseAssetGridDensity } from "./asset-grid-density";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Form, Popconfirm, Button, Dropdown, Input, Modal, Space, Tag, Typography, Progress } from "antd";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -36,7 +39,7 @@ import { downloadBrowserMedia } from "@/services/browser-download";
 import { flushAssetStorePersistence, useAssetStore, type AssetCategory, type AssetKind, type ImageAsset } from "@/stores/use-asset-store";
 import { loadAssetLibraryPage, loadAssetsForUse, saveRemoteUserDataNow, localSavedRemotePendingMessage, deleteAssetsWithRemoteSync, deleteAssetWithRemoteSync } from "@/services/user-data-sync";
 import { useUserStore } from "@/stores/use-user-store";
-import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, moveRemoteAssetsToFolder } from "@/services/api/user-data";
+import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAssetsPage, updateAssetFolder, type AssetFolder, type AssetSiteScope, moveRemoteAssetsToFolder } from "@/services/api/user-data";
 import { assetCountMap, assetSearchText, readAssetGridDensity, assetKindIcons, assetCategoryIcons } from "./asset-library-format";
 import { ASSET_GRID_DENSITY_KEY, type LibraryAsset } from "./asset-library-format";
 import { selectAssetIds } from "./asset-library-selection";
@@ -124,13 +127,14 @@ type AssetFolderFilter = "all" | "uncategorized" | string;
 export default function AssetsPage() {
     const userId = useUserStore((state) => state.user?.id);
     const platformIdentity = useUserStore((state) => state.platformIdentity);
-    const [creativeLibrary, setCreativeLibrary] = useState(false);
+    const [creativeLibrary, setCreativeLibrary] = useState(true);
     const sharedFiles = platformIdentity && !creativeLibrary;
     return <AssetLibrary key={JSON.stringify([userId, sharedFiles])} platform={sharedFiles} onSwitchLibrary={() => setCreativeLibrary(!creativeLibrary)} />;
 }
 
 function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwitchLibrary: () => void }) {
     const [sourceFilter, setSourceFilter] = useState("");
+    const [site, setSite] = useState<AssetSiteScope>("current");
     const uploadInput = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
     const { message } = App.useApp();
@@ -173,6 +177,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const [pageSize, setPageSize] = useState(40);
     const [gridDensity, setGridDensity] = useState<AssetGridDensity>(readAssetGridDensity);
     const [editingAsset, setEditingAsset] = useState<LibraryAsset | null>(null);
+    const [referenceAsset, setReferenceAsset] = useState<LibraryAsset | null>(null);
     const [isAssetOpen, setIsAssetOpen] = useState(false);
     const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
     const [editFromPreview, setEditFromPreview] = useState<LibraryAsset | null>(null);
@@ -225,46 +230,58 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     }, [validAssets, keyword, kindFilter, categoryFilter, folderFilter]);
 
     const assetPageQuery = useQuery({
-        queryKey: [...ASSET_LIBRARY_QUERY_KEY, userId, platform, page, pageSize, viewMode, kindFilter, categoryFilter, folderFilter, sourceFilter, debouncedKeyword],
-        queryFn: ({ signal }) => platform
-            ? loadPlatformLibraryPage({ page, pageSize, trash: viewMode === "trash", kind: kindFilter === "all" ? undefined : kindFilter, source: sourceFilter, query: debouncedKeyword, signal })
-            : loadAssetLibraryPage({
-            page,
-            pageSize,
-            status: viewMode === "trash" ? "archived" : "active",
-            kind: kindFilter === "all" ? undefined : kindFilter,
-            category: categoryFilter === "all" ? undefined : categoryFilter,
-            folderId: folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : undefined,
-            uncategorized: folderFilter === "uncategorized",
-            query: debouncedKeyword || undefined,
-            signal,
-        }),
+        queryKey: [...ASSET_LIBRARY_QUERY_KEY, userId, platform, site, page, pageSize, viewMode, kindFilter, categoryFilter, folderFilter, sourceFilter, debouncedKeyword],
+        queryFn: ({ signal }) =>
+            platform
+                ? loadPlatformLibraryPage({ page, pageSize, trash: viewMode === "trash", kind: kindFilter === "all" ? undefined : kindFilter, source: sourceFilter, query: debouncedKeyword, signal })
+                : loadAssetLibraryPage({
+                      page,
+                      pageSize,
+                      status: viewMode === "trash" ? "archived" : "active",
+                      kind: kindFilter === "all" ? undefined : kindFilter,
+                      category: categoryFilter === "all" ? undefined : categoryFilter,
+                      folderId: folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : undefined,
+                      uncategorized: folderFilter === "uncategorized",
+                      query: debouncedKeyword || undefined,
+                      site,
+                      signal,
+                  }),
         enabled: Boolean(userId),
-        placeholderData: keepPreviousData,
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === site ? previous : undefined),
     });
 
     const localVisibleAssets = useMemo(() => {
         const start = (page - 1) * pageSize;
         return filteredAssets.slice(start, start + pageSize);
     }, [filteredAssets, page, pageSize]);
-    // 远端成功且本页有可展示素材时用远端。真正的空结果保持空页。
-    // 仅在「远端空、本地仍有筛选结果」或「远端总数>0 但本页全是被排除的 entity」时回退本地。
+    // 本地缓存没有服务端的站点引用范围，不能替代已登录用户的范围查询。
     const remotePageAssets = useMemo(() => assetPageQuery.data?.assets || [], [assetPageQuery.data?.assets]);
     const remoteTotal = assetPageQuery.data?.total ?? 0;
-    const remoteReady = assetPageQuery.isSuccess && assetPageQuery.data !== undefined;
-    const preferLocalUnsynced = remoteReady && remoteTotal === 0 && localVisibleAssets.length > 0;
-    const remoteEntityOnlyPage = remoteReady && remotePageAssets.length === 0 && remoteTotal > 0;
-    const useRemotePage = platform || (remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remotePageAssets.length > 0 || remoteTotal === 0));
-    const visibleAssets = useMemo(() => useRemotePage ? remotePageAssets : localVisibleAssets, [useRemotePage, remotePageAssets, localVisibleAssets]);
+    const useRemotePage = platform || Boolean(userId);
+    const visibleAssets = useMemo(() => (useRemotePage ? remotePageAssets : localVisibleAssets), [useRemotePage, remotePageAssets, localVisibleAssets]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const selectionMode = selecting || selectedIds.length > 0;
     const totalAssets = useRemotePage ? remoteTotal : filteredAssets.length;
-    const kindChoices = platform ? [...kindOptions.filter((item) => ["all", "image", "video", "audio"].includes(item.value)), { value: "document", label: t("library.assets.platform.document") }] : platformIdentity ? kindOptions.filter((item) => !["model", "entity"].includes(item.value)) : kindOptions;
-    const sourceChoices = [{ value: "", label: t("library.assets.kind.all") }, { value: "upload", label: t("library.assets.platform.uploaded") }, { value: "generation", label: t("library.assets.platform.generated") }];
-    const searchActive = Boolean(keyword || kindFilter !== "all" || categoryFilter !== "all" || folderFilter !== "all" || sourceFilter);
-    const kindCounts = useMemo(() => assetCountMap(kindOptions, useRemotePage ? assetPageQuery.data?.kindCounts : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.kind), [activeAssets, assetPageQuery.data?.kindCounts, trashAssets, useRemotePage, viewMode]);
-    const categoryCounts = useMemo(() => assetCountMap(categoryOptions, useRemotePage ? assetPageQuery.data?.categoryCounts : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.category || "other"), [activeAssets, assetPageQuery.data?.categoryCounts, trashAssets, useRemotePage, viewMode]);
+    const kindChoices = platform
+        ? [...kindOptions.filter((item) => ["all", "image", "video", "audio"].includes(item.value)), { value: "document", label: t("library.assets.platform.document") }]
+        : platformIdentity
+          ? kindOptions.filter((item) => !["model", "entity"].includes(item.value))
+          : kindOptions;
+    const sourceChoices = [
+        { value: "", label: t("library.assets.kind.all") },
+        { value: "upload", label: t("library.assets.platform.uploaded") },
+        { value: "generation", label: t("library.assets.platform.generated") },
+    ];
+    const searchActive = Boolean(keyword || kindFilter !== "all" || categoryFilter !== "all" || folderFilter !== "all" || sourceFilter || (!platform && site !== "current"));
+    const kindCounts = useMemo(
+        () => assetCountMap(kindOptions, useRemotePage ? assetPageQuery.data?.kindCounts || {} : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.kind),
+        [activeAssets, assetPageQuery.data?.kindCounts, trashAssets, useRemotePage, viewMode],
+    );
+    const categoryCounts = useMemo(
+        () => assetCountMap(categoryOptions, useRemotePage ? assetPageQuery.data?.categoryCounts || {} : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.category || "other"),
+        [activeAssets, assetPageQuery.data?.categoryCounts, trashAssets, useRemotePage, viewMode],
+    );
     const folderCounts = assetPageQuery.data?.folderCounts || {};
 
     useEffect(() => {
@@ -280,7 +297,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         setSelectedIds([]);
         setSelecting(false);
         selectionAnchor.current = undefined;
-    }, [userId, viewMode, keyword, kindFilter, categoryFilter, folderFilter]);
+    }, [userId, viewMode, keyword, kindFilter, categoryFilter, folderFilter, site]);
 
     const selectAsset = (id: string, selected: boolean, range = false) => {
         if (batchWorking || assetPageQuery.isFetching) return;
@@ -293,7 +310,13 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const folderSelectOptions = useMemo(() => [{ label: t("library.assets.uncategorized"), value: "" }, ...folders.map((folder) => ({ label: folder.name, value: folder.id }))], [folders, t]);
 
     const resetFilters = () => {
-        setPage(1); setKeyword(""); setKindFilter("all"); setCategoryFilter("all"); setFolderFilter("all"); setSourceFilter("");
+        setPage(1);
+        setKeyword("");
+        setKindFilter("all");
+        setCategoryFilter("all");
+        setFolderFilter("all");
+        setSourceFilter("");
+        setSite("current");
     };
 
     const invalidateAssetLibrary = async () => {
@@ -453,7 +476,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         if (platform && editingAsset) {
             setImageUploading(true);
             try {
-                const patch: {title?: string; tags?: string[]} = {};
+                const patch: { title?: string; tags?: string[] } = {};
                 const title = values.title.trim();
                 const tags = Array.from(new Set((values.tags || []).map((tag) => tag.trim()).filter(Boolean)));
                 if (title !== editingAsset.title) patch.title = title;
@@ -468,7 +491,9 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                 setIsAssetOpen(false);
             } catch (error) {
                 message.error(error instanceof Error ? error.message : t("library.assets.platform.saveFailed"));
-            } finally { setImageUploading(false); }
+            } finally {
+                setImageUploading(false);
+            }
             return;
         }
         let imageData = imageDraft;
@@ -609,7 +634,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         const ids = new Set<string>();
         for (let currentPage = 1; ; currentPage++) {
             if (useUserStore.getState().user?.id !== userId) throw new Error(t("library.assets.accountSwitched"));
-            const result = await listRemoteAssetsPage({ page: currentPage, pageSize, status });
+            const result = await listRemoteAssetsPage({ page: currentPage, pageSize, status, site });
             if (useUserStore.getState().user?.id !== userId) throw new Error(t("library.assets.accountSwitched"));
             for (const asset of result.assets) ids.add(asset.id);
             if (!result.hasMore) return [...ids];
@@ -674,7 +699,8 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                     await patchPlatformMaterial(id, { state: archiving ? "trashed" : "ready" });
                     setSelectedIds((current) => current.filter((item) => item !== id));
                 }
-                setArchivingAsset(null); setBatchArchiveOpen(false);
+                setArchivingAsset(null);
+                setBatchArchiveOpen(false);
                 return;
             }
             await ensureAssetsInStore(assetIds);
@@ -727,8 +753,10 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const confirmDelete = async () => {
         if (!deletingAsset) return;
         try {
-            if (platform) { await deletePlatformMaterial(deletingAsset.id); await invalidateAssetLibrary(); }
-            else await deleteAssetWithRemoteSync(deletingAsset.id);
+            if (platform) {
+                await deletePlatformMaterial(deletingAsset.id);
+                await invalidateAssetLibrary();
+            } else await deleteAssetWithRemoteSync(deletingAsset.id);
             message.success(t("library.assets.deleted"));
             setDeletingAsset(null);
         } catch (error) {
@@ -814,11 +842,23 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                                 {t("library.assets.page.backToLibrary")}
                                             </Button>
                                         </>
+                                    ) : platform ? (
+                                        <Button type="primary" loading={uploading} icon={<Upload />} onClick={() => uploadInput.current?.click()}>
+                                            {t("library.assets.platform.upload")}
+                                        </Button>
                                     ) : (
-                                        platform ? <Button type="primary" loading={uploading} icon={<Upload />} onClick={() => uploadInput.current?.click()}>{t("library.assets.platform.upload")}</Button> : <>
-                                            <Button type="primary" icon={<Plus />} onClick={openCreate}>{t("library.assets.page.create")}</Button>
-                                            {platformIdentity && <Button icon={<FolderOpen />} onClick={() => setSharedLibraryOpen(true)}>从共享文件库采用</Button>}
-                                            <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>{t("library.assets.page.uploadImages")}</Button>
+                                        <>
+                                            <Button type="primary" icon={<Plus />} onClick={openCreate}>
+                                                {t("library.assets.page.create")}
+                                            </Button>
+                                            {platformIdentity && (
+                                                <Button icon={<FolderOpen />} onClick={() => setSharedLibraryOpen(true)}>
+                                                    从共享文件库采用
+                                                </Button>
+                                            )}
+                                            <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>
+                                                {t("library.assets.page.uploadImages")}
+                                            </Button>
                                             {arkEnabled ? (
                                                 <Button icon={<ShieldCheck />} onClick={() => navigate("/settings?section=ark-assets")}>
                                                     {t("library.assets.page.ark")}
@@ -845,10 +885,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                             </div>
                         }
                     />
-                    <CollectionToolbar
-                        active={searchActive}
-                        onReset={resetFilters}
-                    >
+                    <CollectionToolbar active={searchActive} onReset={resetFilters}>
                         <Input
                             allowClear
                             className="w-full sm:w-80"
@@ -860,6 +897,22 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                 setKeyword(event.target.value);
                             }}
                         />
+                        {!platform ? (
+                            <Select
+                                ariaLabel="素材范围"
+                                value={site}
+                                className="w-full sm:w-40"
+                                disabled={batchWorking}
+                                options={[
+                                    { value: "current", label: "本站素材" },
+                                    { value: "all", label: "跨站可用素材" },
+                                ]}
+                                onChange={(value) => {
+                                    setSite(value as AssetSiteScope);
+                                    setPage(1);
+                                }}
+                            />
+                        ) : null}
                         <Select
                             aria-label={t("library.assets.page.density")}
                             value={gridDensity}
@@ -886,54 +939,114 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                     <div className="assets-collection-layout">
                         <aside className="assets-collection-filters" aria-label={t("library.assets.page.filters")}>
                             <div className="assets-collection-filter-scroll">
-                            <AssetFilterGroup
-                                title={t("library.assets.page.kindFilter")}
-                                options={kindChoices}
-                                value={viewMode === "library" ? kindFilter : ""}
-                                counts={platform ? undefined : kindCounts}
-                                onChange={(value) => {
-                                    setViewMode("library");
-                                    setKindFilter(value as LibraryAsset["kind"] | "all");
-                                    setPage(1);
-                                }}
-                            />
-                            {platform ? <AssetFilterGroup title={t("library.assets.platform.source")} options={sourceChoices} value={sourceFilter} onChange={(value) => { setSourceFilter(value); setPage(1); }} /> : <>
-                            <AssetFilterGroup
-                                title={t("library.assets.batch.category")}
-                                options={platformIdentity ? categoryOptions.filter((option) => option.value !== ARK_ASSET_CATEGORY) : categoryOptions}
-                                icons={assetCategoryIcons}
-                                value={viewMode === "library" ? categoryFilter : ""}
-                                counts={categoryCounts}
-                                onChange={(value) => {
-                                    setViewMode("library");
-                                    setCategoryFilter(value as AssetCategory | "all");
-                                    setPage(1);
-                                }}
-                            />
-                            <section className="collection-filter-group assets-folder-filter">
-                                <div className="collection-folder-heading">
-                                    <span className="collection-filter-label">{t("library.assets.page.myFolders")}</span>
-                                    <button type="button" className="assets-folder-add" title={t("library.assets.folder.create")} aria-label={t("library.assets.folder.create")} onClick={() => { setFolderName(""); setFolderEditor("new"); }}><FolderPlus className="size-3.5" /></button>
-                                </div>
-                                <div className="collection-folder-list">
-                                    <button type="button" aria-pressed={folderFilter === "all"} className={`assets-filter-item ${folderFilter === "all" ? "is-active" : ""}`} onClick={() => { setFolderFilter("all"); setPage(1); }}>
-                                        <span className="assets-filter-item-label">{t("library.assets.kind.all")}</span><span className="assets-filter-count">{activeAssets.length}</span>
-                                    </button>
-                                    <button type="button" aria-pressed={folderFilter === "uncategorized"} className={`assets-filter-item ${folderFilter === "uncategorized" ? "is-active" : ""}`} onClick={() => { setFolderFilter("uncategorized"); setPage(1); }}>
-                                        <span className="assets-filter-item-label">{t("library.assets.uncategorized")}</span><span className="assets-filter-count">{folderCounts[""] ?? activeAssets.filter((asset) => !asset.folderId).length}</span>
-                                    </button>
-                                    {folders.map((folder) => (
-                                        <div key={folder.id} className="assets-folder-row">
-                                            <button type="button" aria-pressed={folderFilter === folder.id} className={`assets-filter-item min-w-0 flex-1 ${folderFilter === folder.id ? "is-active" : ""}`} onClick={() => { setFolderFilter(folder.id); setPage(1); }}>
-                                                <span className="assets-filter-item-label min-w-0 truncate">{folder.name}</span><span className="assets-filter-count">{folderCounts[folder.id] ?? activeAssets.filter((asset) => asset.folderId === folder.id).length}</span>
-                                            </button>
-                                            <button type="button" className="product-icon-button" aria-label={t("library.assets.folder.renameLabel", { name: folder.name })} onClick={() => { setFolderName(folder.name); setFolderEditor(folder); }}><PencilLine /></button>
-                                            <DeleteButton label={t("library.assets.folder.deleteLabel", { name: folder.name })} description={t("library.assets.folder.deleteDescription")} onConfirm={() => removeFolder(folder)} />
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
-                            </>}
+                                <AssetFilterGroup
+                                    title={t("library.assets.page.kindFilter")}
+                                    options={kindChoices}
+                                    value={viewMode === "library" ? kindFilter : ""}
+                                    counts={platform ? undefined : kindCounts}
+                                    onChange={(value) => {
+                                        setViewMode("library");
+                                        setKindFilter(value as LibraryAsset["kind"] | "all");
+                                        setPage(1);
+                                    }}
+                                />
+                                {platform ? (
+                                    <AssetFilterGroup
+                                        title={t("library.assets.platform.source")}
+                                        options={sourceChoices}
+                                        value={sourceFilter}
+                                        onChange={(value) => {
+                                            setSourceFilter(value);
+                                            setPage(1);
+                                        }}
+                                    />
+                                ) : (
+                                    <>
+                                        <AssetFilterGroup
+                                            title={t("library.assets.batch.category")}
+                                            options={platformIdentity ? categoryOptions.filter((option) => option.value !== ARK_ASSET_CATEGORY) : categoryOptions}
+                                            icons={assetCategoryIcons}
+                                            value={viewMode === "library" ? categoryFilter : ""}
+                                            counts={categoryCounts}
+                                            onChange={(value) => {
+                                                setViewMode("library");
+                                                setCategoryFilter(value as AssetCategory | "all");
+                                                setPage(1);
+                                            }}
+                                        />
+                                        <section className="collection-filter-group assets-folder-filter">
+                                            <div className="collection-folder-heading">
+                                                <span className="collection-filter-label">{t("library.assets.page.myFolders")}</span>
+                                                <button
+                                                    type="button"
+                                                    className="assets-folder-add"
+                                                    title={t("library.assets.folder.create")}
+                                                    aria-label={t("library.assets.folder.create")}
+                                                    onClick={() => {
+                                                        setFolderName("");
+                                                        setFolderEditor("new");
+                                                    }}
+                                                >
+                                                    <FolderPlus className="size-3.5" />
+                                                </button>
+                                            </div>
+                                            <div className="collection-folder-list">
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={folderFilter === "all"}
+                                                    className={`assets-filter-item ${folderFilter === "all" ? "is-active" : ""}`}
+                                                    onClick={() => {
+                                                        setFolderFilter("all");
+                                                        setPage(1);
+                                                    }}
+                                                >
+                                                    <span className="assets-filter-item-label">{t("library.assets.kind.all")}</span>
+                                                    <span className="assets-filter-count">{useRemotePage ? Object.values(folderCounts).reduce((sum, count) => sum + count, 0) : activeAssets.length}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={folderFilter === "uncategorized"}
+                                                    className={`assets-filter-item ${folderFilter === "uncategorized" ? "is-active" : ""}`}
+                                                    onClick={() => {
+                                                        setFolderFilter("uncategorized");
+                                                        setPage(1);
+                                                    }}
+                                                >
+                                                    <span className="assets-filter-item-label">{t("library.assets.uncategorized")}</span>
+                                                    <span className="assets-filter-count">{folderCounts[""] ?? (useRemotePage ? 0 : activeAssets.filter((asset) => !asset.folderId).length)}</span>
+                                                </button>
+                                                {folders.map((folder) => (
+                                                    <div key={folder.id} className="assets-folder-row">
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={folderFilter === folder.id}
+                                                            className={`assets-filter-item min-w-0 flex-1 ${folderFilter === folder.id ? "is-active" : ""}`}
+                                                            onClick={() => {
+                                                                setFolderFilter(folder.id);
+                                                                setPage(1);
+                                                            }}
+                                                        >
+                                                            <span className="assets-filter-item-label min-w-0 truncate">{folder.name}</span>
+                                                            <span className="assets-filter-count">{folderCounts[folder.id] ?? (useRemotePage ? 0 : activeAssets.filter((asset) => asset.folderId === folder.id).length)}</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="product-icon-button"
+                                                            aria-label={t("library.assets.folder.renameLabel", { name: folder.name })}
+                                                            onClick={() => {
+                                                                setFolderName(folder.name);
+                                                                setFolderEditor(folder);
+                                                            }}
+                                                        >
+                                                            <PencilLine />
+                                                        </button>
+                                                        <DeleteButton label={t("library.assets.folder.deleteLabel", { name: folder.name })} description={t("library.assets.folder.deleteDescription")} onConfirm={() => removeFolder(folder)} />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </section>
+                                    </>
+                                )}
                             </div>
                             <div className="collection-trash-entry">
                                 <button
@@ -959,7 +1072,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                         <Trash2 className="size-3.5" />
                                         <span>{t("library.picker.recycleBin")}</span>
                                     </span>
-                                    {!platform ? <span className="assets-filter-count">{trashAssets.length}</span> : null}
+                                    {!useRemotePage ? <span className="assets-filter-count">{trashAssets.length}</span> : null}
                                 </button>
                             </div>
                         </aside>
@@ -980,29 +1093,40 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                     busy={batchWorking}
                                     pageLoading={assetPageQuery.isFetching}
                                     onSelectAll={() => setSelectedIds((current) => Array.from(new Set([...current, ...visibleAssetIds])))}
-                                    onClear={() => { setSelectedIds([]); selectionAnchor.current = undefined; }}
+                                    onClear={() => {
+                                        setSelectedIds([]);
+                                        selectionAnchor.current = undefined;
+                                    }}
                                     onExport={platform ? undefined : () => void exportSelectedAssets()}
                                     onRestore={() => void changeAssetStatus(selectedIds, "confirmed")}
                                     onArchive={() => setBatchArchiveOpen(true)}
                                     onDelete={platformIdentity && !(platform && viewMode === "trash") ? undefined : () => setBatchDeleteOpen(true)}
                                 />
                             ) : null}
-                            {platform && assetPageQuery.isPending ? <WorkspaceLoadingState /> : platform && assetPageQuery.isError ? <WorkspaceErrorState onRetry={() => void assetPageQuery.refetch()} /> : validAssets.length === 0 && totalAssets === 0 && !(platform && searchActive) ? (
+                            {useRemotePage && assetPageQuery.isPending ? (
+                                appProduct === "drama" ? (
+                                    <DramaContentSkeleton kind="assets" />
+                                ) : (
+                                    <WorkspaceLoadingState />
+                                )
+                            ) : useRemotePage && assetPageQuery.isError && !assetPageQuery.data ? (
+                                <WorkspaceErrorState onRetry={() => void assetPageQuery.refetch()} />
+                            ) : totalAssets === 0 && !searchActive ? (
                                 viewMode === "trash" ? (
                                     <WorkspaceState icon="assets" compact title={t("library.picker.recycleBinEmpty")} description={t("library.assets.trash.emptyDescription")} />
                                 ) : (
-                                    <AssetsEmptyState onNew={platform ? () => uploadInput.current?.click() : openCreate} uploadOnly={platform} sharedFiles={platformIdentity && !platform} onImport={() => platformIdentity ? setSharedLibraryOpen(true) : assetInputRef.current?.click()} onGoCanvas={() => navigate("/canvas")} />
+                                    <AssetsEmptyState
+                                        onNew={platform ? () => uploadInput.current?.click() : openCreate}
+                                        uploadOnly={platform}
+                                        sharedFiles={platformIdentity && !platform}
+                                        onImport={() => (platformIdentity ? setSharedLibraryOpen(true) : assetInputRef.current?.click())}
+                                        onGoCanvas={() => navigate("/canvas")}
+                                    />
                                 )
                             ) : (
                                 <>
                                     {visibleAssets.length === 0 ? (
-                                        <WorkspaceNoResultsState
-                                            icon="assets"
-                                            compact
-                                            query={keyword}
-                                            description={t("library.assets.page.noResults")}
-                                            onClear={resetFilters}
-                                        />
+                                        <WorkspaceNoResultsState icon="assets" compact query={keyword} description={t("library.assets.page.noResults")} onClear={resetFilters} />
                                     ) : (
                                         <CollectionGrid className="library-grid assets-library-grid" style={{ "--collection-grid-min-width": `${assetGridCardMinWidth[gridDensity]}px` } as React.CSSProperties}>
                                             {visibleAssets.map((asset) => (
@@ -1015,8 +1139,16 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                                     retentionDays={retentionDays}
                                                     onSelect={(selected, range) => selectAsset(asset.id, selected, range)}
                                                     onOpen={() => setPreviewAsset(asset)}
-                                                    onTag={platform ? (tag) => { setKeyword(tag); setPage(1); } : undefined}
+                                                    onTag={
+                                                        platform
+                                                            ? (tag) => {
+                                                                  setKeyword(tag);
+                                                                  setPage(1);
+                                                              }
+                                                            : undefined
+                                                    }
                                                     onEdit={() => void openEdit(asset)}
+                                                    onAddToProject={appProduct === "drama" && viewMode !== "trash" && ["image", "video", "audio", "text"].includes(asset.kind) ? () => setReferenceAsset(asset) : undefined}
                                                     onCopy={copyAssetText}
                                                     onDownload={downloadImage}
                                                     onRestore={() => void changeAssetStatus([asset.id], "confirmed")}
@@ -1046,7 +1178,19 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                 </div>
             </WorkspacePage>
 
-            {platform ? <input hidden type="file" multiple ref={uploadInput} onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; void uploadFiles(files); }} /> : null}
+            {platform ? (
+                <input
+                    hidden
+                    type="file"
+                    multiple
+                    ref={uploadInput}
+                    onChange={(event) => {
+                        const files = Array.from(event.target.files || []);
+                        event.target.value = "";
+                        void uploadFiles(files);
+                    }}
+                />
+            ) : null}
             <ArkCertifyModal asset={certifyingAsset} onClose={() => setCertifyingAsset(null)} />
             <Modal
                 className="workspace-modal workspace-modal-wide library-modal"
@@ -1067,131 +1211,135 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                 closable={!imageUploading}
                 destroyOnHidden
             >
-                {platform ? <Form form={form} layout="vertical" requiredMark={false}>
-                    <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, whitespace: true, message: t("library.assets.form.titleRequired") }]}>
-                        <Input maxLength={255} />
-                    </Form.Item>
-                    <Form.Item name="tags" label={t("library.assets.form.tags")}>
-                        <Select mode="tags" maxCount={100} tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
-                    </Form.Item>
-                </Form> : <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-                    <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: "text", category: "other", tags: [] }}>
-                        <Form.Item name="kind" label={t("library.assets.form.kind")}>
-                            <Select
-                                disabled={!!editingAsset}
-                                options={[
-                                    { label: t("library.assets.kind.text"), value: "text" },
-                                    { label: t("library.assets.kind.image"), value: "image" },
-                                    ...(editingAsset?.kind === "video" || editingAsset?.kind === "audio" ? [{ label: t(`library.assets.kind.${editingAsset.kind}`), value: editingAsset.kind }] : []),
-                                ]}
-                                onChange={(value) => setFormKind(value)}
-                            />
-                        </Form.Item>
-                        <Form.Item name="category" label={t("library.assets.batch.category")} extra={editingAsset?.category === ARK_ASSET_CATEGORY ? t("library.assets.form.arkCategoryLocked") : undefined}>
-                            <Select disabled={editingAsset?.category === ARK_ASSET_CATEGORY} options={editingAsset?.category === ARK_ASSET_CATEGORY ? arkLockedCategoryOptions : ASSET_ASSIGNABLE_CATEGORY_OPTIONS} />
-                        </Form.Item>
-                        <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, message: t("library.assets.form.titleRequired") }]}>
-                            <Input placeholder={t("library.assets.form.titlePlaceholder")} />
-                        </Form.Item>
-                        <Form.Item name="folderId" label={t("library.assets.page.myFolders")}>
-                            <Select options={folderSelectOptions} />
-                        </Form.Item>
-                        <Form.Item hidden={platformIdentity} name="coverUrl" label={t("library.assets.form.coverUrl")}>
-                            <Space.Compact className="w-full">
-                                <Input placeholder={t("library.assets.form.coverUrlPlaceholder")} />
-                                <Button icon={<Upload className="size-3.5" />} onClick={() => coverInputRef.current?.click()}>
-                                    {t("library.assets.form.upload")}
-                                </Button>
-                            </Space.Compact>
+                {platform ? (
+                    <Form form={form} layout="vertical" requiredMark={false}>
+                        <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, whitespace: true, message: t("library.assets.form.titleRequired") }]}>
+                            <Input maxLength={255} />
                         </Form.Item>
                         <Form.Item name="tags" label={t("library.assets.form.tags")}>
-                            <Select mode="tags" tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
+                            <Select mode="tags" maxCount={100} tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
                         </Form.Item>
-                        <Form.Item
-                            hidden={platformIdentity}
-                            name="arkAssetId"
-                            label={t("library.assets.form.arkAssetId")}
-                            extra={editingAsset?.arkCertification ? t("library.ark.detail.hint") : undefined}
-                            rules={[{ pattern: /^asset-[A-Za-z0-9-]+$/, message: t("library.assets.form.arkAssetIdInvalid") }]}
-                        >
-                            <Input autoComplete="off" allowClear disabled={Boolean(editingAsset?.arkCertification)} placeholder={t("library.assets.form.arkAssetIdPlaceholder")} />
-                        </Form.Item>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Form.Item name="source" label={t("library.assets.form.source")}>
-                                <Input placeholder={t("library.assets.form.sourcePlaceholder")} />
-                            </Form.Item>
-                            <Form.Item name="note" label={t("library.assets.form.note")}>
-                                <Input placeholder={t("library.assets.form.optional")} />
-                            </Form.Item>
-                        </div>
-                        {formKind === "text" ? (
-                            <Form.Item name="content" label={t("library.assets.form.content")} rules={[{ required: true, message: t("library.assets.form.contentRequired") }]}>
-                                <Input.TextArea rows={8} placeholder={t("library.assets.form.contentPlaceholder")} />
-                            </Form.Item>
-                        ) : formKind === "image" ? (
-                            <Form.Item label={t("library.assets.form.image")} required>
-                                <div className="rounded-lg border border-dashed border-stone-300 p-4 dark:border-stone-700">
-                                    <Button disabled={imageUploading} icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
-                                        {imageUploading ? t("library.assets.form.imageUploading") : t("library.assets.form.chooseImage")}
-                                    </Button>
-                                    {imageFile ? (
-                                        <Tag color="gold" className="ml-3">
-                                            {t("library.assets.form.pendingUpload")}
-                                        </Tag>
-                                    ) : null}
-                                    {imageDraft ? (
-                                        <Typography.Text type="secondary" className="ml-3 text-xs" title={resourceStorageTitle(imageDraft.storageKey)}>
-                                            {imageDraft.width}x{imageDraft.height} · {formatBytes(imageDraft.bytes)} · {resourceStorageLabel(imageDraft.storageKey)}
-                                        </Typography.Text>
-                                    ) : (
-                                        <Typography.Text type="secondary" className="ml-3 text-xs">
-                                            {t("library.assets.form.noImage")}
-                                        </Typography.Text>
-                                    )}
-                                </div>
-                            </Form.Item>
-                        ) : null}
                     </Form>
-                    <div className="lg:pl-4">
-                        <Typography.Text strong className="text-xs">
-                            {t("library.assets.form.preview")}
-                        </Typography.Text>
-                        <div className="mt-2 overflow-hidden rounded-md bg-stone-100 dark:bg-stone-900">
-                            {formKind !== "video" && formKind !== "audio" && (coverUrl || imageDraft?.dataUrl) ? (
-                                <div className={`asset-preview-uploading ${imageUploading ? "is-uploading" : ""}`}>
-                                    <img src={coverUrl || imageDraft?.dataUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
-                                    {imageUploading && imageUploadProgress ? (
-                                        <div className="asset-preview-uploading-panel">
-                                            <div className="asset-preview-uploading-copy">
-                                                <span>{imageUploadProgress.phase === "confirming" ? t("library.assets.form.confirming") : t("library.assets.form.uploadingCloud")}</span>
-                                                {typeof imageUploadProgress.percent === "number" ? <strong>{imageUploadProgress.percent}%</strong> : null}
-                                            </div>
-                                            <Progress percent={imageUploadProgress.percent} showInfo={false} size="small" status="active" />
-                                        </div>
-                                    ) : null}
-                                </div>
-                            ) : (
-                                <div className="flex aspect-[4/3] items-center justify-center bg-stone-100 p-5 text-center text-sm text-stone-500 dark:bg-stone-900">{content || t("library.assets.form.noCover")}</div>
-                            )}
-                            <div className="bg-background p-3">
-                                <Typography.Text strong ellipsis className="block">
-                                    {title || t("library.picker.untitled")}
-                                </Typography.Text>
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                    {tags.length ? (
-                                        tags.map((tag) => (
-                                            <Tag key={tag} className="m-0">
-                                                {tag}
+                ) : (
+                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                        <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: "text", category: "other", tags: [] }}>
+                            <Form.Item name="kind" label={t("library.assets.form.kind")}>
+                                <Select
+                                    disabled={!!editingAsset}
+                                    options={[
+                                        { label: t("library.assets.kind.text"), value: "text" },
+                                        { label: t("library.assets.kind.image"), value: "image" },
+                                        ...(editingAsset?.kind === "video" || editingAsset?.kind === "audio" ? [{ label: t(`library.assets.kind.${editingAsset.kind}`), value: editingAsset.kind }] : []),
+                                    ]}
+                                    onChange={(value) => setFormKind(value)}
+                                />
+                            </Form.Item>
+                            <Form.Item name="category" label={t("library.assets.batch.category")} extra={editingAsset?.category === ARK_ASSET_CATEGORY ? t("library.assets.form.arkCategoryLocked") : undefined}>
+                                <Select disabled={editingAsset?.category === ARK_ASSET_CATEGORY} options={editingAsset?.category === ARK_ASSET_CATEGORY ? arkLockedCategoryOptions : ASSET_ASSIGNABLE_CATEGORY_OPTIONS} />
+                            </Form.Item>
+                            <Form.Item name="title" label={t("library.assets.form.title")} rules={[{ required: true, message: t("library.assets.form.titleRequired") }]}>
+                                <Input placeholder={t("library.assets.form.titlePlaceholder")} />
+                            </Form.Item>
+                            <Form.Item name="folderId" label={t("library.assets.page.myFolders")}>
+                                <Select options={folderSelectOptions} />
+                            </Form.Item>
+                            <Form.Item hidden={platformIdentity} name="coverUrl" label={t("library.assets.form.coverUrl")}>
+                                <Space.Compact className="w-full">
+                                    <Input placeholder={t("library.assets.form.coverUrlPlaceholder")} />
+                                    <Button icon={<Upload className="size-3.5" />} onClick={() => coverInputRef.current?.click()}>
+                                        {t("library.assets.form.upload")}
+                                    </Button>
+                                </Space.Compact>
+                            </Form.Item>
+                            <Form.Item name="tags" label={t("library.assets.form.tags")}>
+                                <Select mode="tags" tokenSeparators={[",", "，"]} placeholder={t("library.assets.form.tagsPlaceholder")} />
+                            </Form.Item>
+                            <Form.Item
+                                hidden={platformIdentity}
+                                name="arkAssetId"
+                                label={t("library.assets.form.arkAssetId")}
+                                extra={editingAsset?.arkCertification ? t("library.ark.detail.hint") : undefined}
+                                rules={[{ pattern: /^asset-[A-Za-z0-9-]+$/, message: t("library.assets.form.arkAssetIdInvalid") }]}
+                            >
+                                <Input autoComplete="off" allowClear disabled={Boolean(editingAsset?.arkCertification)} placeholder={t("library.assets.form.arkAssetIdPlaceholder")} />
+                            </Form.Item>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Form.Item name="source" label={t("library.assets.form.source")}>
+                                    <Input placeholder={t("library.assets.form.sourcePlaceholder")} />
+                                </Form.Item>
+                                <Form.Item name="note" label={t("library.assets.form.note")}>
+                                    <Input placeholder={t("library.assets.form.optional")} />
+                                </Form.Item>
+                            </div>
+                            {formKind === "text" ? (
+                                <Form.Item name="content" label={t("library.assets.form.content")} rules={[{ required: true, message: t("library.assets.form.contentRequired") }]}>
+                                    <Input.TextArea rows={8} placeholder={t("library.assets.form.contentPlaceholder")} />
+                                </Form.Item>
+                            ) : formKind === "image" ? (
+                                <Form.Item label={t("library.assets.form.image")} required>
+                                    <div className="rounded-lg border border-dashed border-stone-300 p-4 dark:border-stone-700">
+                                        <Button disabled={imageUploading} icon={<Upload className="size-4" />} onClick={() => imageInputRef.current?.click()}>
+                                            {imageUploading ? t("library.assets.form.imageUploading") : t("library.assets.form.chooseImage")}
+                                        </Button>
+                                        {imageFile ? (
+                                            <Tag color="gold" className="ml-3">
+                                                {t("library.assets.form.pendingUpload")}
                                             </Tag>
-                                        ))
-                                    ) : (
-                                        <Tag className="m-0">{t("library.assets.form.noTags")}</Tag>
-                                    )}
+                                        ) : null}
+                                        {imageDraft ? (
+                                            <Typography.Text type="secondary" className="ml-3 text-xs" title={resourceStorageTitle(imageDraft.storageKey)}>
+                                                {imageDraft.width}x{imageDraft.height} · {formatBytes(imageDraft.bytes)} · {resourceStorageLabel(imageDraft.storageKey)}
+                                            </Typography.Text>
+                                        ) : (
+                                            <Typography.Text type="secondary" className="ml-3 text-xs">
+                                                {t("library.assets.form.noImage")}
+                                            </Typography.Text>
+                                        )}
+                                    </div>
+                                </Form.Item>
+                            ) : null}
+                        </Form>
+                        <div className="lg:pl-4">
+                            <Typography.Text strong className="text-xs">
+                                {t("library.assets.form.preview")}
+                            </Typography.Text>
+                            <div className="mt-2 overflow-hidden rounded-md bg-stone-100 dark:bg-stone-900">
+                                {formKind !== "video" && formKind !== "audio" && (coverUrl || imageDraft?.dataUrl) ? (
+                                    <div className={`asset-preview-uploading ${imageUploading ? "is-uploading" : ""}`}>
+                                        <img src={coverUrl || imageDraft?.dataUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                                        {imageUploading && imageUploadProgress ? (
+                                            <div className="asset-preview-uploading-panel">
+                                                <div className="asset-preview-uploading-copy">
+                                                    <span>{imageUploadProgress.phase === "confirming" ? t("library.assets.form.confirming") : t("library.assets.form.uploadingCloud")}</span>
+                                                    {typeof imageUploadProgress.percent === "number" ? <strong>{imageUploadProgress.percent}%</strong> : null}
+                                                </div>
+                                                <Progress percent={imageUploadProgress.percent} showInfo={false} size="small" status="active" />
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                ) : (
+                                    <div className="flex aspect-[4/3] items-center justify-center bg-stone-100 p-5 text-center text-sm text-stone-500 dark:bg-stone-900">{content || t("library.assets.form.noCover")}</div>
+                                )}
+                                <div className="bg-background p-3">
+                                    <Typography.Text strong ellipsis className="block">
+                                        {title || t("library.picker.untitled")}
+                                    </Typography.Text>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {tags.length ? (
+                                            tags.map((tag) => (
+                                                <Tag key={tag} className="m-0">
+                                                    {tag}
+                                                </Tag>
+                                            ))
+                                        ) : (
+                                            <Tag className="m-0">{t("library.assets.form.noTags")}</Tag>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>}
+                )}
                 <input
                     ref={coverInputRef}
                     type="file"
@@ -1215,14 +1363,27 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
             </Modal>
 
             {sharedLibraryOpen && <PlatformMaterialPicker open onClose={() => setSharedLibraryOpen(false)} onInsert={adoptSharedFiles} title="从共享文件库采用" confirmLabel={() => "采用"} />}
+            {referenceAsset ? <AddToDramaProject asset={referenceAsset} onClose={() => setReferenceAsset(null)} /> : null}
             <AssetDrawer
                 asset={previewAsset}
                 onClose={() => setPreviewAsset(null)}
-                onEdit={platform && previewAsset ? () => {
-                    reopenPreview.current = previewAsset;
-                    setEditFromPreview(previewAsset);
-                    setPreviewAsset(null);
-                } : undefined}
+                onAddToProject={
+                    appProduct === "drama" && previewAsset && previewAsset.status !== "archived" && ["image", "video", "audio", "text"].includes(previewAsset.kind)
+                        ? () => {
+                              setReferenceAsset(previewAsset);
+                              setPreviewAsset(null);
+                          }
+                        : undefined
+                }
+                onEdit={
+                    platform && previewAsset
+                        ? () => {
+                              reopenPreview.current = previewAsset;
+                              setEditFromPreview(previewAsset);
+                              setPreviewAsset(null);
+                          }
+                        : undefined
+                }
                 afterClose={() => {
                     if (!editFromPreview) return;
                     void openEdit(editFromPreview);

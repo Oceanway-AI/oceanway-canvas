@@ -138,6 +138,8 @@ const (
 	CanvasBuildBoard       = "canvas_build_board"
 	CanvasPreflight        = "canvas_preflight"
 	DramaGetContext        = "drama_get_context"
+	DramaProduce           = "drama_produce"
+	DramaEdit              = "drama_edit"
 	DramaAdoptCanvasMedia  = "drama_adopt_canvas_media"
 )
 
@@ -196,7 +198,9 @@ func policies() []Policy {
 		{Name: MediaBatchControl, Kind: KindControl, RequiresCanvas: true, RequiresWriteMode: true},
 		{Name: CanvasBuildBoard, Kind: KindWrite, RequiresCanvas: true},
 		{Name: CanvasPreflight, Kind: KindRead, RequiresCanvas: true, RequiresWriteMode: true, OutsideTransaction: true},
-		{Name: DramaGetContext, Kind: KindRead, RequiresCanvas: true, RequiresDrama: true, OutsideTransaction: true},
+		{Name: DramaGetContext, Kind: KindRead, RequiresDrama: true, OutsideTransaction: true},
+		{Name: DramaProduce, Kind: KindControl, RequiresDrama: true, RequiresWriteMode: true, OutsideTransaction: true},
+		{Name: DramaEdit, Kind: KindWrite, RequiresDrama: true, OutsideTransaction: true},
 		{Name: DramaAdoptCanvasMedia, Kind: KindWrite, RequiresCanvas: true, RequiresDrama: true, AlwaysApprove: true},
 	}
 }

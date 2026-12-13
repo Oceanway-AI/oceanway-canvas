@@ -1,0 +1,305 @@
+/* Post Studio 1.2. Product token authority over immutable OceanWay Foundation.
+   Current source geometry 6/8/12/16px; appearance changes palette only.
+   OceanWay light/selection, silver primary, umber danger, independent RED feedback. */
+.drama-product-root {
+    --camera-accent: #82bdff;
+    --camera-on-action: #fff;
+    --camera-action-pressed: #105bbb;
+    --camera-action-hover: #126bdc;
+    --camera-action: #1370df;
+    --pw-bg: var(--camera-ink, #101113);
+    --pw-panel: var(--camera-body, #191b1f);
+    --pw-raised: var(--camera-panel, #25282e);
+    --pw-line: color-mix(in srgb, var(--camera-edge, #34383f) 76%, transparent);
+    --pw-soft-line: #ffffff0a;
+    --pw-well: color-mix(in srgb, var(--pw-panel) 45%, var(--pw-bg));
+    --pw-accent: var(--camera-accent, #82bdff);
+    --pw-text: #f0f1f3;
+    --pw-muted: #a4a7af;
+    --pw-radius: var(--post-radius-control);
+    --pw-shadow: none;
+    --pw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Typography retains Foundation metrics; compact Post controls use the
+     approved presentation's existing metrics, independent of device palette. */
+    --post-font-ui: var(--ow-font-ui);
+    --post-font-mono: var(--ow-font-mono);
+    --post-type-button-size: 12px;
+    --post-type-button-line: 1.45;
+    --post-type-compact-size: 11px;
+    --post-type-field-size: 13px;
+    --post-type-field-line: 1.55;
+    --post-type-hint-size: 11px;
+    --post-type-hint-line: 1.6;
+    --post-type-dialog-size: 17px;
+    --post-type-dialog-line: 1.5;
+    --post-weight-control: 500;
+    --post-weight-heading: 600;
+    --post-disabled-opacity: 0.42;
+    --post-focus-width: 2px;
+    --post-focus-offset: 3px;
+    --post-z-rail: 40;
+    --post-z-tooltip: 70;
+    --post-z-window: 80;
+    --post-z-modal: 1000;
+    --post-z-picker: 1200;
+    --post-dialog-width-compact: 440px;
+    --post-dialog-width-standard: 600px;
+    --post-dialog-width-wide: 840px;
+    --post-dialog-width-workspace: 1040px;
+
+    /* Platform's embedded sign-in form remains a separate light surface. */
+    --post-auth-bg: #ffffff;
+    --post-auth-hover: #f4f4f5;
+    --post-auth-text: #18181b;
+    --post-auth-muted: #71717a;
+    --post-auth-border: #d4d4d8;
+    --post-auth-focus: #52525b;
+    --post-auth-error-bg: #fff1f2;
+    --post-auth-error-text: #9f1239;
+    --post-auth-error-border: #fda4af;
+
+    --post-radius-item: 6px;
+    --post-radius-control: 8px;
+    --post-radius-card: 12px;
+    --post-radius-dialog: 16px;
+    --post-space-inline: var(--ow-space-8, 8px);
+    --post-space-stack: var(--ow-space-16, 16px);
+    --post-space-section: var(--ow-space-24, 24px);
+    --post-space-group: var(--ow-space-32, 32px);
+    --post-control-height: 36px;
+    --post-field-height: 40px;
+    --post-key-size: 30px;
+    --post-control-radius: var(--post-radius-control);
+    --post-control-bg: color-mix(in srgb, var(--pw-raised) 50%, var(--pw-panel));
+    --post-control-edge: #ffffff12;
+    --post-control-hover: #ffffff2e;
+    --post-control-selected: color-mix(in srgb, var(--camera-action) 14%, var(--pw-panel));
+    --post-focus-ring: var(--pw-accent);
+    --post-shadow-control: inset 0 1px 0 #ffffff05, 0 1px 2px #00000014;
+    --post-shadow-popover: 0 12px 32px #00000052, 0 2px 6px #00000029, inset 0 1px 0 #ffffff0c;
+    --post-shadow-dialog: 0 28px 96px #00000085, 0 6px 20px #0000003d, inset 0 1px 0 #ffffff0c;
+    --post-control-relief: var(--post-shadow-control);
+    --post-motion-fast: 140ms;
+    --post-motion-normal: 220ms;
+    --post-motion-enter: 280ms;
+    --post-motion: var(--post-motion-normal);
+    --post-motion-enter-offset: 6px;
+    --post-motion-hover-lift: 2px;
+    --post-motion-stagger: 20ms;
+    --post-icon-compact: 14px;
+    --post-icon-control: 16px;
+    --post-icon-heading: 18px;
+    --post-icon-empty: 28px;
+    --post-success-bg: #1c2724;
+    --post-success-edge: #3d6154;
+    --post-success-text: #a9cbb8;
+    --post-warning-bg: #2c271c;
+    --post-warning-edge: #6d5e38;
+    --post-warning-text: #dfc99b;
+
+    /* Color bridge: existing controls and portals consume these exact roles. */
+    --film-ink: var(--pw-bg);
+    --film-well: var(--pw-well);
+    --film-slate: var(--pw-panel);
+    --film-raised: var(--pw-raised);
+    --film-stroke: var(--pw-line);
+    --film-control: var(--pw-line);
+    --film-silver: var(--pw-text);
+    --film-silver-soft: #c8cbd2;
+    --film-silver-dim: var(--pw-muted);
+    --film-action: var(--post-action-primary-bg);
+    --film-action-hover: var(--post-action-primary-hover);
+    --film-action-pressed: var(--post-action-primary-pressed);
+    --film-selected: var(--pw-accent);
+    --film-tide: var(--pw-accent);
+    --film-tide-focus: var(--pw-accent);
+    --film-green: var(--post-success-text);
+    --film-amber: var(--post-warning-text);
+    --film-field-bg: var(--pw-well);
+    --film-card-bg: var(--pw-panel);
+    --film-panel-bg: var(--pw-panel);
+    --film-overlay-bg: var(--pw-raised);
+    --film-dialog-body-bg: var(--pw-panel);
+    --film-dialog-footer-bg: var(--pw-panel);
+    --film-parameter-bg: var(--post-control-bg);
+    --film-control-border: var(--pw-line);
+    --film-control-border-hover: var(--post-control-hover);
+    --film-control-border-open: var(--film-selection-border);
+    --film-selection-bg: var(--post-control-selected);
+    --film-selection-border: color-mix(in srgb, var(--pw-accent) 46%, var(--pw-panel));
+    --film-selection-text: var(--pw-accent);
+    --film-link-color: var(--pw-accent);
+    --film-focus-color: var(--post-focus-ring);
+    --film-edge-hover: var(--post-control-hover);
+    --film-scrim: #05070ba6;
+    --film-dialog-border: #ffffff1a;
+
+    /* RED feedback remains independent of the selected brand accent. */
+    --film-error-bg: #261c20;
+    --film-error-border: #75424b;
+    --film-error-title: #f0c7ce;
+    --film-error-text: #dcb3bc;
+    --film-red: #df9daa;
+    --film-error-light: none;
+    --film-error-shadow: inset 0 1px 0 #ffffff06;
+    --film-danger-bg: var(--post-action-danger-bg);
+    --film-danger-hover: var(--post-action-danger-hover);
+    --film-danger-pressed: var(--post-action-danger-pressed);
+    --film-danger-text: var(--post-action-danger-text);
+    --film-danger-light: none;
+    --film-control-border-error: var(--film-error-border);
+
+    /* A continuous workstation surface; relief belongs to controls and overlays. */
+    --film-grain-image: none;
+    --film-body-light: none;
+    --film-key-light: linear-gradient(180deg, #ffffff03, transparent);
+    --film-selection-light: none;
+    --film-action-light: none;
+    --film-dialog-header-light: none;
+    --film-body-shadow: none;
+    --film-shadow-rest: none;
+    --film-recess-shadow: none;
+    --film-shadow-control: var(--post-shadow-control);
+    --film-shadow-action: inset 0 1px 0 #ffffff1a, 0 2px 6px #00000029;
+    --film-shadow-popover: var(--post-shadow-popover);
+    --film-shadow-dialog: var(--post-shadow-dialog);
+    --film-key-shadow: var(--post-shadow-control);
+    --film-key-selected-shadow: inset 0 1px 0 #ffffff0b;
+    --film-key-pressed-shadow: inset 0 1px 2px #0002;
+
+    --film-radius-item: var(--post-radius-item);
+    --film-radius-control: var(--post-radius-control);
+    --film-radius-card: var(--post-radius-card);
+    --film-radius-panel: var(--post-radius-card);
+    --film-radius-dialog: var(--post-radius-dialog);
+    --film-button-height: var(--post-control-height);
+    --film-button-radius: var(--post-radius-control);
+    --film-button-shadow: var(--post-shadow-control);
+    --film-input-height: var(--post-field-height);
+    --film-input-radius: var(--post-radius-control);
+    --film-control-compact: var(--post-key-size);
+    --film-control-default: var(--post-control-height);
+    --film-control-field: var(--post-field-height);
+    --film-menu-item-height: var(--post-control-height);
+    --film-menu-radius: var(--post-radius-card);
+    --film-dialog-radius: var(--post-radius-dialog);
+    --film-dialog-padding: var(--post-space-section);
+    --film-dialog-gap: var(--post-space-section);
+    --film-space-inline: var(--post-space-inline);
+    --film-space-stack: var(--post-space-stack);
+    --film-space-section: var(--post-space-section);
+    --film-space-group: var(--post-space-group);
+    --film-motion-fast: var(--post-motion-fast);
+    --film-motion-normal: var(--post-motion-normal);
+    --film-motion-enter: var(--post-motion-enter);
+    --film-ease-out: var(--pw-ease);
+    --film-ease-feedback: var(--pw-ease);
+    --film-focus-width: var(--post-focus-width);
+    --film-focus-offset: var(--post-focus-offset);
+    --film-dialog-width-compact: var(--post-dialog-width-compact);
+    --film-dialog-width-standard: var(--post-dialog-width-standard);
+    --film-dialog-width-wide: var(--post-dialog-width-wide);
+    --film-dialog-width-workspace: var(--post-dialog-width-workspace);
+
+    --ow-color-background: var(--pw-bg);
+    --ow-color-surface: var(--pw-panel);
+    --ow-color-surface-hover: var(--pw-raised);
+    --ow-color-raised: var(--pw-raised);
+    --ow-color-secondary: var(--pw-raised);
+    --ow-color-accent: var(--post-control-selected);
+    --ow-color-primary: var(--film-action);
+    --ow-color-on-primary: var(--post-action-primary-text);
+    --ow-color-focus: var(--post-focus-ring);
+    --ow-color-text: var(--pw-text);
+    --ow-color-text-muted: var(--pw-muted);
+    --ow-color-text-secondary: var(--film-silver-soft);
+    --ow-color-border: var(--pw-line);
+    --ow-color-input-border: var(--pw-line);
+    --ow-color-success: var(--post-success-text);
+    --ow-color-warning: var(--post-warning-text);
+    --ow-color-danger: var(--film-red);
+    --ow-radius-control: var(--post-radius-control);
+    --ow-radius-panel: var(--post-radius-dialog);
+    --ow-radius-card: var(--post-radius-card);
+    --ow-radius-small: var(--post-radius-item);
+    --background: var(--pw-bg);
+    --surface: var(--pw-panel);
+    --surface-secondary: var(--pw-raised);
+    --text: var(--pw-text);
+    --muted: var(--pw-muted);
+    --border: var(--pw-line);
+    --accent: var(--pw-accent);
+    --post-brand-blue: #1675e8;
+    --post-radius-pill: 999px;
+    --post-light-key: color-mix(in srgb, var(--camera-action) 70%, var(--pw-accent));
+    --post-light-reflection: color-mix(in srgb, var(--pw-accent) 64%, white);
+    --post-light-ink: color-mix(in srgb, var(--camera-action) 26%, var(--pw-bg));
+    --post-light-edge: color-mix(in srgb, var(--pw-accent) 38%, transparent);
+    --post-light-white: #ffffff;
+    --post-silver-100: #f2f3f5;
+    --post-silver-200: #e0e1e4;
+    --post-silver-300: #c6c8cd;
+    --post-silver-400: #b5b8bf;
+    --post-graphite-950: #1a1c20;
+    --post-umber-700: #41362e;
+    --post-umber-800: #352e29;
+    --post-umber-900: #2a2522;
+    --post-umber-950: #241f1c;
+    --post-sand-200: #e6c3a3;
+    --post-sand-500: #8b715e;
+    --post-sand-400: #ac8d74;
+
+    --post-action-primary-bg: var(--post-silver-200);
+    --post-action-primary-hover: var(--post-silver-100);
+    --post-action-primary-pressed: var(--post-silver-300);
+    --post-action-primary-text: var(--post-graphite-950);
+    --post-action-danger-bg: var(--post-umber-800);
+    --post-action-danger-hover: var(--post-umber-700);
+    --post-action-danger-pressed: var(--post-umber-950);
+    --post-action-danger-text: var(--post-sand-200);
+    --post-action-danger-border: var(--post-sand-500);
+    --post-action-danger-border-hover: var(--post-sand-400);
+    --post-gradient-atmosphere:
+        radial-gradient(ellipse 63% 108% at 97% -18%, color-mix(in srgb, var(--post-light-reflection) 54%, transparent) 0%, transparent 70%),
+        radial-gradient(ellipse 68% 130% at 84% 14%, color-mix(in srgb, var(--post-light-key) 66%, transparent) 0%, transparent 69%),
+        radial-gradient(ellipse 54% 78% at 50% 112%, color-mix(in srgb, var(--post-light-key) 21%, transparent) 0%, transparent 74%), linear-gradient(112deg, var(--pw-bg) 18%, var(--post-light-ink) 100%);
+    --post-gradient-surface:
+        radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--post-light-key) 8%, transparent), transparent 66%), linear-gradient(118deg, color-mix(in srgb, var(--post-light-white) 3%, transparent), transparent 48%),
+        linear-gradient(var(--pw-panel), var(--pw-panel));
+    --post-gradient-edge: linear-gradient(122deg, color-mix(in srgb, var(--post-light-white) 20%, transparent), var(--post-light-edge) 30%, var(--pw-soft-line) 65%, var(--post-control-edge));
+    --post-gradient-action: linear-gradient(118deg, var(--post-action-primary-bg), var(--post-silver-300));
+    --post-gradient-action-hover: linear-gradient(118deg, var(--post-action-primary-hover), var(--post-silver-200));
+    --post-gradient-action-pressed: linear-gradient(118deg, var(--post-action-primary-pressed), var(--post-silver-400));
+    --post-gradient-danger: linear-gradient(118deg, var(--post-action-danger-bg), var(--post-umber-900));
+    --post-gradient-danger-hover: linear-gradient(118deg, var(--post-action-danger-hover), var(--post-umber-800));
+    --post-gradient-danger-pressed: linear-gradient(118deg, var(--post-action-danger-pressed), var(--post-umber-900));
+    --post-gradient-selection: linear-gradient(118deg, color-mix(in srgb, var(--camera-action) 22%, var(--pw-panel)), color-mix(in srgb, var(--camera-action) 7%, var(--pw-panel)));
+    --post-gradient-title: linear-gradient(110deg, var(--pw-text) 10%, var(--post-light-reflection) 65%, var(--pw-accent));
+    --post-light-action-shadow: inset 0 1px 0 #ffffff24, 0 3px 10px #0000002e;
+    --post-light-action-hover-shadow: inset 0 1px 0 #ffffff40, 0 4px 14px #0000003d;
+    --post-light-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--camera-action) 9%, transparent), 0 6px 28px color-mix(in srgb, var(--camera-action) 5%, transparent);
+    --post-button-image: var(--post-gradient-action);
+    --post-button-text: var(--post-action-primary-text);
+    --post-button-danger-image: var(--post-gradient-danger);
+    --post-button-danger-text: var(--post-action-danger-text);
+    --post-dialog-image: var(--post-gradient-surface);
+    --post-composer-image: linear-gradient(118deg, color-mix(in srgb, var(--post-light-key) 3%, var(--pw-well)), var(--pw-well) 60%);
+}
+
+/* Preserve readable touch inputs from the original responsive host. */
+@media (pointer: coarse) {
+    .drama-product-root {
+        --post-control-height: var(--ow-target-touch, 44px);
+        --post-field-height: var(--ow-target-touch, 44px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .drama-product-root {
+        --post-motion-fast: 0ms;
+        --post-motion-normal: 0ms;
+        --post-motion-enter: 0ms;
+        --post-motion: 0ms;
+    }
+}

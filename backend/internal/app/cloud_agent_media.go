@@ -735,8 +735,14 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 	if err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
+	for _, node := range creationMaps(doc["nodes"]) {
+		meta, _ := node["metadata"].(map[string]any)
+		if stringValue(node["id"]) == a.NodeID && meta["dramaBinding"] != nil {
+			return CreateTaskRequest{}, nil, BadAuthRequest("此节点属于作品，请使用 drama_produce 共用本集资产、提示词与原制作预算")
+		}
+	}
 	if a.Prepared == nil && state.Approval == nil {
-		if err := s.resolveCloudAgentMediaConfiguration(&a, state, call.Function.Arguments, doc, refs); err != nil {
+		if err := s.resolveCloudAgentMediaConfiguration(run.UserID, &a, state, call.Function.Arguments, doc, refs); err != nil {
 			return CreateTaskRequest{}, nil, err
 		}
 		if titleOmitted {
@@ -945,6 +951,9 @@ func saveCloudAgentDocument(repo *repository.Repository, project *model.CanvasPr
 	}
 	beforeDoc, err := creationDocument(project.PayloadJSON)
 	if err != nil {
+		return err
+	}
+	if err := validateAgentDramaCanvasMutation(beforeDoc, doc); err != nil {
 		return err
 	}
 	operations := canvas.DiffCanvasDocuments(beforeDoc, doc)

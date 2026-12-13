@@ -1,3 +1,5 @@
+import { DramaRouteSkeleton } from "@/components/drama/drama-loading";
+import { appProduct } from "@/lib/app-product";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -44,7 +46,7 @@ function ClientRootBoundary({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
     if (!authenticated) return children;
     return (
-        <Suspense fallback={<FullScreenLoader label={t("shell.preparing")} detail={t("shell.preparingDetail")} />}>
+        <Suspense fallback={appProduct === "drama" ? <DramaRouteSkeleton fullPage /> : <FullScreenLoader label={t("shell.preparing")} detail={t("shell.preparingDetail")} />}>
             <ClientRootInit>{children}</ClientRootInit>
         </Suspense>
     );

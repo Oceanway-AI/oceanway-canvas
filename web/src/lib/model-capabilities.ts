@@ -739,7 +739,7 @@ function durationPrecision(value: number) {
 
 // HTML range inputs count steps from min; align that origin with the published
 // JSON Schema multiples before using the existing OAC controls.
-export function videoDurationRange(profile: VideoCapabilityConfig) {
+export function videoDurationRange(profile: Pick<VideoCapabilityConfig, "duration">) {
     const step = profile.duration.multipleOf ?? profile.duration.step ?? 1;
     let min = profile.duration.min ?? 1;
     let max = profile.duration.max ?? min;
@@ -750,7 +750,7 @@ export function videoDurationRange(profile: VideoCapabilityConfig) {
     return { min, max, step };
 }
 
-export function videoDurationOptions(profile: VideoCapabilityConfig) {
+export function videoDurationOptions(profile: Pick<VideoCapabilityConfig, "duration">) {
     if (profile.duration.selection === "enum") return profile.duration.values || [];
     const { min, max, step } = videoDurationRange(profile);
     return Array.from({ length: Math.max(0, Math.floor((max - min) / step + 1e-8) + 1) }, (_, index) => durationPrecision(min + index * step));

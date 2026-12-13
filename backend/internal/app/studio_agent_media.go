@@ -375,6 +375,13 @@ func (s *Service) requestStudioAgentMediaApproval(run *model.CloudAgentExecution
 // An automatic turn uses the model contract frozen under its execution grant.
 // The original call hash lets Pi reconnect to the same task after a lost reply.
 func (s *Service) submitAutomaticStudioMedia(run *model.CloudAgentExecution, state *cloudAgentRuntime, call, original cloudAgentCall) error {
+	root, rootErr := s.repo.StudioExecution(run.UserID, run.ID)
+	if rootErr != nil {
+		return rootErr
+	}
+	if err := s.validateStudioAgentDramaBudget(run.UserID, state.Request.CanvasID, root); err != nil {
+		return err
+	}
 	req, plan, err := s.prepareCloudAgentMedia(run, state, cloudAgentMediaCall(call))
 	if err != nil {
 		return s.cloudAgentMediaError(run, state, "admission", false, false, err)
@@ -387,7 +394,14 @@ func (s *Service) submitAutomaticStudioMedia(run *model.CloudAgentExecution, sta
 	if err != nil {
 		return err
 	}
-	body, err := s.studioMediaBody(context.Background(), run.UserID, req, selected)
+	if root.DramaProjectID != "" && !selected.GenerationV1 {
+		return dramaCanvasBudgetUnavailable()
+	}
+	ownerContext, err := s.executionSiteContext(context.Background(), root)
+	if err != nil {
+		return err
+	}
+	body, err := s.studioMediaBody(ownerContext, run.UserID, req, selected)
 	if err != nil {
 		return s.cloudAgentMediaError(run, state, "admission", false, false, err)
 	}
@@ -396,7 +410,8 @@ func (s *Service) submitAutomaticStudioMedia(run *model.CloudAgentExecution, sta
 	if err != nil {
 		return err
 	}
-	e := studioExecutionEnvelope{Task: task, Selection: selected, RequestID: "studio-" + task.ID, AgentRunID: run.ID, ContentType: "application/json", Body: body, ActualUsageBilling: true,
+	task.PlatformProduct = s.studioGateway(ownerContext).Product()
+	e := studioExecutionEnvelope{Product: task.PlatformProduct, Task: task, Selection: selected, RequestID: "studio-" + task.ID, AgentRunID: run.ID, ContentType: "application/json", Body: body, ActualUsageBilling: true,
 		Consumption: &platformclient.MediaConsumptionConstraints{ExpectedCapabilityRevision: detail.CapabilityRevision, ExpectedConnectionRevision: detail.ConnectionRevision, ExpectedPriceVersion: detail.PriceVersion}}
 	if !e.validMediaConsumption() {
 		return creationConflict("本轮模型的计费版本不完整，请重新读取模型")
@@ -508,6 +523,10 @@ func (s *Service) QuoteStudioAgentMedia(ctx context.Context, userID string, sess
 	if err := s.decryptStudioValue(root.EnvelopeEncrypted, &frozen); err != nil {
 		return nil, response, err
 	}
+	ctx, err = s.storedProductContext(ctx, frozen.Product)
+	if err != nil {
+		return nil, response, err
+	}
 	for _, summary := range frozen.CatalogSummaries {
 		if summary.ModelName == req.Model {
 			req.Platform = &StudioTaskOptions{VariantID: plan.Args.NativeVariantID, ExpectedPriceVersion: summary.PriceVersion, ExpectedCapabilityRevision: summary.CapabilityRevision, ExpectedConnectionRevision: summary.ConnectionRevision}
@@ -531,6 +550,7 @@ func (s *Service) QuoteStudioAgentMedia(ctx context.Context, userID string, sess
 	if err != nil {
 		return nil, response, err
 	}
+	task.PlatformProduct = s.studioGateway(ctx).Product()
 	canvas, err := s.repo.CanvasProjectForUser(userID, state.Request.CanvasID)
 	if err != nil {
 		return nil, response, err
@@ -557,7 +577,7 @@ func (s *Service) QuoteStudioAgentMedia(ctx context.Context, userID string, sess
 		return &StudioAgentMediaQuote{EstimatedPoints: preview.WalletPoints, PriceVersion: preview.PriceVersion, Parameters: parameters}, response, nil
 	}
 	quote := StudioAgentMediaQuote{ID: newID(), BillingMode: "actual_usage", EstimatedPoints: preview.WalletPoints, PriceVersion: preview.PriceVersion, ExpiresAt: time.Now().Add(cloudAgentMediaQuoteLifetime), Parameters: parameters}
-	prepared := studioAgentMediaPrepared{Envelope: studioExecutionEnvelope{Task: task, Selection: selected, RequestID: "studio-" + task.ID, AgentRunID: runID, ContentType: "application/json", Body: body, Consumption: studioMediaConsumption(preview, req.Platform), ActualUsageBilling: true}, Request: req, Plan: *plan, DependencyHash: dependency, Quote: quote}
+	prepared := studioAgentMediaPrepared{Envelope: studioExecutionEnvelope{Product: task.PlatformProduct, Task: task, Selection: selected, RequestID: "studio-" + task.ID, AgentRunID: runID, ContentType: "application/json", Body: body, Consumption: studioMediaConsumption(preview, req.Platform), ActualUsageBilling: true}, Request: req, Plan: *plan, DependencyHash: dependency, Quote: quote}
 	encrypted, err := s.encryptStudioValue(prepared)
 	if err != nil {
 		return nil, response, err
@@ -644,6 +664,16 @@ func (s *Service) DecideStudioAgentMedia(userID, runID, approvalID, decision, re
 	}
 	if !prepared.Envelope.validMediaConsumption() || prepared.Envelope.ActualUsageBilling != (prepared.Quote.BillingMode == "actual_usage") {
 		return creationConflict("原媒体消费版本未冻结，请重新确认报价")
+	}
+	root, rootErr := s.repo.StudioExecution(userID, runID)
+	if rootErr != nil {
+		return rootErr
+	}
+	if err := s.validateStudioAgentDramaBudget(userID, state.Request.CanvasID, root); err != nil {
+		return err
+	}
+	if root.DramaProjectID != "" && !prepared.Envelope.Selection.GenerationV1 {
+		return dramaCanvasBudgetUnavailable()
 	}
 	body, err := s.studioMediaBody(context.Background(), userID, prepared.Request, prepared.Envelope.Selection)
 	if err != nil {

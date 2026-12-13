@@ -20,21 +20,37 @@ import (
 )
 
 type studioExecutionEnvelope struct {
-	OnDemandMedia      bool                                        `json:"onDemandMedia,omitempty"`
-	Task               model.Task                                  `json:"task"`
-	Selection          platformintegration.ModelSelection          `json:"selection"`
-	RequestID          string                                      `json:"requestId"`
-	TextRetries        int                                         `json:"textRetries,omitempty"`
-	ContentType        string                                      `json:"contentType"`
-	Body               []byte                                      `json:"body"`
-	Consumption        *platformclient.MediaConsumptionConstraints `json:"consumption,omitempty"`
-	ActualUsageBilling bool                                        `json:"actualUsageBilling,omitempty"`
-	AgentRunID         string                                      `json:"agentRunId,omitempty"`
-	Catalog            []platformclient.Model                      `json:"catalog,omitempty"`
-	CatalogVersion     string                                      `json:"catalogVersion,omitempty"`
-	CatalogRevision    string                                      `json:"catalogRevision,omitempty"`
-	CatalogSummaries   []platformclient.ModelSummary               `json:"catalogSummaries,omitempty"`
-	CatalogDetails     []platformclient.ModelDetail                `json:"catalogDetails,omitempty"`
+	Product                string                                      `json:"product"`
+	DramaBudgetID          string                                      `json:"dramaBudgetId,omitempty"`
+	CommerceResultMetadata map[string]any                              `json:"commerceResultMetadata,omitempty"`
+	OnDemandMedia          bool                                        `json:"onDemandMedia,omitempty"`
+	Task                   model.Task                                  `json:"task"`
+	Selection              platformintegration.ModelSelection          `json:"selection"`
+	RequestID              string                                      `json:"requestId"`
+	TextRetries            int                                         `json:"textRetries,omitempty"`
+	ContentType            string                                      `json:"contentType"`
+	Body                   []byte                                      `json:"body"`
+	Consumption            *platformclient.MediaConsumptionConstraints `json:"consumption,omitempty"`
+	ActualUsageBilling     bool                                        `json:"actualUsageBilling,omitempty"`
+	AgentRunID             string                                      `json:"agentRunId,omitempty"`
+	Catalog                []platformclient.Model                      `json:"catalog,omitempty"`
+	CatalogVersion         string                                      `json:"catalogVersion,omitempty"`
+	CatalogRevision        string                                      `json:"catalogRevision,omitempty"`
+	CatalogSummaries       []platformclient.ModelSummary               `json:"catalogSummaries,omitempty"`
+	CatalogDetails         []platformclient.ModelDetail                `json:"catalogDetails,omitempty"`
+}
+
+func (e *studioExecutionEnvelope) UnmarshalJSON(raw []byte) error {
+	type wire studioExecutionEnvelope
+	var saved wire
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return err
+	}
+	// Task.PlatformProduct is private in public Task JSON. Restore it from the
+	// encrypted envelope before a retained admission queues that Task again.
+	saved.Task.PlatformProduct = saved.Product
+	*e = studioExecutionEnvelope(saved)
+	return nil
 }
 
 func studioTaskID(userID, commandID string) string {
@@ -64,6 +80,16 @@ func (s *Service) StudioTaskByCommand(userID, commandID, expectedUserID string) 
 
 func (s *Service) StudioCreateTask(ctx context.Context, userID string, session platformclient.SessionContext, req CreateTaskRequest, verifiedSessionID ...string) (*model.Task, *platformclient.Response, error) {
 	response := &platformclient.Response{Header: make(http.Header)}
+	ctx, siteErr := s.projectSiteContext(ctx, userID, req.ProjectID)
+	if siteErr != nil {
+		return nil, response, siteErr
+	}
+	if err := s.authorizeSuiteTaskProject(ctx, session, userID, req.ProjectID, response); err != nil {
+		return nil, response, err
+	}
+	if err := s.nativePaidAdmission(userID, req, true); err != nil {
+		return nil, response, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if req.Platform != nil && req.Platform.ExpectedUserID != "" && req.Platform.ExpectedUserID != userID {
@@ -112,7 +138,11 @@ func (s *Service) StudioCreateTask(ctx context.Context, userID string, session p
 		if err := s.ensureTaskProjectActive(userID, req.ProjectID); err != nil {
 			return nil, response, err
 		}
-		scope := studioCatalogScopeFor(userID, session, verifiedSessionID...)
+		dramaBudget, err := s.studioDramaCanvasBudget(ctx, userID, req.ProjectID, &session)
+		if err != nil {
+			return nil, response, err
+		}
+		scope := s.studioCatalogScope(ctx, userID, session, verifiedSessionID...)
 		if !hasReceipt && s.studioMediaCatalog.requiresPreview(scope, req) {
 			return nil, response, studioPreviewAccountChanged()
 		}
@@ -120,16 +150,57 @@ func (s *Service) StudioCreateTask(ctx context.Context, userID string, session p
 		if e != nil {
 			return nil, response, e
 		}
+		if dramaBudget != nil {
+			if e := s.bindStudioDramaCanvasModel(userID, dramaBudget, selected); e != nil {
+				return nil, response, e
+			}
+		}
+		if req.Platform != nil && req.Platform.NativePaidConfirmed && req.Platform.ExpectedPriceVersion != selected.Price.Version {
+			return nil, response, nativeQuoteStale()
+		}
 		if selected.GenerationV1 {
-			return s.createStudioGeneration(ctx, userID, session, req, selected, id, hash, response)
+			return s.createStudioGeneration(ctx, userID, session, req, selected, id, hash, response, dramaBudget)
+		}
+		if dramaBudget != nil && selected.Kind != "text" {
+			return nil, response, dramaCanvasBudgetUnavailable()
+		}
+		if req.Platform != nil && req.Platform.NativePaidConfirmed && selected.Kind != "text" {
+			return nil, response, BadAuthRequest("该媒体模型暂不支持工作台按次收费生成")
 		}
 		if !hasReceipt && (req.Type == "canvas_image" || req.Type == "canvas_video") {
 			return nil, response, studioPreviewAccountChanged()
 		}
 		var body []byte
+		var commerceResultMetadata map[string]any
+		if metadata, _ := req.Input["metadata"].(map[string]any); stringValue(metadata["source"]) == "ecommerce-agent" {
+			chosen, result, err := s.StudioCommerceModels(ctx, session)
+			result.AppendCookies(response.Header)
+			if err != nil {
+				return nil, response, err
+			}
+			if chosen.ModelKey == "" || chosen.ModelKey != selected.Name {
+				return nil, response, BadAuthRequest("商品识图或策划模型已变化，请刷新工作区")
+			}
+			// Freeze only the native adapter's result context, not arbitrary caller metadata.
+			native := map[string]any{"source": "ecommerce-agent", "stage": metadata["stage"], "ecommerceProjectId": req.ProjectID, "ecommerceFollowupRequested": metadata["ecommerceFollowupRequested"]}
+			req.Input["metadata"] = native
+			req.Prompt, e = s.prepareEcommerceWorkbenchTask(userID, req.Input, req.Prompt)
+			if e != nil {
+				return nil, response, e
+			}
+			commerceResultMetadata = native
+		}
 		var consumption *platformclient.MediaConsumptionConstraints
 		if selected.Kind == "text" {
-			body, e = s.studioTextBodyWithMaterials(ctx, userID, s.studioPlatform.Client.CurrentMaterials(session), req, selected)
+			materials := s.studioGateway(ctx).Client.CurrentMaterials(session)
+			if dramaBudget != nil {
+				grant, err := s.decryptSettingSecret(dramaBudget.Authority.grant)
+				if err != nil {
+					return nil, response, err
+				}
+				materials = s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: grant})
+			}
+			body, e = s.studioTextBodyWithMaterials(ctx, userID, materials, req, selected)
 		} else {
 			body, e = s.studioMediaBody(ctx, userID, req, selected)
 			if e == nil {
@@ -150,16 +221,31 @@ func (s *Service) StudioCreateTask(ctx context.Context, userID string, session p
 		if e != nil {
 			return nil, response, e
 		}
-		task := model.Task{ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: publicInput, Status: model.TaskStatusQueued, Stage: "等待平台任务调度", TraceID: req.TraceID, RequestID: req.RequestID, WorkbenchKind: workbenchKindFromTaskInput(req.Input, req.Type)}
+		task := model.Task{PlatformProduct: s.studioGateway(ctx).Product(), ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: publicInput, Status: model.TaskStatusQueued, Stage: "等待平台任务调度", TraceID: req.TraceID, RequestID: req.RequestID, WorkbenchKind: workbenchKindFromTaskInput(req.Input, req.Type)}
 		envelope := studioExecutionEnvelope{
-			Task: task, Selection: selected, RequestID: "studio-" + id, ContentType: "application/json", Body: body,
+			Product:                task.PlatformProduct,
+			CommerceResultMetadata: commerceResultMetadata,
+			Task:                   task, Selection: selected, RequestID: "studio-" + id, ContentType: "application/json", Body: body,
 			Consumption: consumption, ActualUsageBilling: consumption != nil && consumption.WalletMaxPoints == "",
+		}
+		if dramaBudget != nil {
+			envelope.DramaBudgetID = dramaBudget.Authority.BudgetID
 		}
 		encoded, e := s.encryptStudioValue(envelope)
 		if e != nil {
 			return nil, response, e
 		}
-		existing, e = s.repo.CreateStudioExecution(model.StudioExecution{TaskID: id, UserID: userID, CommandID: req.CommandID, IntentHash: hash, EnvelopeEncrypted: encoded, State: "authorizing"})
+		pending := model.StudioExecution{TaskID: id, UserID: userID, CommandID: req.CommandID, IntentHash: hash, EnvelopeEncrypted: encoded, State: "authorizing"}
+		if dramaBudget != nil {
+			pending.DramaProjectID, pending.AuthorizationEncrypted, pending.Released = dramaBudget.ProjectID, dramaBudget.Authority.grant, true
+			e = s.registerStudioDramaCanvasChild(dramaBudget, userID, func(repo *repository.Repository) error {
+				var err error
+				existing, err = repo.CreateStudioExecution(pending)
+				return err
+			})
+		} else {
+			existing, e = s.repo.CreateStudioExecution(pending)
+		}
 		if e != nil {
 			return nil, response, e
 		}
@@ -174,12 +260,38 @@ func (s *Service) StudioCreateTask(ctx context.Context, userID string, session p
 	if envelope.Selection.Kind != "text" && !envelope.validMediaConsumption() {
 		return nil, response, NewAppError(409, "原媒体消费版本未冻结，请重新确认报价")
 	}
-	grant, err := s.studioPlatform.Client.IssueExecution(ctx, session, id)
+	if existing.DramaProjectID != "" {
+		if envelope.DramaBudgetID == "" {
+			return nil, response, dramaCanvasBudgetUnavailable()
+		}
+		if err = s.validateFrozenStudioDramaCanvasBudget(userID, req.ProjectID, existing.DramaProjectID); err != nil {
+			return nil, response, err
+		}
+		policy, e := s.RuntimePolicy()
+		if e != nil {
+			return nil, response, e
+		}
+		err = s.repo.WithStudioDramaCanvasBudget(userID, req.ProjectID, existing.DramaProjectID, func(repo *repository.Repository) error {
+			return repo.QueueStudioExecution(envelope.Task, existing.AuthorizationEncrypted, policy.Task.ActiveTaskLimit)
+		})
+		if err != nil {
+			return nil, response, err
+		}
+		s.wakeTaskDispatcher()
+		task, e := s.Task(userID, id)
+		return task, response, e
+	}
+	if linked, e := s.studioDramaCanvasBudget(ctx, userID, req.ProjectID, &session); e != nil {
+		return nil, response, e
+	} else if linked != nil {
+		return nil, response, dramaCanvasBudgetUnavailable()
+	}
+	grant, err := s.studioGateway(ctx).Client.IssueExecution(ctx, session, id)
 	grant.Response.AppendCookies(response.Header)
 	if err != nil {
 		return nil, response, WrapAppError(503, "执行授权尚未确认，请查询或继续原任务", err)
 	}
-	if grant.Data.AuthorizationID == "" || grant.Data.TaskReference != id || grant.Data.Product != "studio" || grant.Data.RevokedAt != 0 || grant.Data.ExpiresAt <= time.Now().Unix() {
+	if grant.Data.AuthorizationID == "" || grant.Data.TaskReference != id || grant.Data.Product != s.studioGateway(ctx).Product() || grant.Data.RevokedAt != 0 || grant.Data.ExpiresAt <= time.Now().Unix() {
 		return nil, response, NewAppError(409, "原执行授权已失效，未提交生成请求")
 	}
 	auth, err := s.encryptSettingSecret(grant.Data.AuthorizationID)
@@ -239,6 +351,15 @@ func studioTaskMetadata(input map[string]any) map[string]any {
 	for _, key := range []string{"clientOperationId", "nodeId", "sourceNodeId", "studioPendingRunId", "conversationId", "messageId", "batchId", "batchIndex", "batchCount", "source"} {
 		if v, ok := source[key]; ok {
 			metadata[key] = v
+		}
+	}
+	// The native adapter replaces caller metadata with the owned server draft.
+	// The original ecommerce page needs that snapshot to recover completed text tasks.
+	if stringValue(source["source"]) == "ecommerce-agent" && stringValue(source["ecommerceAgentAdapter"]) == "workbench-v1" {
+		for _, key := range []string{"stage", "ecommerceProjectId", "ecommerceDraft", "ecommerceFollowupRequested"} {
+			if v, ok := source[key]; ok {
+				metadata[key] = v
+			}
 		}
 	}
 	return metadata
@@ -340,17 +461,25 @@ func studioTextBodyWithImages(req CreateTaskRequest, selected platformintegratio
 		body = bodies.Claude
 	}
 	limit := input.TextOptions.MaxOutputTokens
-	maxOutput := 131072
+	maxOutput := 0
 	if selected.TextCapability != nil {
 		maxOutput = selected.TextCapability.MaxOutputTokens
 	}
 	if limit == 0 {
-		limit = min(4096, maxOutput)
+		limit = maxOutput
 	}
-	if limit < 1 || limit > maxOutput {
+	if limit < 0 || maxOutput > 0 && limit > maxOutput {
 		return nil, BadAuthRequest("文本输出上限无效")
 	}
-	body["model"], body["stream"], body[limitField] = selected.Name, false, limit
+	body["model"], body["stream"] = selected.Name, false
+	if limit > 0 {
+		body[limitField] = limit
+	} else {
+		if selected.TextProtocol == platformclient.Messages {
+			return nil, BadAuthRequest("该文字协议需要已配置的输出上限")
+		}
+		delete(body, limitField)
+	}
 	encoded, err := json.Marshal(body)
 	if err == nil && imageCount > 0 {
 		var imageBytes int64

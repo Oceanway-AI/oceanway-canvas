@@ -34,6 +34,7 @@ func TestStudioGenerationBrowserFixture(t *testing.T) {
 		t.Fatal("loopback address required")
 	}
 	f := newStudioFixture(t)
+	f.workspace = nativeBrowserWorkspace
 	f.catalog = strings.Replace(studioGenerationCatalog, `"model_name":"exact-image"`, `"id":42,"model_name":"exact-image","content":{"display_name":"Fixture Image"}`, 1)
 	const videoModel = `{"id":43,"model_name":"exact-video","model_type":"video","content":{"display_name":"Fixture Video"},"invocation_status":"available","price":{"status":"available","version":"price-1"},"media_generation_profile":{"default_variant":"video","variants":[{"id":"video","media_generation_v1":true,"protocol":"doubao-video","operation":"generate","method":"POST","path":"/doubao/api/v3/contents/generations/tasks","defaults":{"duration":2,"ratio":"16:9","resolution":"720p"},"specifications_schema":{"type":"object","properties":{"duration":{"type":"integer","enum":[2]},"ratio":{"type":"string","enum":["16:9"]},"resolution":{"type":"string","enum":["720p"]}}},"parameter_bindings":{"duration":"duration","ratio":"ratio","resolution":"resolution"}}]}}`
 	f.catalog = strings.TrimSuffix(f.catalog, "]}}") + "," + videoModel + "]}}"
@@ -100,6 +101,7 @@ func TestStudioGenerationBrowserFixture(t *testing.T) {
 			}
 			kind := strings.TrimPrefix(in.Model, "exact-")
 			result := map[string]any{"state": "available", "points": "0", "model": in.Model, "model_type": kind, "variant_id": in.VariantID, "price_version": in.ExpectedPriceVersion, "unit": "points", "calculated_at": time.Now().Unix()}
+			result["capability_revision"], result["connection_revision"] = in.ExpectedCapabilityRevision, in.ExpectedConnectionRevision
 			switch {
 			case bytes.Contains(in.NativeRequest, []byte("nonzero estimate")):
 				result["points"] = "2.75"

@@ -39,7 +39,7 @@ func (s *Service) StudioAccountSummary(ctx context.Context, session platformclie
 	if err != nil {
 		return nil, response, err
 	}
-	result, err := s.studioPlatform.Client.AccountSummaryForWorkspace(ctx, session, entry.workspace)
+	result, err := s.studioGateway(ctx).Client.AccountSummaryForWorkspace(ctx, session, entry.workspace)
 	result.Response.AppendCookies(response.Header)
 	if err != nil {
 		return nil, response, platformIdentityError(err)
@@ -95,7 +95,7 @@ func (s *Service) studioPersonalAccount(ctx context.Context, session platformcli
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.AccountSummary(ctx, session, "")
+	result, err := s.studioGateway(ctx).Client.AccountSummary(ctx, session, "")
 	if err != nil {
 		return platformclient.AccountSummary{}, result.Response, platformIdentityError(err)
 	}

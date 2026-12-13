@@ -24,6 +24,23 @@ func (r *Repository) Task(id string) (*model.Task, error) {
 	return &task, nil
 }
 
+func (r *Repository) PlatformTaskResults(userID string, taskIDs []string) ([]model.Task, error) {
+	var rows []model.Task
+	if len(taskIDs) == 0 {
+		return rows, nil
+	}
+	err := r.db.Where("user_id = ? AND id IN ? AND provider = ? AND type IN ?", userID, taskIDs, "platform", []string{"canvas_text", "canvas_image", "canvas_video"}).Find(&rows).Error
+	return rows, err
+}
+
+// Metadata-only CAS: a receipt read cannot restart a task, replace its result,
+// or overwrite a concurrent state change. Never touches jobs, budgets or leases.
+func (r *Repository) SaveStudioTaskReceipt(task *model.Task, result, message, diagnostic string) (bool, error) {
+	x := r.db.Model(&model.Task{}).Where("id = ? AND user_id = ? AND status = ? AND result_json = ? AND error = ? AND execution_diagnostic_json = ?", task.ID, task.UserID, task.Status, task.ResultJSON, task.Error, task.ExecutionDiagnosticJSON).
+		Updates(map[string]any{"result_json": result, "error": message, "execution_diagnostic_json": diagnostic})
+	return x.RowsAffected == 1, x.Error
+}
+
 func (r *Repository) TaskForUser(userID string, id string) (*model.Task, error) {
 	var task model.Task
 	if err := r.db.First(&task, "id = ? AND user_id = ?", id, userID).Error; err != nil {
@@ -387,13 +404,19 @@ func (r *Repository) TaskStatus(id string) (model.TaskStatus, error) {
 	return task.Status, err
 }
 
-func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID string, activeOnly bool, workbenchKind string) ([]model.Task, error) {
+func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID string, activeOnly bool, workbenchKind string, excludedSuiteCanvases ...string) ([]model.Task, error) {
 	var tasks []model.Task
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	query := r.db.Select("id", "project_id", "type", "workbench_kind", "status", "stage", "error", "media_stage", "media_recovery_json", "progress", "prompt", "operation", "provider", "model", "input_json", "result_json", "provider_request_id", "provider_cancel_status", "provider_cancel_error", "provider_cancel_attempts", "provider_cancel_requested_at", "provider_cancelled_at", "provider_cancel_next_check_at", "attempts", "started_at", "completed_at", "created_at", "updated_at", "agent_run_id", "generation_id", "approval_id", "execution_diagnostic_json", "cancellation_source", "cancellation_actor_id", "cancellation_requested_at").
 		Where("user_id = ?", userID)
+	if len(excludedSuiteCanvases) > 0 {
+		query = query.Where("COALESCE(project_id, '') NOT IN ?", excludedSuiteCanvases)
+		// Agent tasks can carry context from earlier canvases in the same
+		// conversation even when their current project_id is empty/different.
+		query = query.Where(`NOT EXISTS (SELECT 1 FROM cloud_agent_executions e JOIN cloud_agent_executions h ON h.user_id = e.user_id AND COALESCE(NULLIF(h.conversation_id, ''), h.id) = COALESCE(NULLIF(e.conversation_id, ''), e.id) WHERE e.user_id = tasks.user_id AND (e.id = tasks.agent_run_id OR (tasks.operation = 'cloud_agent' AND e.id = tasks.id)) AND h.canvas_id IN ?)`, excludedSuiteCanvases)
+	}
 	if strings.TrimSpace(projectID) != "" {
 		query = query.Where("project_id = ?", strings.TrimSpace(projectID))
 	}
@@ -424,4 +447,27 @@ func (r *Repository) TaskLogs(userID string, taskID string) ([]model.TaskLog, er
 	var logs []model.TaskLog
 	err := r.db.Order("created_at asc").Find(&logs, "user_id = ? AND task_id = ?", userID, taskID).Error
 	return logs, err
+}
+
+func (r *Repository) CancelQueuedTaskIfCurrent(task *model.Task, now time.Time, intent model.TaskCancellationIntent) (bool, error) {
+	query := r.db.Model(&model.Task{}).Where("id = ? AND user_id = ? AND status = ? AND updated_at = ?", task.ID, task.UserID, model.TaskStatusQueued, task.UpdatedAt)
+	return cancelTask(query, now, intent)
+}
+
+func cancelTask(query *gorm.DB, now time.Time, intents ...model.TaskCancellationIntent) (bool, error) {
+	updates := map[string]any{
+		"status": model.TaskStatusCancelled, "stage": "任务已取消", "error": "任务已取消", "completed_at": &now,
+		"lease_owner": "", "lease_expires_at": nil, "updated_at": now,
+	}
+	if len(intents) > 0 {
+		intent := intents[0]
+		diagnostic, err := json.Marshal(intent.Diagnostic)
+		if err != nil {
+			return false, err
+		}
+		updates["cancellation_source"], updates["cancellation_actor_id"], updates["cancellation_requested_at"] = intent.Source, intent.ActorID, intent.RequestedAt
+		updates["execution_diagnostic_json"] = string(diagnostic)
+	}
+	result := query.Updates(updates)
+	return result.RowsAffected == 1, result.Error
 }

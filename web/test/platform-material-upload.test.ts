@@ -3,6 +3,52 @@ import { expect, test } from "bun:test";
 import { apiClient } from "../src/services/api/request";
 import { uploadResourceFile, clearResourceAccessCache } from "../src/services/api/resources";
 import { ACTIVE_USER_SCOPE_KEY, getActiveUserScope, setActiveUserScope } from "../src/lib/user-scope";
+import { getPlatformUploadReceipt } from "../src/services/api/platform-materials";
+
+test("export checkpoint failure keeps the original upload and read-only recovery excludes tickets", async () => {
+    const adapter = apiClient.defaults.adapter;
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const previousScope = getActiveUserScope();
+    const values = new Map<string, string>();
+    const calls: string[] = [];
+    const original = {
+        id: "export-upload-local",
+        upload: { protocol: "oceanway.materials.v2", upload_id: "export-upload-platform", state: "ready", tickets: [{ url: "https://private.example.test/?token=secret" }] },
+        resource: { id: "export-resource", status: "ready", provider: "platform" },
+    };
+    try {
+        Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) } } });
+        setActiveUserScope("export-checkpoint-owner");
+        apiClient.defaults.adapter = async (config) => {
+            calls.push(`${config.method} ${config.url}`);
+            return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data: original } };
+        };
+        let receipt: unknown;
+        const meta = {
+            fileName: "export.mp4",
+            idempotencyKey: "export-checkpoint-original",
+            onCheckpoint: (value: { id: string; uploadId: string }) => {
+                receipt = value;
+                throw new Error("export metadata quota");
+            },
+        };
+        await expect(uploadResourceFile(new Blob(["video"], { type: "video/mp4" }), "video", meta)).rejects.toThrow("export metadata quota");
+        expect(receipt).toEqual({ id: original.id, uploadId: original.upload.upload_id });
+        expect(calls).toEqual(["post /resources/platform-uploads"]);
+        const resumed = await uploadResourceFile(new Blob(["video"], { type: "video/mp4" }), "video", { ...meta, onCheckpoint: undefined });
+        expect(resumed.id).toBe("export-resource");
+        expect(calls).toEqual(["post /resources/platform-uploads", "get /resources/platform-uploads/export-upload-local"]);
+        const status = await getPlatformUploadReceipt(original.id, original.upload.upload_id);
+        expect(status).toMatchObject({ id: original.id, uploadId: original.upload.upload_id, state: "ready", resource: { id: "export-resource" } });
+        expect(JSON.stringify(status)).not.toContain("tickets");
+        expect(JSON.stringify(status)).not.toContain("secret");
+    } finally {
+        setActiveUserScope(previousScope);
+        if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+        else Reflect.deleteProperty(globalThis, "window");
+        apiClient.defaults.adapter = adapter;
+    }
+});
 
 test("a reopened upload keeps confirmed parts and renews the original session for the same account", async () => {
     const adapter = apiClient.defaults.adapter;

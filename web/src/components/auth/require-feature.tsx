@@ -1,3 +1,5 @@
+import { DramaRouteSkeleton } from "@/components/drama/drama-loading";
+import { appProduct } from "@/lib/app-product";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "antd";
 import { useNavigate } from "react-router";
@@ -7,10 +9,13 @@ import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceState } from "@/co
 import { refreshFeatureAvailability } from "@/lib/user-session";
 import { useUserStore } from "@/stores/use-user-store";
 
-type FeatureKey = "shortDramaEnabled" | "taskCenterEnabled" | "frontendModelsEnabled" | "pluginCenterEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled";
+type FeatureKey = "suiteEnabled" | "nativeWorkspacePaidGeneration" | "shortDramaEnabled" | "ecommerceEnabled" | "taskCenterEnabled" | "frontendModelsEnabled" | "pluginCenterEnabled" | "imageWorkbenchEnabled" | "videoWorkbenchEnabled";
 
 const featureNames: Record<FeatureKey, string> = {
+    suiteEnabled: "跨产品项目",
+    nativeWorkspacePaidGeneration: "工作台收费生成",
     shortDramaEnabled: "短剧创作",
+    ecommerceEnabled: "电商创作",
     taskCenterEnabled: "任务中心",
     frontendModelsEnabled: "前台模型",
     pluginCenterEnabled: "插件中心",
@@ -40,6 +45,7 @@ export function RequireFeature({ feature, children }: { feature: FeatureKey; chi
         };
     }, [feature, user?.id]);
 
+    if (checking && appProduct === "drama") return <DramaRouteSkeleton />;
     if (checking)
         return (
             <WorkspacePage>

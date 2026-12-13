@@ -16,22 +16,46 @@ func studioMediaFailureDiagnostic(taskID string, failure *platformclient.MediaFa
 	if failure == nil {
 		failure = &platformclient.MediaFailure{Code: "media_failure_unknown", Category: "unknown", Source: "unknown", Stage: "unknown", Message: "媒体请求失败，具体原因待核对。"}
 	}
-	label := map[string]string{"user": "用户请求", "model": "模型服务", "platform": "平台服务", "unknown": "原因待确认"}[failure.Category]
+	label := map[string]string{"user": "用户请求", "model": "模型服务", "platform": "平台服务", "unknown": "请求失败"}[failure.Category]
 	if label == "" {
-		label = "原因待确认"
+		label = "请求失败"
 	}
 	message := label + "：" + failure.Message
 	outcome := "submitted"
 	if !submitted {
 		outcome = "rejected"
 	}
+	retryClass := "recover_original"
+	if failure.Recovery.Action == "none" && failure.Recovery.Availability == "unavailable" && (failure.Stage == "generation" || failure.Stage == "submission") {
+		retryClass = "terminal_failure"
+	}
 	value, _ := json.Marshal(model.TaskExecutionDiagnostic{
 		Code: failure.Code, Category: failure.Category, Source: failure.Source, Phase: failure.Stage,
-		TaskSubmitted: submitted, SubmissionOutcome: outcome, RetryClass: "recover_original",
+		TaskSubmitted: submitted, SubmissionOutcome: outcome, RetryClass: retryClass,
 		RecoveryAction: failure.Recovery.Action, RecoveryAvailability: failure.Recovery.Availability,
 		SafeMessage: message, DiagnosticID: taskID,
 	})
 	return message, string(value)
+}
+
+// Old diagnostics marked every media failure recover_original. A new request
+// requires the terminal receipt and released funds, never that label alone.
+func studioMediaFailureAllowsNewRequest(task *model.Task) bool {
+	if task.Provider != "platform" || task.Status != model.TaskStatusFailed || task.PlatformGenerationRequest == "" || task.PlatformProjectionPending || task.MediaRecoveryJSON != "" {
+		return false
+	}
+	if task.Type != "canvas_image" && task.Type != "canvas_video" {
+		return false
+	}
+	diagnostic := taskExecutionDiagnostic(task)
+	if diagnostic == nil || diagnostic.SubmissionOutcome == "unknown" || diagnostic.RecoveryAction != "none" || diagnostic.RecoveryAvailability != "unavailable" || diagnostic.Phase != "generation" && diagnostic.Phase != "submission" {
+		return false
+	}
+	var receipt struct {
+		ExecutionState string `json:"executionState"`
+		FundsState     string `json:"fundsState"`
+	}
+	return json.Unmarshal([]byte(task.ResultJSON), &receipt) == nil && (receipt.ExecutionState == "failed" || receipt.ExecutionState == "rejected" || receipt.ExecutionState == "cancelled") && receipt.FundsState == "released"
 }
 
 func (s *Service) failStudioMedia(task *model.Task, failure *platformclient.MediaFailure, submitted bool) error {
@@ -93,7 +117,11 @@ func (s *Service) recoverStudioMediaArchive(task *model.Task) (*model.Task, erro
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	m := s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: auth})
+	ctx, err = s.taskSiteContext(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	m := s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: auth})
 	state, err := m.TaskOutputs(ctx, receipt.TaskID)
 	if err != nil {
 		return nil, BadAuthRequest("暂时无法查询原结果保存状态")

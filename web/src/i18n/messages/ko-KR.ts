@@ -35,6 +35,7 @@ export const koKR: Messages = {
             manage: "워크스페이스",
         },
         sidebar: {
+            drama: "Drama",
             home: "창작",
             projects: "숏드라마 제작",
             ecommerce: "이커머스 에이전트",
@@ -58,6 +59,7 @@ export const koKR: Messages = {
             tasks: "기록",
         },
         pageTitles: {
+            drama: "Drama",
             home: "창작",
             projects: "숏드라마 제작",
             canvas: "자유 캔버스",

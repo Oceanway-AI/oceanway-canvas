@@ -1,0 +1,439 @@
+/* Migrated from oceanway-drama 4bb1645/apps/web/components/episode-list-parity.css. Only the CSS root scope is adapted. */
+/* Step 3 uses the observed film workflow geometry. Scope avoids changing other Post pages. */
+.drama-original-workspace .episode-overview.episode-source-overview {
+    color: #ededee;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar {
+    padding: 0 !important;
+    margin: 0 0 16px !important;
+    min-height: 32px;
+    border: 0 !important;
+    background: transparent !important;
+    gap: 8px;
+    box-shadow: none !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar h2 {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-search {
+    width: 240px;
+    min-width: 0;
+    height: 32px;
+    border: 1px solid #38383d !important;
+    border-radius: 20px !important;
+    background: #202023 !important;
+    gap: 8px;
+    padding: 0 12px;
+    color: #85858c;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-search input {
+    width: 100%;
+    min-width: 0;
+    font-size: 12px;
+    color: #dddde1;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar > .btn {
+    height: 32px;
+    min-height: 32px;
+    border-radius: 20px !important;
+    background: #242427 !important;
+    border: 1px solid #353539 !important;
+    font-size: 12px;
+    padding: 5px 12px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar > .icon-btn {
+    width: 32px;
+    padding: 6px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card {
+    position: relative;
+    display: flex;
+    padding: 15px !important;
+    min-height: 173px !important;
+    gap: 12px !important;
+    border: 1px solid #36363b !important;
+    border-radius: 20px !important;
+    background: #1f1f23 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    transition: border-color 0.15s;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:hover,
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:focus-within {
+    border-color: #54545d !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-order {
+    width: 7px;
+    min-width: 7px;
+    align-self: stretch;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-order > svg {
+    position: absolute;
+    top: -4px;
+    left: -5px;
+    width: 12px;
+    height: 16px;
+    color: #777780;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-order strong {
+    font-size: 16px;
+    font-weight: 400;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-cover {
+    width: 80px;
+    min-width: 80px;
+    height: 141px;
+    border-radius: 10px;
+    background: #4a4a4d;
+    overflow: hidden;
+    color: #d1d1d4;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-cover > svg {
+    width: 21px;
+    height: 21px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-cover:has(.episode-script-cover) {
+    background: #4c4566;
+}
+.drama-original-workspace .episode-script-cover {
+    width: 100%;
+    padding: 0 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.drama-original-workspace .episode-script-cover i {
+    height: 7px;
+    width: 76%;
+    background: #71698b;
+    border-radius: 8px;
+}
+.drama-original-workspace .episode-script-cover i:nth-child(2) {
+    width: 50%;
+}
+.drama-original-workspace .episode-script-cover i:nth-child(3) {
+    width: 100%;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-info {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: flex-start !important;
+    padding: 0 !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-info h3 {
+    font-size: 16px !important;
+    line-height: 24px;
+    font-weight: 500 !important;
+    margin: 0 0 6px !important;
+    padding-right: 72px;
+    min-height: 24px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts {
+    gap: 6px 10px;
+    font-size: 12px !important;
+    line-height: 16px;
+    color: #aaaab1;
+    flex-wrap: wrap;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts button {
+    color: inherit;
+    font-size: inherit;
+    gap: 4px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-ready-status {
+    font-size: 12px;
+    line-height: 18px;
+    color: #b1b1b7;
+    margin: 8px 0 0;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions {
+    margin-top: auto;
+    padding-top: 14px;
+    gap: 8px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions .btn {
+    font-size: 12px !important;
+    font-weight: 500;
+    line-height: 20px;
+    padding: 5px 16px;
+    min-height: 32px;
+    min-width: 0;
+    border-radius: 20px !important;
+    background: #28282d !important;
+    border: 1px solid #38383d !important;
+    color: #ededee;
+    box-shadow: none !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions .btn:hover {
+    background: #33333a !important;
+    border-color: #52525a !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    display: flex;
+    gap: 3px;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:hover .episode-card-utilities,
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:focus-within .episode-card-utilities {
+    opacity: 1;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities > .link-button,
+.drama-original-workspace .episode-overview.episode-source-overview .episode-menu-trigger {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: #b8b8bf;
+    border-radius: 6px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities > .link-button:hover {
+    color: #fff;
+    background: #36363e;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities .episode-action-menu {
+    position: relative !important;
+    inset: auto !important;
+    margin: 0 !important;
+    opacity: 1 !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-toolbar-menu {
+    position: relative;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-toolbar-menu > .episode-menu-trigger {
+    width: 26px;
+    height: 32px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-menu-panel {
+    background: #252529;
+    border-color: #424247;
+    color: #ededee;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-menu-panel > button {
+    color: #ededee;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-menu-panel > button:hover,
+.drama-original-workspace .episode-overview.episode-source-overview .episode-menu-panel > button:focus-visible {
+    background: #36363d;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-flow {
+    margin: 10px 0;
+    font-size: 12px;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card.selected {
+    border-color: #777084 !important;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-rename {
+    opacity: 0;
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:hover .episode-rename,
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:focus-within .episode-rename {
+    opacity: 1;
+}
+.drama-original-workspace .modal.post-modal.storyboard-source-dialog {
+    width: 640px;
+    max-width: calc(100vw - 32px);
+    background: #202023 !important;
+    border: 1px solid #38383f !important;
+    border-radius: 18px !important;
+    color: #eeeeef !important;
+    padding: 24px !important;
+}
+.drama-original-workspace .storyboard-source-dialog .modal-head {
+    margin-bottom: 20px;
+    border: 0 !important;
+    padding: 0 !important;
+}
+.drama-original-workspace .storyboard-source-dialog .modal-heading h2 {
+    font-size: 20px !important;
+    color: #eeeeef !important;
+}
+.drama-original-workspace .storyboard-source-dialog .modal-description {
+    font-size: 13px;
+    color: #9999a2 !important;
+    line-height: 1.6;
+    margin-top: 12px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-card {
+    text-align: left;
+    background: #27272c;
+    border: 1px solid #45454e;
+    border-radius: 12px;
+    padding: 18px 16px;
+    color: inherit;
+    cursor: pointer;
+    min-width: 0;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-card.active {
+    border-color: #aa96e0;
+    background: #383143;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-card:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    color: #c0b9cf;
+    font-size: 12px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-heading > strong {
+    font-size: 30px;
+    color: #f5f2fa;
+    font-weight: 600;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-heading small {
+    font-size: 14px;
+    margin-left: 5px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-heading > svg {
+    margin-left: auto;
+    align-self: center;
+    color: #d7c2ff;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-card p {
+    font-size: 12px;
+    color: #bbb7c3;
+    line-height: 20px;
+    margin: 12px 0;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-feature {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 22px;
+    color: #c9c5d1;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-duration-feature svg {
+    color: #bba9e1;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-model-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.drama-original-workspace .storyboard-source-dialog .field {
+    margin-bottom: 16px;
+}
+.drama-original-workspace .storyboard-source-dialog .field > label {
+    font-size: 13px;
+    color: #d5d5da;
+}
+.drama-original-workspace .storyboard-source-dialog .field small {
+    font-size: 11px;
+    color: #92929d;
+    line-height: 1.6;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-extra-settings {
+    font-size: 12px;
+    color: #a6a6b1;
+    margin: 2px 0 16px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-extra-settings summary {
+    cursor: pointer;
+    line-height: 28px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-extra-settings label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    line-height: 28px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-plan-footer {
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 24px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-plan-footer > .btn {
+    border-radius: 20px !important;
+    min-height: 36px;
+    min-width: 84px;
+    font-size: 13px;
+}
+.drama-original-workspace .storyboard-source-dialog .storyboard-plan-footer > .btn.white {
+    background: #eee4ff !important;
+    border-color: #eee4ff !important;
+    color: #2b203d !important;
+}
+@media (max-width: 960px) {
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 600px) {
+    .drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar {
+        flex-wrap: wrap;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episodes-toolbar > .toolbar-spacer {
+        display: block;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-search {
+        width: calc(100% - 155px);
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-production-card {
+        gap: 10px !important;
+        padding: 12px !important;
+        min-height: 167px !important;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-info h3 {
+        font-size: 14px !important;
+        padding-right: 70px;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions {
+        gap: 6px;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions .btn {
+        padding: 5px 9px;
+        font-size: 11px !important;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts {
+        font-size: 11px !important;
+        gap: 4px 7px;
+    }
+    .drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities {
+        opacity: 1;
+        right: 8px;
+        top: 8px;
+    }
+    .drama-original-workspace .storyboard-source-dialog .storyboard-model-fields {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+    .drama-original-workspace .storyboard-source-dialog .storyboard-duration-card {
+        padding: 12px;
+    }
+    .drama-original-workspace .modal.post-modal.storyboard-source-dialog {
+        padding: 18px !important;
+    }
+}

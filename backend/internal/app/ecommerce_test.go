@@ -61,6 +61,9 @@ func TestEcommerceProjectsEnforceOwnerRevisionAndResourceOwnership(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if project.TargetProductID == "" {
+		t.Fatal("explicit creation did not allocate its immutable target product")
+	}
 	if _, err = svc.EcommerceProject("other", project.ID); err == nil {
 		t.Fatal("other user read the project")
 	}
@@ -73,6 +76,9 @@ func TestEcommerceProjectsEnforceOwnerRevisionAndResourceOwnership(t *testing.T)
 	updated, err := svc.SaveEcommerceProject("user", project.ID, SaveEcommerceProjectRequest{Revision: project.Revision, Draft: draft})
 	if err != nil || updated.Revision != project.Revision+1 {
 		t.Fatalf("save failed: %v, %#v", err, updated)
+	}
+	if updated.TargetProductID != project.TargetProductID {
+		t.Fatal("draft save changed target product identity")
 	}
 	var persisted EcommerceDraft
 	if err := json.Unmarshal([]byte(updated.DraftJSON), &persisted); err != nil || persisted.TypeOptions["background"] != "简洁棚拍" || persisted.CloneOptions["copyMode"] != "none" {

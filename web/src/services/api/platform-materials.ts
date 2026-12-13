@@ -161,6 +161,13 @@ function validUpload(data: Upload, id?: string, uploadId?: string) {
     if (!data?.id || data.upload?.protocol !== "oceanway.materials.v2" || !data.upload.upload_id || (id && data.id !== id) || (uploadId && data.upload.upload_id !== uploadId)) throw new Error("上传状态响应不匹配");
 }
 
+export async function getPlatformUploadReceipt(id: string, uploadId: string, signal?: AbortSignal) {
+    if (!id || !uploadId) throw new Error("缺少原上传编号");
+    const result = await http.get<Upload>(`/resources/platform-uploads/${encodeURIComponent(id)}`, { signal, timeout: 35_000 });
+    validUpload(result, id, uploadId);
+    return { id: result.id, uploadId: result.upload.upload_id, state: result.upload.state, resource: result.resource };
+}
+
 function ticketHeaders(ticket: Ticket) {
     const url = new URL(ticket.url);
     // A loopback Studio preview can relay a signed PUT to its private TLS
@@ -205,6 +212,8 @@ export async function uploadPlatformResource(file: Blob, name: string, meta: Res
         checkpoint.id = result.id;
         checkpoint.uploadId = result.upload.upload_id;
         saveUploadCheckpoint(key, checkpoint);
+        await meta?.onCheckpoint?.({ id: result.id, uploadId: result.upload.upload_id });
+        assertCurrent();
         const path = `/resources/platform-uploads/${encodeURIComponent(result.id)}`;
         if (result.upload.state === "awaiting_upload") {
             const size = Number(result.upload.part_size);

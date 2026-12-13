@@ -8,16 +8,25 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
+
+func seedStudioWalletConsentTask(t *testing.T, f *studioFixture, task model.Task) {
+	t.Helper()
+	// Ordinary historical media generation also persisted this owner-scoped
+	// execution record atomically; a Task alone is not a valid recovery fixture.
+	created, err := repository.NewStudio(f.db).RegisterStudioGeneration(model.StudioExecution{TaskID: task.ID, UserID: task.UserID, CommandID: task.PlatformGenerationRequest, IntentHash: "wallet-consent-fixture", State: "generation_v1"}, &task)
+	if err != nil || !created {
+		t.Fatalf("register original wallet task: created=%v error=%v", created, err)
+	}
+}
 
 func TestStudioHistoricalWalletConsent(t *testing.T) {
 	f := newStudioFixture(t)
 	const id = "old-capped-video"
 	task := model.Task{ID: id, UserID: "101", Type: "canvas_video", Provider: "platform", Status: model.TaskStatusRunning,
 		PlatformGenerationRequest: "original-command", ProviderRequestID: "original-task", PlatformRevision: 1, ResultJSON: `{"fundsState":"reserved"}`}
-	if err := f.db.Create(&task).Error; err != nil {
-		t.Fatal(err)
-	}
+	seedStudioWalletConsentTask(t, f, task)
 	state, writes := "required", 0
 	f.execution = func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Cookie") != "platform_session=alice" || r.Header.Get("X-Platform-Product-Key") != "fixture.secret" {
@@ -63,9 +72,7 @@ func TestStudioNativeWalletConsent(t *testing.T) {
 			const id = "native-capped-video"
 			task := model.Task{ID: id, UserID: "101", Type: "canvas_video", Provider: "platform", Status: model.TaskStatusRunning,
 				PlatformGenerationRequest: "native-command", ProviderRequestID: "native-task", PlatformRevision: 1, ResultJSON: `{}`}
-			if err := f.db.Create(&task).Error; err != nil {
-				t.Fatal(err)
-			}
+			seedStudioWalletConsentTask(t, f, task)
 			state, writes := "required", 0
 			f.execution = func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Cookie") != "platform_session=alice" || r.Header.Get("X-Platform-Product-Key") != "fixture.secret" {
@@ -113,6 +120,37 @@ func TestStudioNativeWalletConsent(t *testing.T) {
 			f.request(t, "POST", path+"/final-wallet-consent", cookie, body, 200)
 			if writes != 1 {
 				t.Fatalf("confirmation posted %d times", writes)
+			}
+		})
+	}
+}
+
+func TestStudioWalletConsentRequiresOriginalExecutionScope(t *testing.T) {
+	for _, kind := range []string{"missing-execution", "drama-root"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newStudioFixture(t)
+			task := model.Task{ID: "guarded-video", UserID: "101", Type: "canvas_video", Provider: "platform", Status: model.TaskStatusRunning, PlatformGenerationRequest: "guarded-command", ProviderRequestID: "guarded-task", PlatformRevision: 1, ResultJSON: `{"fundsState":"reserved"}`}
+			if err := f.db.Create(&task).Error; err != nil {
+				t.Fatal(err)
+			}
+			status := http.StatusInternalServerError
+			if kind == "drama-root" {
+				if err := f.db.Create(&model.StudioExecution{TaskID: task.ID, UserID: task.UserID, CommandID: task.PlatformGenerationRequest, State: "generation_v1", DramaProjectID: "original-drama"}).Error; err != nil {
+					t.Fatal(err)
+				}
+				status = http.StatusConflict
+			}
+			calls := 0
+			f.execution = func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				t.Errorf("invalid execution reached payer/provider: %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(500)
+			}
+			path := "/api/tasks/" + task.ID
+			f.request(t, "GET", path, "platform_session=alice", "", status)
+			f.request(t, "POST", path+"/final-wallet-consent", "platform_session=alice", `{"totalPoints":"25.1234"}`, status)
+			if calls != 0 {
+				t.Fatal("missing/rooted execution fell back to ordinary personal wallet")
 			}
 		})
 	}

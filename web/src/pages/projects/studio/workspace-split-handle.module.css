@@ -1,0 +1,44 @@
+.handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    position: relative;
+    flex: none;
+    outline: none;
+    background: var(--ow-color-background);
+}
+.handle span {
+    display: block;
+    border-radius: 8px;
+    background: var(--ow-color-border);
+}
+.vertical {
+    width: 8px;
+    cursor: col-resize;
+}
+.vertical span {
+    width: 3px;
+    height: 42px;
+}
+.horizontal {
+    height: 8px;
+    cursor: row-resize;
+}
+.horizontal span {
+    height: 3px;
+    width: 42px;
+}
+.handle:hover,
+.handle:focus-visible {
+    background: color-mix(in srgb, var(--ow-color-focus) 18%, var(--ow-color-background));
+}
+.handle:focus-visible span,
+.handle:hover span {
+    background: var(--ow-color-focus);
+}
+@media (max-width: 760px) {
+    .vertical {
+        display: none;
+    }
+}

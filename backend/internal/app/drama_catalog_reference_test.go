@@ -98,9 +98,12 @@ func TestDramaReferenceOnlyModelRefusesSegmentWithoutImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	segments, _ := svc.repo.DramaSegments(summary.Episodes[0].ID)
-	if len(segments) == 0 || segments[0].VideoStatus != model.DramaMediaFailed || !strings.Contains(segments[0].VideoError, "至少需要 1 张参考图") {
-		t.Fatalf("the segment must fail with the reference requirement: %+v", segments)
+	detail, err := svc.DramaEpisodeDetail("usr-drama", project, summary.Episodes[0].ID)
+	if err != nil || detail.AssetReadiness.Ready || len(detail.AssetReadiness.Missing) == 0 || len(detail.Segments) == 0 {
+		t.Fatalf("missing episode assets must block dispatch before model submission: %+v, %v", detail.AssetReadiness, err)
+	}
+	if _, err := svc.GenerateDramaSegments("usr-drama", project, summary.Episodes[0].ID, GenerateDramaSegmentsRequest{Segments: []int{0}, OnlySelected: true}); err == nil || !strings.Contains(err.Error(), "请先完成本集资产") {
+		t.Fatalf("explicit generation must enforce the same asset prerequisite: %v", err)
 	}
 }
 

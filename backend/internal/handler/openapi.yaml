@@ -10,6 +10,8 @@ servers:
 security:
   - sessionCookie: []
 tags:
+  - name: suite
+    description: 个人免费跨产品目录、主画布、固定候选与显式采用；用户写请求携带当前身份版本/actor/Origin，拒绝未知字段。任务/画布读取与SSE持续核来源授权。
   - name: meta
   - name: auth
   - name: projects
@@ -26,6 +28,495 @@ tags:
   - name: pose-library
     description: 站点姿势库：浏览、选用，管理员导入与图片同步
 paths:
+  /projects:
+    get:
+      tags: [ suite ]
+      summary: 读取当前用户原项目列表
+      description: 原画布消费者的正式项目读取入口；不创建、迁移或生成项目。
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /projects/{id}:
+    get:
+      tags: [ suite ]
+      summary: 读取当前用户原项目
+      description: 按当前Platform身份核归属；不以自报ID授权。
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /dramas/{id}/episodes/{episodeId}/first-shot:
+    post:
+      tags: [ suite ]
+      summary: 免费手工创建首镜头
+      description: 仅未开工空集，稳定命令和双修订校验；保留原文，不提交模型任务。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - $ref: "#/components/parameters/StudioDramaContract"
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"episodeId","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","expectedProductionRevision","expectedEpisodeRevision","scene","action"],"properties":{"commandId":{"type":"string"},"expectedProductionRevision":{"type":"integer"},"expectedEpisodeRevision":{"type":"integer"},"scene":{"type":"string"},"action":{"type":"string"},"dialogue":{"type":"string"},"imagePrompt":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/navigation:
+    get:
+      tags: [ suite ]
+      summary: 读取登记的Studio导航
+      description: 由服务端本环境精确入口生成，不接受调用者回跳URL。
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/directory:
+    post:
+      tags: [ suite ]
+      summary: 聚合个人三产品目录
+      description: 来源核权先于查询。limit为每来源配额；游标绑定用户/空间/查询/产品；incomplete与unavailable明确局部失败。Studio自有画布直接原ID打开。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":[],"properties":{"workspaceId":{"type":"string"},"product":{"type":"string","enum":["","studio","drama","commerce"]},"query":{"type":"string","maxLength":100},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50,"default":12}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/directory:
+    post:
+      tags: [ suite ]
+      summary: 读取来源产品目录
+      description: 内部peer身份与当前Platform用户分别核验，不能仅以产品Key读用户项目。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":[],"properties":{"workspaceId":{"type":"string"},"product":{"type":"string","enum":["","studio","drama","commerce"]},"query":{"type":"string","maxLength":100},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50,"default":12}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/context:
+    post:
+      tags: [ suite ]
+      summary: 核验来源项目操作者
+      description: 精确环境、产品、空间及项目归属复核。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/SuiteProjectRef"}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/snapshot:
+    post:
+      tags: [ suite ]
+      summary: 读取权威来源槽快照
+      description: 首100镜头，超过明确truncated。当前源/槽修订和事实摘要用于比较。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/SuiteProjectRef"}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/projects/{id}:
+    get:
+      tags: [ suite ]
+      summary: 读取当前产品项目与目标槽
+      description: 返回当前授权的个人源项目快照和固定来源URL。
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/canvases/{id}:
+    get:
+      tags: [ suite ]
+      summary: 重新核验主画布来源
+      description: bound=false表示原独立画布；受管主画布需回源核权，handoff参数保留精确目标返回位置。
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"query","name":"handoff","schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/open:
+    post:
+      tags: [ suite ]
+      summary: 由目录打开唯一主画布
+      description: 同环境/产品/空间/项目/main唯一绑定；重复打开保持人工画布和同一ID。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/handoffs:
+    post:
+      tags: [ suite ]
+      summary: 从来源项目发起交接
+      description: 持久handoff与短时票据分离，commandId恢复原结果；不创建第二主画布。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/handoffs:
+    post:
+      tags: [ suite ]
+      summary: 由已登记Studio请求源交接
+      description: 需peer签名和当前用户核权；精确目标由源校验。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/resolve:
+    post:
+      tags: [ suite ]
+      summary: 源端核验短票据
+      description: 持久交接依当前用户与来源项目重核，不接受任意回跳。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["ticket"],"properties":{"ticket":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/resolve:
+    post:
+      tags: [ suite ]
+      summary: Studio解析来源交接
+      description: 核当前用户与源快照后打开唯一主画布；票据不存入本地画布缓存。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["source","ticket"],"properties":{"source":{"type":"string","enum":["drama","commerce"]},"ticket":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/projects/{id}/enable-product:
+    post:
+      tags: [ suite ]
+      summary: 免费确认旧Commerce项目目标商品
+      description: 按当前项目revision启用原项目主图目标；不覆盖draft/plan或发生成任务。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["revision"],"properties":{"revision":{"type":"integer"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/candidates:
+    post:
+      tags: [ suite ]
+      summary: 保存不可变私人图片候选
+      description: 固定目标、比较基线、asset/version/file/SHA；先正式图片ready与绑定确认。成功原命令优先返回；新版本需expectedVersion。仅保存不送达。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","canvasId","expectedVersion","target","baseline","media"],"properties":{"commandId":{"type":"string"},"canvasId":{"type":"string"},"candidateId":{"type":"string"},"expectedVersion":{"type":"integer"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"},"baseline":{"$ref":"#/components/schemas/SuiteBaseline"},"media":{"$ref":"#/components/schemas/SuiteFixedMedia"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/candidates/send:
+    post:
+      tags: [ suite ]
+      summary: 显式送回固定候选
+      description: 由当前会话重新核源权限并发送稳定event。accepted仅表示源已收，awaiting_authorization表示需原号恢复，均不自动采用。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["candidateId","candidateVersion"],"properties":{"candidateId":{"type":"string"},"candidateVersion":{"type":"integer","minimum":1}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/canvases/{id}/candidates:
+    get:
+      tags: [ suite ]
+      summary: 读取自己的主画布候选
+      description: 回源授权后读取；候选不可变，返回送达状态与截断提示。
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/projects/{id}/candidates:
+    get:
+      tags: [ suite ]
+      summary: 读取源收到的候选与采用历史
+      description: 只有已受理候选可见，Studio私人候选不会出现在来源。
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/projects/{id}/adoptions:
+    post:
+      tags: [ suite ]
+      summary: 明确采用固定候选版本
+      description: 复用候选冻结基线执行源/槽双CAS；不接受客户端替换baseline。改当前图片指针并追加历史，保留其他候选和业务事实。
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["commandId","candidateId","candidateVersion"],"properties":{"commandId":{"type":"string"},"candidateId":{"type":"string"},"candidateVersion":{"type":"integer","minimum":1}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/candidates:
+    post:
+      tags: [ suite ]
+      summary: 源端受理候选与稳定回执
+      description: 重新核当前用户、源目标与正式固定图片。候选/inbox/回执同事务，同event不同digest拒绝。
+      security:
+        - sessionCookie: []
+          suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - $ref: "#/components/parameters/StudioIdentityVersion"
+        - $ref: "#/components/parameters/StudioActorID"
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["eventId","digest","payload"],"properties":{"eventId":{"type":"string"},"digest":{"type":"string"},"payload":{"type":"object","description":"SuiteCandidatePayload：environment/id/version/actorId/canvasId/commandId/target/baseline/media；校验固定摘要与当前授权。"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suite/source/receipt:
+    post:
+      tags: [ suite ]
+      summary: 机器仅查询已知受理回执
+      description: 仅登记Studio peer的同eventId/digest最小回执。禁止Cookie及actor header，不首次投递，不授予用户业务写权限。
+      security:
+        - suitePeerKey: []
+          suitePeerSignature: []
+      parameters:
+        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","additionalProperties":false,"required":["eventId","digest"],"properties":{"eventId":{"type":"string"},"digest":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /pose-library/poses:
     get:
       tags: [ pose-library ]
@@ -3262,6 +3753,2453 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+  /admin/ecommerce/categories:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /admin/ecommerce/categories
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /admin/ecommerce/skills:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /admin/ecommerce/skills
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/actions/preview:
+    post:
+      tags: [drama]
+      summary: 免费读取局部制作的实际请求报价、依赖与影响
+      description: 免费读取实际动作范围、依赖与影响，不创建命令、Job、Task或预算占用。执行继续原动作路由。生成动作需要顶层读取版本；五种纯保存把版本放在input.edit的原DTO内，不需要活跃预算。文字和待定依赖为partial；原请求恢复为not_applicable，不将其解释为原请求免费；明确不生成的新操作才可返回no_generation=0。
+      parameters:
+        - $ref: "#/components/parameters/StudioDramaContract"
+        - in: path
+          name: id
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, target, input, dispatchPolicy]
+              properties:
+                operation: {type: string, enum: [segment.generate, cast.regenerate, segment.prompts, episode.rewrite, segment.adopt, media.release, retry_failed, cast.regenerate_all, segment.edit, shot.edit, chapter.edit, cast.edit, settings.edit]}
+                target: {type: object, additionalProperties: true}
+                input: {type: object, additionalProperties: true}
+                expectedProductionRevision: {type: integer, minimum: 0}
+                expectedEpisodeRevision: {type: integer, minimum: 0}
+                expectedRevision: {type: integer, minimum: 0}
+                expectedSegments:
+                  type: array
+                  items: {type: object, additionalProperties: true}
+                dispatchPolicy: {type: string, enum: [selected_only, resume_project]}
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_PAID_GENERATION and STUDIO_DRAMA_RUN_BUDGET_ENABLED
+  /dramas/commands/{commandId}:
+    get:
+      tags: [drama]
+      summary: 读取当前账号和付款空间的原短剧命令回执
+      description: 首次草稿创建未取得作品ID时也可查询；不创建模型任务或预算池。
+      parameters:
+        - in: path
+          name: commandId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: projectId
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS
+  /dramas/settings-presets:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/settings-presets
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/settings-presets
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/settings-presets/recommended:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/settings-presets/recommended
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/asset-schemes:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/asset-schemes
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/models:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/models
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/cast:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/cast
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/impact:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/cast/{castId}/impact
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/canvas:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/canvas
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/chapters:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/chapters
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/chapters/{chapterId}:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/chapters/{chapterId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: chapterId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/chapters/{chapterId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: chapterId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/jobs:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/jobs
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/jobs/{jobId}:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/jobs/{jobId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/run-budget:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/run-budget
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/episodes/{episodeId}:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/episodes/{episodeId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/episodes/{episodeId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/{id}/episodes/{episodeId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/takes:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/takes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/draft:
+    get:
+      tags:
+        - drama
+      summary: 原生创作操作 GET /dramas/{id}/draft
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/draft
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /style-profiles:
+    get:
+      tags:
+        - projects
+      summary: 原生创作操作 GET /style-profiles
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - projects
+      summary: 原生创作操作 POST /style-profiles
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /settings/prompt-templates:
+    get:
+      tags:
+        - projects
+      summary: 原生创作操作 GET /settings/prompt-templates
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+  /ecommerce/projects:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/projects
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    post:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 POST /ecommerce/projects
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 DELETE /ecommerce/projects
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /ecommerce/projects/{id}:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/projects/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    put:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 PUT /ecommerce/projects/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/projects/{id}/rounds:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/projects/{id}/rounds
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /ecommerce/knowledge/orchestration:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/knowledge/orchestration
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    put:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 PUT /ecommerce/knowledge/orchestration
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/knowledge/stats:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/knowledge/stats
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /ecommerce/knowledge/entries:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/knowledge/entries
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /ecommerce/agent-setting:
+    get:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 GET /ecommerce/agent-setting
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /characters:
+    get:
+      tags:
+        - projects
+      summary: 原生创作操作 GET /characters
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - projects
+      summary: 原生创作操作 POST /characters
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /characters/{assetId}:
+    get:
+      tags:
+        - projects
+      summary: 原生创作操作 GET /characters/{assetId}
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      tags:
+        - projects
+      summary: 原生创作操作 PATCH /characters/{assetId}
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /voice-profiles:
+    get:
+      tags:
+        - projects
+      summary: 原生创作操作 GET /voice-profiles
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+  /dramas/settings-presets/{presetId}:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/settings-presets/{presetId}
+      parameters:
+        - in: path
+          name: presetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/settings-presets/{presetId}
+      parameters:
+        - in: path
+          name: presetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/episodes/{episodeId}/segments/{index}:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/episodes/{episodeId}/segments/{index}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: index
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/settings:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/settings
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/shots/{shotId}:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/shots/{shotId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: shotId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/{id}/shots/{shotId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: shotId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /dramas/{id}/cast/{castId}:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/cast/{castId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/looks/{lookId}:
+    patch:
+      tags:
+        - drama
+      summary: 原生创作操作 PATCH /dramas/{id}/looks/{lookId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lookId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/{id}/looks/{lookId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lookId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+  /style-profiles/{id}:
+    patch:
+      tags:
+        - projects
+      summary: 原生创作操作 PATCH /style-profiles/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - projects
+      summary: 原生创作操作 DELETE /style-profiles/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+  /style-profiles/{id}/favorite:
+    patch:
+      tags:
+        - projects
+      summary: 原生创作操作 PATCH /style-profiles/{id}/favorite
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /settings/prompt-templates/{operation}:
+    patch:
+      tags:
+        - projects
+      summary: 原生创作操作 PATCH /settings/prompt-templates/{operation}
+      parameters:
+        - in: path
+          name: operation
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+    delete:
+      tags:
+        - projects
+      summary: 原生创作操作 DELETE /settings/prompt-templates/{operation}
+      parameters:
+        - in: path
+          name: operation
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+  /ecommerce/knowledge/sources/{id}:
+    patch:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 PATCH /ecommerce/knowledge/sources/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/knowledge/entries/{id}/review:
+    patch:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 PATCH /ecommerce/knowledge/entries/{id}/review
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/projects/{id}/rounds/{roundId}/images/{imageId}:
+    patch:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 PATCH /ecommerce/projects/{id}/rounds/{roundId}/images/{imageId}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: roundId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: imageId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/estimate:
+    post:
+      tags:
+        - drama
+      summary: 预估短剧制作数量与费用
+      description: >-
+        免费读取 Platform 当前价格并估算制作数量、minMicrocredits、maxMicrocredits、sampleMicrocredits。
+        priced=false 表示无法完整估价；note 说明缺价原因或文本用量、无参考媒体样本等假设。
+        不签发执行、不创建生成任务、不预占费用；不会修改已有作品预算或生成参数。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/segments/generate:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/segments/generate
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/segments/{index}/prompt-rewrite:
+    post:
+      tags: [drama]
+      summary: 在原整剧预算中生成本段提示词候选
+      description: 不修改有效提示词。返回jobId和原命令回执，通过现有Job详情读取候选，采用时PATCH片段携candidateJobId与读取版本。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string}
+        - in: path
+          name: episodeId
+          required: true
+          schema: {type: string}
+        - in: path
+          name: index
+          required: true
+          schema: {type: integer, minimum: 0}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commandId, expectedSegmentId, expectedRevision, currentPrompt, instruction, model, dispatchPolicy]
+              properties:
+                commandId: {type: string}
+                expectedSegmentId: {type: string}
+                expectedRevision: {type: integer, minimum: 0}
+                currentPrompt: {type: string, maxLength: 12000}
+                instruction: {type: string, maxLength: 2000}
+                model: {type: object, additionalProperties: true}
+                dispatchPolicy: {type: string, enum: [selected_only]}
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_PAID_GENERATION and STUDIO_DRAMA_RUN_BUDGET_ENABLED
+  /dramas/{id}/episodes/{episodeId}/segments/prompts:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/segments/prompts
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/segments/{index}/reprocess:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/segments/{index}/reprocess
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: index
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/rewrite:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/rewrite
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/rescript:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/rescript
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/jianying-draft:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/jianying-draft
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ZIP archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/jianying-draft/preview:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/jianying-draft/preview
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/approve:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/approve
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/import:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast/import
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/regenerate-all:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast/regenerate-all
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/image-prompt:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast/{castId}/image-prompt
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/looks:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast/{castId}/looks
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/regenerate:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/cast/{castId}/regenerate
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/canvas-assets:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/canvas-assets
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/chapters/produce:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/chapters/produce
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/retry-failed:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/retry-failed
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/retry-failed/{scope}:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/retry-failed/{scope}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: scope
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/regenerate-truncated-bible:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/regenerate-truncated-bible
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/start:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/start
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/shots/{shotId}/insert:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/shots/{shotId}/insert
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: shotId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/jobs/{jobId}/cancel:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/jobs/{jobId}/cancel
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/pause:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/pause
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/media/release:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/media/release
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/asset-package:
+    post:
+      tags:
+        - drama
+      summary: 原生创作操作 POST /dramas/{id}/asset-package
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ZIP archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: true
+  /style-profiles/{id}/use:
+    post:
+      tags:
+        - projects
+      summary: 原生创作操作 POST /style-profiles/{id}/use
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/projects/{id}/rounds-convert:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 POST /ecommerce/projects/{id}/rounds-convert
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/creative-directions/{id}/select:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 POST /ecommerce/creative-directions/{id}/select
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/skills/prompt:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 POST /ecommerce/skills/prompt
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /ecommerce/knowledge/sync:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生创作操作 POST /ecommerce/knowledge/sync
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/voice:
+    delete:
+      tags:
+        - drama
+      summary: 原生创作操作 DELETE /dramas/{id}/cast/{castId}/voice
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/cast/{castId}/voice
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /characters/{assetId}/voice:
+    delete:
+      tags:
+        - projects
+      summary: 原生创作操作 DELETE /characters/{assetId}/voice
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      tags:
+        - projects
+      summary: 原生创作操作 PUT /characters/{assetId}/voice
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/segments/{index}/current-take:
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/episodes/{episodeId}/segments/{index}/current-take
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: index
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/segments/{index}/video:
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/episodes/{episodeId}/segments/{index}/video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: index
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/episodes/{episodeId}/final:
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/episodes/{episodeId}/final
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: episodeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /dramas/{id}/cast/{castId}/image:
+    put:
+      tags:
+        - drama
+      summary: 原生创作操作 PUT /dramas/{id}/cast/{castId}/image
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: castId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
+        STUDIO_NATIVE_PAID_GENERATION
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /characters/{assetId}/representations:
+    put:
+      tags:
+        - projects
+      summary: 原生创作操作 PUT /characters/{assetId}/representations
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /admin/ecommerce/skills/{id}:
+    patch:
+      tags:
+        - ecommerce
+      summary: 原生电商技能管理 PATCH /admin/ecommerce/skills/{id}
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /admin/ecommerce/skills/{id}/name:
+    patch:
+      tags:
+        - ecommerce
+      summary: 原生电商技能管理 PATCH /admin/ecommerce/skills/{id}/name
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /admin/ecommerce/skills/install:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生电商技能管理 POST /admin/ecommerce/skills/install
+      parameters: []
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+  /admin/ecommerce/skills/install/github:
+    post:
+      tags:
+        - ecommerce
+      summary: 原生电商技能管理 POST /admin/ecommerce/skills/install/github
+      parameters: []
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /agent/memories/export:
+    get:
+      tags:
+        - agent
+      summary: 原生资料与诊断 GET /agent/memories/export
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+  /diagnostics/preview:
+    post:
+      tags:
+        - agent
+      summary: 原生资料与诊断 POST /diagnostics/preview
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+  /diagnostics/export:
+    post:
+      tags:
+        - agent
+      summary: 原生资料与诊断 POST /diagnostics/export
+      responses:
+        "200":
+          description: ZIP diagnostic archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
 components:
   parameters:
     TeamCanvasWorkspace:
@@ -3295,6 +6233,14 @@ components:
         type: string
         enum:
           - platform-id-v1
+    StudioDramaContract:
+      name: X-Studio-Drama-Contract
+      in: header
+      required: false
+      description: 1表示采用当前动作的版本与原命令恢复合同；实际开放动作以features.dramaEditor的逐动作列表为准。未知版本409，未支持操作501，不静默降级。
+      schema:
+        type: string
+        enum: ["1"]
     StudioActorID:
       name: X-Studio-Actor-ID
       in: header
@@ -3304,12 +6250,26 @@ components:
         pattern: ^[1-9][0-9]*$
       description: 发起动作时的 Platform 用户 ID，必须与当前会话一致
   securitySchemes:
+    suitePeerKey:
+      type: apiKey
+      in: header
+      name: X-Suite-Key
+      description: 当前环境精确登记的服务调用方；不能替代用户权限。
+    suitePeerSignature:
+      type: apiKey
+      in: header
+      name: X-Suite-Signature
+      description: HMAC绑定方法、精确路由、请求正文和会话头，另校验Host/Origin、时间窗与Redis唯一nonce。
     sessionCookie:
       type: apiKey
       in: header
       name: Cookie
       description: 浏览器携带 Platform 签发的 HttpOnly 会话 Cookie，Studio 原样交给 Platform 校验。
   schemas:
+    SuiteProjectRef: {"type":"object","additionalProperties":false,"required":["ownerProduct","workspaceId","projectId"],"properties":{"ownerProduct":{"type":"string","enum":["studio","drama","commerce"]},"workspaceId":{"type":"string"},"projectId":{"type":"string"}}}
+    SuiteSlotTarget: {"type":"object","additionalProperties":false,"required":["project","slotId"],"properties":{"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"slotId":{"type":"string","enum":["still","main-image"]},"episodeId":{"type":"string"},"shotId":{"type":"string"},"targetProductId":{"type":"string"},"targetSkuId":{"type":"string"}}}
+    SuiteBaseline: {"type":"object","additionalProperties":false,"required":["sourceRevision","slotRevision"],"properties":{"sourceRevision":{"type":"integer","minimum":1},"slotRevision":{"type":"integer","minimum":0},"factsDigest":{"type":"string"}}}
+    SuiteFixedMedia: {"type":"object","additionalProperties":false,"required":["assetId","versionId","fileId","sha256"],"properties":{"assetId":{"type":"string"},"versionId":{"type":"string"},"fileId":{"type":"string"},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}
     ThinkingRequest:
       type: string
       enum: [ "", auto, deep, off, minimal, low, medium, high, max ]
@@ -3501,6 +6461,9 @@ components:
               type: string
               enum:
                 - invalid_argument
+                - suite_source_unavailable
+                - suite_target_unavailable
+                - suite_main_canvas_protected
                 - unauthorized
                 - forbidden
                 - not_found

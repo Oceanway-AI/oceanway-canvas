@@ -1,13 +1,22 @@
 import { getDramaCanvas, registerDramaCanvasAssets } from "@/services/api/drama";
-import { createCanvasProjectWithRemoteSync, loadAssetsForUse, localSavedRemotePendingMessage, saveRemoteUserDataNow } from "@/services/user-data-sync";
+import { loadAssetsForUse, localSavedRemotePendingMessage, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { ensureWorkspaceProjectMainCanvas } from "@/services/api/workspace-projects";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 
-// 短剧 ↔ 精修画布的副作用：找到或新建作品的精修画布、拼跳转地址、为投送的媒体登记素材记录。
+// 短剧与同库画布：打开项目主画布、保留内容定位、登记投送媒体的素材引用。
 
 export const DRAMA_CANVAS_PARAM = "drama";
 export const DRAMA_CANVAS_FOCUS_PARAM = "dramaFocus";
+export const DRAMA_CANVAS_EDITOR_PARAM = "dramaEditor";
+export type DramaCanvasEditor = "canvas" | "previs" | "timeline";
 
-/** 从制作台跳到画布时要投送或定位的对象；cut 表示把这一集的剪辑载入画布时间线。 */
+export function parseDramaCanvasEditor(value: string | null | undefined): DramaCanvasEditor | null {
+    if (!value || value === "canvas") return "canvas";
+    return value === "previs" || value === "timeline" ? value : null;
+}
+
+/** 从制作台跳到画布时要投送或定位的对象。 */
 export type DramaCanvasFocus = { kind: "cast"; castId: string } | { kind: "segment"; episodeId: string; segmentIndex: number } | { kind: "episode"; episodeId: string } | { kind: "final"; episodeId: string } | { kind: "cut"; episodeId: string };
 
 export function encodeDramaCanvasFocus(focus: DramaCanvasFocus) {
@@ -33,28 +42,30 @@ export function parseDramaCanvasFocus(value: string | null | undefined): DramaCa
     return null;
 }
 
-/** 作品的精修画布：服务端最近使用的关联画布，其次是本机尚未同步的关联画布，都没有时新建。 */
+/** 读取作品主画布；尚未创建时，由服务端显式命令原子地打开或创建。 */
 export async function resolveDramaCanvas(drama: { id: string; name: string }) {
-    const { canvasId } = await getDramaCanvas(drama.id);
+    const session = captureUserSession();
+    assertCurrentUserSession(session);
+    const { canvasId } = await getDramaCanvas(drama.id, session.signal);
+    assertCurrentUserSession(session);
     if (canvasId) return canvasId;
-    const local = useCanvasStore
-        .getState()
-        .projects.filter((project) => project.projectId === drama.id)
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
-    if (local) return local.id;
-    const created = await createCanvasProjectWithRemoteSync(`${drama.name} · 精修画布`, drama.id);
-    if (created.syncError) console.warn("精修画布已在本机创建，云端保存稍后重试", created.syncError);
+    const created = await ensureWorkspaceProjectMainCanvas(drama.id, session.signal);
+    assertCurrentUserSession(session);
+    if (!created.id || created.projectId !== drama.id) throw new Error("作品主画布信息不匹配，请重新打开");
     return created.id;
 }
 
-export function dramaCanvasPath(canvasId: string, dramaId: string, focus?: DramaCanvasFocus) {
+export function dramaCanvasPath(canvasId: string, dramaId: string, focus?: DramaCanvasFocus, editor: DramaCanvasEditor = "canvas") {
+    if (editor !== "canvas" && focus?.kind !== "segment") throw new Error("请选择需要精修的剧情段");
     const params = new URLSearchParams({ [DRAMA_CANVAS_PARAM]: dramaId });
     if (focus) params.set(DRAMA_CANVAS_FOCUS_PARAM, encodeDramaCanvasFocus(focus));
+    if (editor !== "canvas") params.set(DRAMA_CANVAS_EDITOR_PARAM, editor);
     return `/canvas/${encodeURIComponent(canvasId)}?${params.toString()}`;
 }
 
-export async function openDramaCanvasPath(drama: { id: string; name: string }, focus?: DramaCanvasFocus) {
-    return dramaCanvasPath(await resolveDramaCanvas(drama), drama.id, focus);
+export async function openDramaCanvasPath(drama: { id: string; name: string }, focus?: DramaCanvasFocus, editor: DramaCanvasEditor = "canvas") {
+    if (editor !== "canvas" && focus?.kind !== "segment") throw new Error("请选择需要精修的剧情段");
+    return dramaCanvasPath(await resolveDramaCanvas(drama), drama.id, focus, editor);
 }
 
 export type DramaCanvasAssetItem = { resourceId: string; title?: string; category?: string };

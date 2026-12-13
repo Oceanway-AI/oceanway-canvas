@@ -71,6 +71,10 @@ func (r *Repository) WithContext(ctx context.Context) *Repository {
 	return &copy
 }
 
+func (r *Repository) Context() context.Context {
+	return r.db.Statement.Context
+}
+
 // Transaction exposes a repository scoped to one database transaction. Domain
 // services use it when a canvas mutation and its receipt must commit together.
 func (r *Repository) Transaction(fn func(*Repository) error) error {

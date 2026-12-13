@@ -1,0 +1,237 @@
+/* Adapt original discovery styles to the scoped OAC product host. */
+.drama-product-root .discovery-home {
+    --ow-type-micro-size: 10px;
+    --ow-type-caption-size: 12px;
+    --ow-type-ui-size: 13px;
+    --ow-type-body-size: 14px;
+    --ow-type-object-size: 16px;
+    --ow-type-section-size: 18px;
+    --ow-type-title-size: 24px;
+    --film-white: #ffffff;
+    --film-black: #0b0b0b;
+    --film-preview-bg: var(--pw-bg);
+    --film-dialog-shadow: var(--post-shadow-dialog);
+    width: 100%;
+}
+
+.drama-product-root .post-discovery-entry {
+    padding: 12px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+}
+.drama-product-root .post-discovery-heading {
+    padding-bottom: 24px;
+}
+.drama-product-root .post-discovery-heading h1 {
+    font-size: 32px;
+    color: var(--pw-text);
+    background: none;
+    letter-spacing: 0;
+}
+.drama-product-root .post-discovery-heading .discovery-tagline {
+    font-size: 16px;
+}
+.drama-product-root .post-discovery-home .discovery-quick-actions {
+    border: 0;
+    border-radius: 0;
+    gap: 12px;
+    background: none;
+}
+.drama-product-root .post-discovery-home .discovery-quick-card {
+    border: 1px solid var(--pw-line);
+    border-radius: var(--post-radius-control);
+}
+.drama-product-root .discovery-quick-card::after {
+    display: none;
+}
+.drama-product-root .discovery-quick-copy strong,
+.drama-product-root .discovery-section-tabs button,
+.drama-product-root .post-discovery-caption > span,
+.drama-product-root .discovery-preview-info h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.drama-product-root .post-discovery-home .discovery-quick-card > img {
+    opacity: 1;
+    filter: none;
+}
+.drama-product-root .discovery-quick-arrow {
+    display: none;
+}
+.drama-product-root .post-discovery-home .discovery-carousel-stage {
+    height: 220px;
+}
+.drama-product-root .discovery-slide img {
+    object-fit: cover;
+}
+.drama-product-root .discovery-slide:not(.discovery-slide-center) img {
+    object-fit: cover;
+}
+.drama-product-root .discovery-categories {
+    min-width: 0;
+}
+.drama-product-root .discovery-categories button {
+    min-height: 34px;
+}
+.drama-product-root .discovery-search svg {
+    flex-shrink: 0;
+}
+.drama-product-root .discovery-search input {
+    appearance: none;
+    box-shadow: none;
+}
+.drama-product-root .discovery-search input::-webkit-search-cancel-button {
+    display: none;
+}
+.drama-product-root .discovery-search input:focus-visible {
+    outline: none;
+}
+.drama-product-root .discovery-search:focus-within {
+    outline: 2px solid var(--pw-accent);
+    outline-offset: 3px;
+}
+.drama-product-root .discovery-work-cover > img {
+    object-fit: contain;
+}
+.drama-product-root .discovery-work-card:focus-visible {
+    border-radius: var(--post-radius-control);
+}
+.drama-product-root .discovery-work-card > strong {
+    margin-top: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    min-height: 44px;
+}
+.drama-product-root .discovery-banner-copy {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 22px;
+    text-align: left;
+    color: var(--film-white);
+    background: linear-gradient(0deg, #000b, transparent 85%);
+}
+.drama-product-root .discovery-banner-copy small {
+    font-size: 11px;
+}
+.drama-product-root .discovery-banner-copy strong {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.drama-product-root .discovery-banner-copy > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+}
+.drama-product-root .discovery-slide:not(.discovery-slide-center) .discovery-banner-copy strong {
+    font-size: 17px;
+}
+@media (max-width: 680px) {
+    .drama-product-root .discovery-banner-copy {
+        padding: 12px;
+        gap: 4px;
+    }
+    .drama-product-root .discovery-banner-copy strong {
+        font-size: 18px;
+    }
+    .drama-product-root .discovery-slide:not(.discovery-slide-center) .discovery-banner-copy {
+        display: none;
+    }
+    .drama-product-root .discovery-banner-copy small,
+    .drama-product-root .discovery-banner-copy > span {
+        font-size: 10px;
+    }
+}
+.drama-product-root .discovery-empty h2 {
+    font-size: 18px;
+    font-weight: 500;
+}
+.drama-product-root .discovery-empty p {
+    font-size: 13px;
+}
+.drama-product-root .discovery-preview {
+    overscroll-behavior: contain;
+}
+.drama-product-root .discovery-preview-info {
+    min-width: 0;
+}
+.drama-product-root .discovery-preview-info h2 {
+    overflow-wrap: anywhere;
+}
+.drama-product-root .discovery-preview-actions {
+    flex-wrap: wrap;
+}
+.drama-product-root .drama-discovery-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 8px 14px;
+    font-size: 12px;
+    border: 1px solid var(--pw-line);
+    border-radius: var(--post-radius-control);
+    background: var(--pw-raised);
+    color: var(--pw-text);
+}
+.drama-product-root .drama-discovery-button.is-primary {
+    color: var(--post-action-primary-text);
+    background: var(--post-action-primary-bg);
+}
+.drama-product-root .drama-discovery-button:hover {
+    border-color: var(--post-control-hover);
+}
+
+@media (min-width: 1600px) {
+    .drama-product-root .post-discovery-home .discovery-carousel-stage {
+        height: 250px;
+    }
+}
+@media (max-width: 1050px) {
+    .drama-product-root .discovery-categories {
+        max-width: 100%;
+    }
+}
+@media (max-width: 680px) {
+    .drama-product-root .post-discovery-entry {
+        padding: 0;
+    }
+    .drama-product-root .post-discovery-heading {
+        padding-bottom: 18px;
+    }
+    .drama-product-root .post-discovery-heading h1 {
+        font-size: 26px;
+    }
+    .drama-product-root .post-discovery-heading .discovery-tagline {
+        font-size: 14px;
+    }
+    .drama-product-root .post-discovery-home .discovery-quick-card {
+        min-height: 92px;
+        padding: 12px;
+    }
+    .drama-product-root .post-discovery-home .discovery-quick-card > img {
+        opacity: 0.55;
+    }
+    .drama-product-root .post-discovery-home .discovery-carousel-stage {
+        height: 150px;
+    }
+    .drama-product-root .discovery-work-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .drama-product-root .discovery-preview-info .discovery-preview-description {
+        max-height: none;
+    }
+}

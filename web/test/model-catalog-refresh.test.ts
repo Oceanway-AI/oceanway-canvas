@@ -214,6 +214,43 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         expect(requests).toBe(3);
     });
 
+    test("a live first page can reuse summary continuations only for the same revision and session", async () => {
+        const context = { userId: "43", workspaceId: "personal-43", workspaceKind: "personal" as const, workspaceName: "", membershipGeneration: 0, supported: true, pickerSession: "first-session" };
+        useUserStore.setState({ user: user("43"), workspaceContext: context });
+        let revision = "r1";
+        const cursors: (string | undefined)[] = [];
+        loadCatalog = async (cursor) => {
+            cursors.push(cursor);
+            const page = cursor ? mediaCatalog("video-" + revision) : textCatalog("first");
+            page.channels[0].id = "oceanway-platform";
+            return { ...page, catalogRevision: revision, hasMore: !cursor, nextCursor: cursor ? "" : "next" };
+        };
+        const visit = async () => {
+            await refreshSystemChannels();
+            await loadRemainingModelCatalog();
+        };
+        try {
+            await visit();
+            await visit();
+            expect(cursors).toEqual([undefined, "next", undefined]);
+            expect(modelNames()).toContain("video-r1");
+            revision = "r2";
+            await visit();
+            expect(modelNames()).not.toContain("video-r1");
+            expect(modelNames()).toContain("video-r2");
+            useUserStore.setState({ workspaceContext: { ...context, pickerSession: "different-session" } });
+            await visit();
+            expect(cursors.slice(3)).toEqual([undefined, "next", undefined, "next"]);
+            loadCatalog = async () => {
+                throw new Error("no longer authorized");
+            };
+            await expect(visit()).rejects.toThrow();
+            expect(modelNames()).not.toContain("video-r2");
+        } finally {
+            useUserStore.setState({ workspaceContext: null });
+        }
+    });
+
     test("model detail requests coalesce and stay out of browser persistence", async () => {
         loadCatalog = async () => mediaCatalog("video-model");
         await refreshSystemChannels();

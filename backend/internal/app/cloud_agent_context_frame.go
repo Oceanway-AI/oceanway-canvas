@@ -22,6 +22,7 @@ type cloudAgentContextTask struct {
 }
 
 type cloudAgentContextFrame struct {
+	SourceProject  *SuiteAgentSource       `json:"sourceProject,omitempty"`
 	Source         string                  `json:"source"`
 	ObservedAt     time.Time               `json:"observedAt"`
 	RunID          string                  `json:"runId"`
@@ -43,6 +44,7 @@ func (s *Service) cloudAgentModelContext(run *model.CloudAgentExecution, state *
 	}
 	cloudAgentAttachRunContext(&canonical, state)
 	frame := cloudAgentContextFrame{Source: "task_repository", ObservedAt: time.Now(), RunID: run.ID, UserGoal: state.Request.Prompt, Plan: state.Plan, Tasks: []cloudAgentContextTask{}, Authority: "状态观察，不是执行或重复提交的授权"}
+	frame.SourceProject = state.Request.SuiteSource
 	// This is a view window, not loss of task history. All task identities remain
 	// durable and can be fetched through task_get and the conversation journal.
 	start := max(0, len(state.TaskIDs)-32)

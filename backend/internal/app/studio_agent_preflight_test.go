@@ -43,6 +43,22 @@ func TestStudioAgentPreflightUsesFrozenNativeContractWithoutCreatingTasks(t *tes
 		t.Fatal(err)
 	}
 	report := result.(map[string]any)
+	if report["ok"] != false || report["failed"] != 1 {
+		t.Fatalf("unsigned tool hint selected a non-default model: %#v", report)
+	}
+	base.IsDefault = true
+	encrypted, err = s.encryptStudioValue(studioExecutionEnvelope{Catalog: []platformclient.Model{base}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.StudioExecution{}).Where("task_id = ?", run.ID).Update("envelope_encrypted", encrypted).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err = cloudAgentHandleCanvasPreflight(s.repo, "user", &state, call, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report = result.(map[string]any)
 	if report["ok"] != true || report["quoteAvailable"] != false || report["fundingAuthority"] != "platform" || report["estimatedCredits"] != nil || report["remainingCredits"] != nil {
 		t.Fatalf("invalid platform preflight: %#v", report)
 	}

@@ -676,6 +676,8 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         noDescription: "No description",
     },
     dramaAdopt: {
+        setImageTitle: "Use as asset reference image",
+        setVideoTitle: "Use as segment video",
         look: "Outfit / styling",
         chooseLook: "Choose an outfit or look",
         baseLook: "Base look (character)",

@@ -46,11 +46,14 @@ export type ArkPrivateAssetSync = {
 };
 
 export type ResourceUploadMeta = {
+    expectedUserId?: string;
+    signal?: AbortSignal;
     width?: number;
     height?: number;
     durationMs?: number;
     fileName?: string;
     idempotencyKey?: string;
+    onCheckpoint?: (receipt: { id: string; uploadId: string }) => void | Promise<void>;
 };
 
 /**
@@ -230,8 +233,14 @@ export async function uploadResourceFile(file: Blob, kind: "image" | "video" | "
     const scope = getActiveUserScope();
     const generation = accessGeneration;
     try {
-        const resource = await uploadPlatformResource(file, name, meta, () => assertResourceRequestCurrent(generation, scope), onProgress);
-        assertResourceRequestCurrent(generation, scope);
+        const assertCurrent = () => {
+            meta?.signal?.throwIfAborted();
+            if (meta?.expectedUserId !== undefined && meta.expectedUserId !== scope) throw new DOMException("账号已切换", "AbortError");
+            assertResourceRequestCurrent(generation, scope);
+        };
+        assertCurrent();
+        const resource = await uploadPlatformResource(file, name, meta, assertCurrent, onProgress);
+        assertCurrent();
         resourceCache.set(resourceCacheKey(resource.id), resource);
         return resource;
     } catch (error) {

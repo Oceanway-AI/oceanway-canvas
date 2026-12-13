@@ -37,6 +37,17 @@ describe("bounded image geometry", () => {
         expect(fitNodeSize(900, 1600).width).toBe(420); // Existing video policy stays separate.
     });
 
+    test("reopening an idle image edit preserves its saved frame independently of the requested output ratio", () => {
+        const node = {
+            ...imageNode(),
+            position: { x: 7008, y: 1338.5 },
+            width: 720,
+            height: 405,
+            metadata: { generationMode: "image" as const, generationType: "edit" as const, status: "idle" as const, size: "1:1" },
+        };
+        expect(ensureMediaNodeMinimumSize(node)).toBe(node);
+    });
+
     for (const property of ["manualSize", "locked", "freeResize"] as const) {
         test(`${property} geometry survives reopening even below old minimum`, () => {
             const node = { ...imageNode(), width: 60, height: 100, metadata: { ...imageNode().metadata, [property]: true } };

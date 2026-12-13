@@ -13,17 +13,34 @@ import (
 // NewFromEnv never selects local authentication or a supplier fallback.
 // The injected getter permits tests without reading developer credentials.
 func NewFromEnv(getenv func(string) string) (*platformclient.Client, error) {
+	config, err := clientConfigFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	return platformclient.NewClient(config)
+}
+
+func clientConfigFromEnv(getenv func(string) string) (platformclient.Config, error) {
+	product := strings.TrimSpace(getenv("STUDIO_PLATFORM_PRODUCT"))
+	if product == "" {
+		product = "studio"
+	}
+	switch product {
+	case "studio", "drama", "commerce":
+	default:
+		return platformclient.Config{}, errors.New("STUDIO_PLATFORM_PRODUCT must be studio, drama or commerce")
+	}
 	origin := strings.TrimSpace(getenv("STUDIO_PLATFORM_ORIGIN"))
 	key := getenv("STUDIO_PLATFORM_PRODUCT_KEY")
 	hosts := splitList(getenv("STUDIO_PLATFORM_SESSION_HOSTS"))
 	origins := splitList(getenv("STUDIO_PLATFORM_ALLOWED_ORIGINS"))
 	if origin == "" || strings.TrimSpace(key) == "" || len(hosts) == 0 || len(origins) == 0 {
-		return nil, errors.New("Studio Platform configuration requires origin, product key, session hosts and allowed origins")
+		return platformclient.Config{}, errors.New("Studio Platform configuration requires origin, product key, session hosts and allowed origins")
 	}
-	return platformclient.NewClient(platformclient.Config{
-		Origin: origin, Product: "studio", ProductKey: key,
+	return platformclient.Config{
+		Origin: origin, Product: product, ProductKey: key,
 		AllowedSessionHosts: hosts, AllowedOrigins: origins,
-	})
+	}, nil
 }
 
 // Session uses the actual inbound authority and preserves a missing Origin.

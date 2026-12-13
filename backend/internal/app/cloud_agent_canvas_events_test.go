@@ -320,7 +320,7 @@ func TestCloudAgentMediaPolicyAllowsDefaultsWithoutBypassingApproval(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"安全默认", "一次性询问", "`request_approval` 由界面审批生成操作", "`auto` 自动提交图片和视频", "不得自动重提"} {
+	for _, text := range []string{"用户接受默认时不反复询问", "必要的创作缺项一次问清", "`request_approval` 由界面审批", "`auto` 自动提交图片和视频", "不得自动重提"} {
 		if !strings.Contains(system.Text, text) {
 			t.Fatalf("media policy lost %q", text)
 		}

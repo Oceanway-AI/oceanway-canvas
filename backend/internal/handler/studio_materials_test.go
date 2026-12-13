@@ -62,6 +62,10 @@ func TestStudioReadoptsMaterialAfterClearedLocalReference(t *testing.T) {
 		}
 	}
 	body := `{"assetId":"asset_1","versionId":"version_1"}`
+	f.request(t, "POST", "/api/resources/adopt", "platform_session=alice", `{"assetId":"asset_1","versionId":"version_1","fileId":"wrong-file","sha256":"`+strings.Repeat("a", 64)+`"}`, 409)
+	if len(commands) != 0 {
+		t.Fatal("mismatched file identity created a binding")
+	}
 	f.request(t, "POST", "/api/resources/adopt", "platform_session=alice", body, 503)
 	f.request(t, "POST", "/api/resources/adopt", "platform_session=alice", body, 200)
 	if len(commands) != 1 {

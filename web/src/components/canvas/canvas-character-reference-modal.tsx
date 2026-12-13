@@ -12,28 +12,13 @@ import { bindCharacterVoice, getCharacter, replaceCharacterRepresentations, unbi
 import type { CanvasNodeData } from "@/types/canvas";
 
 type Tab = "profile" | "visual" | "voice";
-type FieldKey = "role" | "aliases" | "appearance" | "physique" | "clothing" | "personality" | "props" | "consistencyPrompt" | "multiViewPrompt" | "voiceLanguage" | "voiceAge" | "voiceTimbre";
+type FieldKey = "role" | "aliases" | "description" | "appearance" | "physique" | "clothing" | "personality" | "props" | "consistencyPrompt" | "multiViewPrompt" | "voiceLanguage" | "voiceAge" | "voiceTimbre";
 type Drafts = Record<FieldKey | "name", string>;
 
 const FIELD_GROUPS: Array<{ id: "identity" | "appearance" | "voice"; fields: Array<{ key: FieldKey; wide?: boolean }> }> = [
-    { id: "identity", fields: [
-        { key: "role" },
-        { key: "aliases" },
-        { key: "personality", wide: true },
-    ] },
-    { id: "appearance", fields: [
-        { key: "appearance", wide: true },
-        { key: "physique" },
-        { key: "clothing" },
-        { key: "props", wide: true },
-        { key: "consistencyPrompt", wide: true },
-        { key: "multiViewPrompt", wide: true },
-    ] },
-    { id: "voice", fields: [
-        { key: "voiceLanguage" },
-        { key: "voiceAge" },
-        { key: "voiceTimbre", wide: true },
-    ] },
+    { id: "identity", fields: [{ key: "role" }, { key: "aliases" }, { key: "personality", wide: true }, { key: "description", wide: true }] },
+    { id: "appearance", fields: [{ key: "appearance", wide: true }, { key: "physique" }, { key: "clothing" }, { key: "props", wide: true }, { key: "consistencyPrompt", wide: true }, { key: "multiViewPrompt", wide: true }] },
+    { id: "voice", fields: [{ key: "voiceLanguage" }, { key: "voiceAge" }, { key: "voiceTimbre", wide: true }] },
 ];
 const FIELD_KEYS = FIELD_GROUPS.flatMap((group) => group.fields.map((field) => field.key));
 
@@ -69,24 +54,61 @@ export function CanvasCharacterReferenceModal({ node, canvasNodes, open, onClose
     );
 }
 
-function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: CanvasNodeData; assetId: string; canvasTitles: CanvasMediaTitles; onUpdated?: (detail: ProjectCharacterDetail) => void }) {
+export type NativeAssetEditorAPI = {
+    key: readonly unknown[];
+    load: () => Promise<ProjectCharacterDetail>;
+    save: (input: { name: string; definition: Record<string, unknown> }, baseline: ProjectCharacterDetail) => Promise<ProjectCharacterDetail>;
+    image: (resourceId: string, baseline: ProjectCharacterDetail) => Promise<ProjectCharacterDetail>;
+    voice: (resourceId: string, title: string, baseline: ProjectCharacterDetail) => Promise<ProjectCharacterDetail>;
+    unbindVoice: (baseline: ProjectCharacterDetail) => Promise<ProjectCharacterDetail>;
+};
+
+export function CharacterStudio({
+    node,
+    assetId,
+    canvasTitles,
+    onUpdated,
+    api,
+    category = "character",
+    isLook = false,
+    onDraft,
+}: {
+    node: CanvasNodeData;
+    assetId: string;
+    canvasTitles: CanvasMediaTitles;
+    onUpdated?: (detail: ProjectCharacterDetail) => void;
+    api?: NativeAssetEditorAPI;
+    category?: "character" | "environment" | "prop";
+    isLook?: boolean;
+    onDraft?: (draft: { dirty: boolean; save: () => Promise<void>; discard: () => void }) => void;
+}) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const queryClient = useQueryClient();
-    const detailQuery = useQuery({ queryKey: ["character-studio", assetId], queryFn: () => getCharacter(assetId) });
+    const queryKey = api?.key || ["character-studio", assetId];
+    const detailQuery = useQuery({ queryKey, queryFn: api?.load || (() => getCharacter(assetId)) });
     const detail = detailQuery.data;
     const metadata = node.metadata;
     const name = detail?.asset.title || metadata?.characterName || node.title || t("canvasA.characterNode.unnamed");
     const definition = detail?.character.definition || metadata?.characterDefinition || {};
     // 以序列化结果作依赖，避免每次渲染的新对象反复重置草稿。
     const definitionKey = JSON.stringify(definition);
-    const baseline = useMemo(() => draftsFrom(name, JSON.parse(definitionKey) as Record<string, unknown>), [name, definitionKey]);
+    const incoming = useMemo(() => draftsFrom(name, JSON.parse(definitionKey) as Record<string, unknown>), [name, definitionKey]);
+    const [baseline, setBaseline] = useState<Drafts>(incoming);
     const [drafts, setDrafts] = useState<Drafts>(baseline);
     const [tab, setTab] = useState<Tab>("profile");
     const [busyKey, setBusyKey] = useState("");
-    // 服务端数据到达或保存成功后，用新基线覆盖草稿。
-    useEffect(() => setDrafts(baseline), [baseline]);
+    const pendingSave = useRef<Promise<void> | null>(null);
+    const draftsRef = useRef(drafts);
+    draftsRef.current = drafts;
     const dirty = (Object.keys(baseline) as Array<keyof Drafts>).some((key) => baseline[key].trim() !== drafts[key].trim());
+    useEffect(() => {
+        if (!dirty) {
+            setBaseline(incoming);
+            setDrafts(incoming);
+        }
+    }, [incoming, dirty]);
+    const stale = dirty && JSON.stringify(incoming) !== JSON.stringify(baseline);
 
     const coverResourceId = detail ? coverOf(detail) : characterCoverResourceId(metadata?.characterCoverUrl);
     const cover = useCharacterCoverSrc(coverResourceId ? resourceFileUrl(coverResourceId) : undefined);
@@ -96,48 +118,128 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
     const voiceName = (voiceSampleId && canvasTitles.get(voiceSampleId)) || voice?.profile.name || metadata?.characterVoiceName || "";
 
     const commit = async (key: string, work: () => Promise<ProjectCharacterDetail>, success: string) => {
+        const submitted = JSON.stringify(draftsRef.current);
         setBusyKey(key);
         try {
             const next = await work();
-            queryClient.setQueryData(["character-studio", assetId], next);
+            queryClient.setQueryData(queryKey, next);
+            if (key === "profile") {
+                const saved = draftsFrom(next.asset.title, next.character.definition);
+                setBaseline(saved);
+                if (JSON.stringify(draftsRef.current) === submitted) setDrafts(saved);
+            }
             void queryClient.invalidateQueries({ queryKey: ["characters"] });
             onUpdated?.(next);
             message.success(success);
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("canvasA.characterStudio.saveFailed"));
+            throw error;
         } finally {
             setBusyKey("");
         }
     };
-    const bindImage = (resourceId: string) => commit(resourceId, () => replaceCharacterRepresentations(assetId, [{ role: "turnaround_sheet", resourceId }, { role: "primary", resourceId }]), t("canvasA.characterStudio.visualUpdated"));
-    const bindVoice = (resourceId: string, title: string) => commit(resourceId, () => bindCharacterVoice(assetId, { sampleResourceId: resourceId, voiceName: title }), t("canvasA.characterLibrary.voiceBound"));
-    const upload = (file: File, kind: "image" | "audio") => commit("upload", async () => {
-        const resource = await uploadResourceFile(file, kind, { fileName: file.name });
-        return kind === "image"
-            ? replaceCharacterRepresentations(assetId, [{ role: "turnaround_sheet", resourceId: resource.id }, { role: "primary", resourceId: resource.id }])
-            : bindCharacterVoice(assetId, { sampleResourceId: resource.id, voiceName: file.name.replace(/\.[^.]+$/, "") });
-    }, kind === "image" ? t("canvasA.characterStudio.visualUpdated") : t("canvasA.characterLibrary.voiceBound"));
-    const saveProfile = () => {
+    const bindImage = (resourceId: string) =>
+        commit(
+            resourceId,
+            () =>
+                api
+                    ? api.image(resourceId, detail!)
+                    : replaceCharacterRepresentations(assetId, [
+                          { role: "turnaround_sheet", resourceId },
+                          { role: "primary", resourceId },
+                      ]),
+            t("canvasA.characterStudio.visualUpdated"),
+        );
+    const bindVoice = (resourceId: string, title: string) =>
+        commit(resourceId, () => (api ? api.voice(resourceId, title, detail!) : bindCharacterVoice(assetId, { sampleResourceId: resourceId, voiceName: title })), t("canvasA.characterLibrary.voiceBound"));
+    const upload = (file: File, kind: "image" | "audio") =>
+        commit(
+            "upload",
+            async () => {
+                const resource = await uploadResourceFile(file, kind, { fileName: file.name });
+                return kind === "image"
+                    ? api
+                        ? api.image(resource.id, detail!)
+                        : replaceCharacterRepresentations(assetId, [
+                              { role: "turnaround_sheet", resourceId: resource.id },
+                              { role: "primary", resourceId: resource.id },
+                          ])
+                    : api
+                      ? api.voice(resource.id, file.name.replace(/\.[^.]+$/, ""), detail!)
+                      : bindCharacterVoice(assetId, { sampleResourceId: resource.id, voiceName: file.name.replace(/\.[^.]+$/, "") });
+            },
+            kind === "image" ? t("canvasA.characterStudio.visualUpdated") : t("canvasA.characterLibrary.voiceBound"),
+        );
+    const performProfileSave = async () => {
+        if (!detail || stale) throw new Error("资产已有新版本，当前输入已保留，请核对后保存");
         if (!drafts.name.trim()) {
-            message.error(t("canvasA.characterStudio.nameRequired"));
-            return;
+            throw new Error(t("canvasA.characterStudio.nameRequired"));
         }
         const nextDefinition: Record<string, unknown> = { ...definition };
         FIELD_KEYS.forEach((key) => {
-            nextDefinition[key] = key === "aliases" ? drafts.aliases.split(/[，,、]/).map((item) => item.trim()).filter(Boolean) : drafts[key].trim();
+            nextDefinition[key] =
+                key === "aliases"
+                    ? drafts.aliases
+                          .split(/[，,、]/)
+                          .map((item) => item.trim())
+                          .filter(Boolean)
+                    : drafts[key].trim();
         });
-        void commit("profile", () => updateCharacter(assetId, { name: drafts.name.trim(), definition: nextDefinition }), t("canvasA.characterStudio.profileSaved"));
+        const input = { name: drafts.name.trim(), definition: nextDefinition, expectedVersionId: detail.character.versionId };
+        await commit("profile", () => (api ? api.save(input, detail) : updateCharacter(assetId, input)), t("canvasA.characterStudio.profileSaved"));
     };
+    const saveProfile = () => {
+        if (pendingSave.current) return pendingSave.current;
+        const work = performProfileSave().finally(() => {
+            pendingSave.current = null;
+        });
+        pendingSave.current = work;
+        return work;
+    };
+    useEffect(() => {
+        onDraft?.({
+            dirty: dirty || busyKey === "profile",
+            save: saveProfile,
+            discard: () => {
+                setBaseline(incoming);
+                setDrafts(incoming);
+            },
+        });
+    });
 
     return (
         <div className="grid h-[min(760px,calc(100dvh-48px))] min-h-0 grid-rows-[minmax(260px,40vh)_minmax(0,1fr)] overflow-hidden bg-background text-foreground md:grid-cols-[minmax(0,1fr)_minmax(420px,1.05fr)] md:grid-rows-1">
-            <CharacterStage name={drafts.name.trim() || name} role={drafts.role.trim()} cover={cover} hasCover={Boolean(coverResourceId)} voiceName={voiceName} voiceSampleId={voiceSampleId} version={detail?.character.version} />
+            <CharacterStage
+                name={drafts.name.trim() || name}
+                role={(category === "character" ? drafts.role : drafts.description).trim()}
+                cover={cover}
+                hasCover={Boolean(coverResourceId)}
+                voiceName={voiceName}
+                voiceSampleId={voiceSampleId}
+                version={detail?.character.version}
+                category={category}
+            />
             <section className="flex min-h-0 flex-col">
-                <CharacterTabs value={tab} onChange={setTab} />
+                <CharacterTabs
+                    value={tab}
+                    onChange={(value) => {
+                        if (dirty)
+                            void saveProfile()
+                                .then(() => setTab(value))
+                                .catch(() => {});
+                        else setTab(value);
+                    }}
+                    voice={category === "character" && !isLook}
+                    category={category}
+                />
                 <div id={`character-tab-panel-${tab}`} role="tabpanel" aria-labelledby={`character-tab-${tab}`} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
-                    {tab === "profile" ? <ProfileForm drafts={drafts} onChange={(key, value) => setDrafts((current) => ({ ...current, [key]: value }))} /> : null}
-                    {tab === "visual" ? <CharacterImageLibrary currentResourceId={coverResourceId} busyKey={busyKey} canvasTitles={canvasTitles} onPick={(id) => void bindImage(id)} onUpload={(file) => void upload(file, "image")} /> : null}
-                    {tab === "voice" ? (
+                    {detailQuery.isError ? <p role="alert">资产读取失败，请重新打开。</p> : null}
+                    {stale ? <p role="alert">资产已有新版本，当前输入已保留，请核对后保存。</p> : null}
+                    {tab === "profile" ? <ProfileForm drafts={drafts} category={category} isLook={isLook} onChange={(key, value) => setDrafts((current) => ({ ...current, [key]: value }))} /> : null}
+                    {tab === "visual" && detail ? (
+                        <CharacterImageLibrary currentResourceId={coverResourceId} busyKey={busyKey} canvasTitles={canvasTitles} onPick={(id) => void bindImage(id).catch(() => {})} onUpload={(file) => void upload(file, "image").catch(() => {})} />
+                    ) : null}
+                    {tab === "voice" && detail ? (
                         <div className="space-y-5">
                             {voiceName ? (
                                 <div className="flex items-center justify-between gap-3 rounded-lg bg-foreground/[.04] px-4 py-3">
@@ -145,12 +247,23 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
                                         <span className="block text-[var(--fs-label)] text-foreground/45">{t("canvasA.characterStudio.currentVoice")}</span>
                                         <span className="block truncate text-sm font-medium">{voiceName}</span>
                                     </span>
-                                    <button type="button" disabled={Boolean(busyKey)} onClick={() => void commit("unbind", () => unbindCharacterVoice(assetId), t("canvasA.characterStudio.voiceUnbound"))} className="shrink-0 rounded text-xs text-foreground/45 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-[var(--workspace-accent)] disabled:cursor-wait">
+                                    <button
+                                        type="button"
+                                        disabled={Boolean(busyKey)}
+                                        onClick={() => void commit("unbind", () => (api ? api.unbindVoice(detail!) : unbindCharacterVoice(assetId)), t("canvasA.characterStudio.voiceUnbound")).catch(() => {})}
+                                        className="shrink-0 rounded text-xs text-foreground/45 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-[var(--workspace-accent)] disabled:cursor-wait"
+                                    >
                                         {t("canvasA.characterStudio.unbind")}
                                     </button>
                                 </div>
                             ) : null}
-                            <CharacterVoiceLibrary currentResourceId={voiceSampleId} busyKey={busyKey} canvasTitles={canvasTitles} onPick={(id, title) => void bindVoice(id, title)} onUpload={(file) => void upload(file, "audio")} />
+                            <CharacterVoiceLibrary
+                                currentResourceId={voiceSampleId}
+                                busyKey={busyKey}
+                                canvasTitles={canvasTitles}
+                                onPick={(id, title) => void bindVoice(id, title).catch(() => {})}
+                                onUpload={(file) => void upload(file, "audio").catch(() => {})}
+                            />
                         </div>
                     ) : null}
                 </div>
@@ -159,8 +272,12 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
                         <div className="flex items-center justify-between gap-3 border-t border-border px-7 py-4">
                             <span className="text-xs text-foreground/45">{t("canvasA.characterStudio.dirtyHint")}</span>
                             <span className="flex gap-2">
-                                <Button type="text" size="small" tabIndex={dirty ? 0 : -1} onClick={() => setDrafts(baseline)}>{t("canvasA.characterStudio.revert")}</Button>
-                                <Button type="primary" size="small" tabIndex={dirty ? 0 : -1} loading={busyKey === "profile"} onClick={saveProfile}>{t("canvasA.characterStudio.saveProfile")}</Button>
+                                <Button type="text" size="small" tabIndex={dirty ? 0 : -1} onClick={() => setDrafts(baseline)}>
+                                    {t("canvasA.characterStudio.revert")}
+                                </Button>
+                                <Button type="primary" size="small" tabIndex={dirty ? 0 : -1} loading={busyKey === "profile"} disabled={!detail || stale} onClick={() => void saveProfile().catch(() => {})}>
+                                    {t("canvasA.characterStudio.saveProfile")}
+                                </Button>
                             </span>
                         </div>
                     </div>
@@ -177,20 +294,21 @@ const TABS: Array<{ value: Tab; labelKey: string; icon: ReactNode }> = [
 ];
 
 /** 右侧主导航：等分整行、带图标和下划线指示，比分段控件更醒目；支持左右方向键切换。 */
-function CharacterTabs({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }) {
+function CharacterTabs({ value, onChange, voice = true, category = "character" }: { value: Tab; onChange: (tab: Tab) => void; voice?: boolean; category?: string }) {
+    const tabs = voice ? TABS : TABS.filter((item) => item.value !== "voice");
     const { t } = useTranslation();
     const refs = useRef<Array<HTMLButtonElement | null>>([]);
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        const index = TABS.findIndex((item) => item.value === value);
-        const next = (index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-        onChange(TABS[next].value);
+        const index = tabs.findIndex((item) => item.value === value);
+        const next = (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+        onChange(tabs[next].value);
         refs.current[next]?.focus();
     };
     return (
-        <div role="tablist" aria-label={t("canvasA.characterStudio.tabsLabel")} onKeyDown={onKeyDown} className="grid shrink-0 grid-cols-3 border-b border-border pl-3 pr-14 pt-3">
-            {TABS.map((item, index) => {
+        <div role="tablist" aria-label="资产资料与参考" onKeyDown={onKeyDown} className={`grid shrink-0 ${voice ? "grid-cols-3" : "grid-cols-2"} border-b border-border pl-3 pr-14 pt-3`}>
+            {tabs.map((item, index) => {
                 const active = item.value === value;
                 return (
                     <button
@@ -208,7 +326,7 @@ function CharacterTabs({ value, onChange }: { value: Tab; onChange: (tab: Tab) =
                         className={`relative flex h-14 items-center justify-center gap-2 rounded-t-lg text-[var(--fs-body)] outline-none transition-colors duration-150 focus-visible:bg-foreground/[.05] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--workspace-accent)] [&_svg]:size-[18px] ${active ? "font-semibold text-foreground" : "font-medium text-foreground/50 hover:bg-foreground/[.03] hover:text-foreground/80"}`}
                     >
                         {item.icon}
-                        {t(item.labelKey)}
+                        {item.value === "visual" && category !== "character" ? (category === "environment" ? "场景参考" : "道具参考") : t(item.labelKey)}
                         <span aria-hidden className={`absolute inset-x-5 -bottom-px h-[3px] rounded-full bg-[var(--workspace-accent)] transition-opacity duration-200 ${active ? "opacity-100" : "opacity-0"}`} />
                     </button>
                 );
@@ -218,14 +336,33 @@ function CharacterTabs({ value, onChange }: { value: Tab; onChange: (tab: Tab) =
 }
 
 /** 左侧主视觉：模糊底 + 全幅立绘，名字压在底部；声音可直接试听。 */
-function CharacterStage({ name, role, cover, hasCover, voiceName, voiceSampleId, version }: { name: string; role: string; cover: string; hasCover: boolean; voiceName: string; voiceSampleId: string; version?: number }) {
+function CharacterStage({
+    name,
+    role,
+    cover,
+    hasCover,
+    voiceName,
+    voiceSampleId,
+    version,
+    category = "character",
+}: {
+    name: string;
+    role: string;
+    cover: string;
+    hasCover: boolean;
+    voiceName: string;
+    voiceSampleId: string;
+    version?: number;
+    category?: string;
+}) {
     const { t } = useTranslation();
+    const stageLabel = category === "environment" ? `${name}场景参考` : category === "prop" ? `${name}道具参考` : t("canvasA.characterStudio.stageLabel", { name });
     return (
-        <section className="relative isolate min-h-0 overflow-hidden bg-[#0f0f12] text-white" aria-label={t("canvasA.characterStudio.stageLabel", { name })}>
+        <section className="relative isolate min-h-0 overflow-hidden bg-[#0f0f12] text-white" aria-label={stageLabel}>
             {cover ? (
                 <>
                     <img src={cover} alt="" aria-hidden className="absolute inset-0 -z-10 h-full w-full scale-125 object-cover opacity-45 blur-3xl saturate-125" draggable={false} />
-                    <img src={cover} alt={t("canvasA.characterStudio.stageLabel", { name })} className="absolute inset-0 h-full w-full object-contain px-8 pb-32 pt-12 drop-shadow-[0_30px_60px_rgba(0,0,0,.5)]" draggable={false} />
+                    <img src={cover} alt={stageLabel} className="absolute inset-0 h-full w-full object-contain px-8 pb-32 pt-12 drop-shadow-[0_30px_60px_rgba(0,0,0,.5)]" draggable={false} />
                 </>
             ) : (
                 <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(circle_at_50%_40%,rgba(255,255,255,.08),transparent_62%)] pb-24">
@@ -238,11 +375,14 @@ function CharacterStage({ name, role, cover, hasCover, voiceName, voiceSampleId,
                 </div>
             )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-            <span className="absolute left-7 top-6 text-[var(--fs-label)] font-medium uppercase tracking-[.28em] text-white/50">Character{version ? ` · v${version}` : ""}</span>
+            <span className="absolute left-7 top-6 text-[var(--fs-label)] font-medium uppercase tracking-[.28em] text-white/50">
+                {category === "environment" ? "场景" : category === "prop" ? "道具" : "角色"}
+                {version ? ` · v${version}` : ""}
+            </span>
             <div className="absolute inset-x-0 bottom-0 px-7 pb-7">
                 <h2 className="truncate text-[var(--fs-display)] font-semibold leading-tight tracking-tight">{name}</h2>
-                <p className="mt-1 line-clamp-2 max-w-[46ch] text-sm leading-6 text-white/60">{role || t("canvasA.characterStudio.noRole")}</p>
-                <VoiceChip name={voiceName} sampleId={voiceSampleId} />
+                <p className="mt-1 line-clamp-2 max-w-[46ch] text-sm leading-6 text-white/60">{role || (category === "environment" ? "尚未填写场景说明" : category === "prop" ? "尚未填写道具用途" : t("canvasA.characterStudio.noRole"))}</p>
+                {category === "character" ? <VoiceChip name={voiceName} sampleId={voiceSampleId} /> : null}
             </div>
         </section>
     );
@@ -257,7 +397,13 @@ function VoiceChip({ name, sampleId }: { name: string; sampleId: string }) {
         audioRef.current?.pause();
         setPlaying(false);
     }, [sampleId]);
-    if (!name) return <p className="mt-4 inline-flex items-center gap-2 text-xs text-white/35"><Mic className="size-3.5" />{t("canvasA.characterStudio.noVoice")}</p>;
+    if (!name)
+        return (
+            <p className="mt-4 inline-flex items-center gap-2 text-xs text-white/35">
+                <Mic className="size-3.5" />
+                {t("canvasA.characterStudio.noVoice")}
+            </p>
+        );
     const toggle = async () => {
         if (!sampleId) return;
         const audio = audioRef.current || (audioRef.current = new Audio());
@@ -276,35 +422,80 @@ function VoiceChip({ name, sampleId }: { name: string; sampleId: string }) {
         }
     };
     return (
-        <button type="button" disabled={!sampleId} onClick={() => void toggle()} aria-label={sampleId ? t(playing ? "canvasA.characterStudio.pauseVoice" : "canvasA.characterStudio.previewVoice", { name }) : t("canvasA.characterStudio.voiceNamed", { name })} className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-4 text-xs text-white/85 outline-none backdrop-blur transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default">
+        <button
+            type="button"
+            disabled={!sampleId}
+            onClick={() => void toggle()}
+            aria-label={sampleId ? t(playing ? "canvasA.characterStudio.pauseVoice" : "canvasA.characterStudio.previewVoice", { name }) : t("canvasA.characterStudio.voiceNamed", { name })}
+            className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-4 text-xs text-white/85 outline-none backdrop-blur transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-default"
+        >
             <span className="grid size-6 place-items-center rounded-full bg-white text-black">{playing ? <Pause className="size-3" /> : sampleId ? <Play className="size-3 translate-x-px" /> : <Mic className="size-3" />}</span>
             <span className="truncate">{name}</span>
         </button>
     );
 }
 
-function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: keyof Drafts, value: string) => void }) {
+function ProfileForm({ drafts, onChange, category = "character", isLook = false }: { drafts: Drafts; onChange: (key: keyof Drafts, value: string) => void; category?: string; isLook?: boolean }) {
+    const visible = (key: string) => !isLook || !["role", "aliases", "description", "personality", "voiceLanguage", "voiceAge", "voiceTimbre"].includes(key);
+    const groups = FIELD_GROUPS.filter((group) => group.id !== "voice" || (category === "character" && !isLook)).map((group) => ({
+        ...group,
+        fields: group.fields.filter((field) => visible(field.key) && (category === "character" || ["description", "appearance", "consistencyPrompt", "multiViewPrompt"].includes(field.key))),
+    }));
     const { t } = useTranslation();
+    const visualFields =
+        category === "environment"
+            ? {
+                  description: ["场景说明", "地点、时代、室内外及剧情用途"],
+                  appearance: ["空间与环境", "空间布局、建筑材质、光线、色调与关键陈设"],
+                  consistencyPrompt: ["场景一致性", "不同镜头中需要保持的空间关系、地标与陈设"],
+                  multiViewPrompt: ["取景与视角", "全景、入口、反打等需要呈现的取景方向"],
+              }
+            : {
+                  description: ["道具用途", "物品的用途、持有者及剧情中的作用"],
+                  appearance: ["外形与材质", "形状、尺寸、材质、颜色、纹理与标识"],
+                  consistencyPrompt: ["道具一致性", "不同镜头中需要保持的比例、颜色与结构细节"],
+                  multiViewPrompt: ["展示角度", "正面、侧面、背面及关键细节特写"],
+              };
     return (
         <div className="space-y-8">
-            <Field label={t("canvasA.characterLibrary.namePlaceholder")}>
-                <Input variant="filled" size="large" value={drafts.name} maxLength={80} placeholder={t("canvasA.characterLibrary.namePlaceholder")} onChange={(event) => onChange("name", event.target.value)} className="!text-base !font-medium" />
+            <Field label={isLook ? "造型名称" : category === "character" ? t("canvasA.characterLibrary.namePlaceholder") : "名称"}>
+                <Input
+                    variant="filled"
+                    size="large"
+                    value={drafts.name}
+                    maxLength={80}
+                    placeholder={category === "environment" ? "场景名称" : category === "prop" ? "道具名称" : t("canvasA.characterLibrary.namePlaceholder")}
+                    onChange={(event) => onChange("name", event.target.value)}
+                    className="!text-base !font-medium"
+                />
             </Field>
-            {FIELD_GROUPS.map((group) => (
-                <fieldset key={group.id} className="space-y-4">
-                    <legend className="mb-4 flex w-full items-center gap-3 text-[var(--fs-label)] font-medium uppercase tracking-[.18em] text-foreground/40">
-                        {t(`canvasA.characterStudio.groups.${group.id}`)}
-                        <span className="h-px flex-1 bg-border" />
-                    </legend>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-                        {group.fields.map((field) => (
-                            <Field key={field.key} label={t(`canvasA.characterStudio.fields.${field.key}.label`)} wide={field.wide}>
-                                <Input.TextArea variant="filled" autoSize={{ minRows: 1, maxRows: 6 }} value={drafts[field.key]} placeholder={t(`canvasA.characterStudio.fields.${field.key}.placeholder`)} onChange={(event) => onChange(field.key, event.target.value)} />
-                            </Field>
-                        ))}
-                    </div>
-                </fieldset>
-            ))}
+            {groups
+                .filter((group) => group.fields.length)
+                .map((group) => (
+                    <fieldset key={group.id} className="space-y-4">
+                        <legend className="mb-4 flex w-full items-center gap-3 text-[var(--fs-label)] font-medium uppercase tracking-[.18em] text-foreground/40">
+                            {category === "character" ? t(`canvasA.characterStudio.groups.${group.id}`) : group.id === "identity" ? (category === "environment" ? "场景设定" : "道具设定") : category === "environment" ? "空间与视觉" : "外形与细节"}
+                            <span className="h-px flex-1 bg-border" />
+                        </legend>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+                            {group.fields.map((field) => (
+                                <Field
+                                    key={field.key}
+                                    label={category !== "character" ? visualFields[field.key as keyof typeof visualFields][0] : field.key === "description" ? "设定描述" : t(`canvasA.characterStudio.fields.${field.key}.label`)}
+                                    wide={field.wide}
+                                >
+                                    <Input.TextArea
+                                        variant="filled"
+                                        autoSize={{ minRows: 1, maxRows: 6 }}
+                                        value={drafts[field.key]}
+                                        placeholder={category !== "character" ? visualFields[field.key as keyof typeof visualFields][1] : field.key === "description" ? "" : t(`canvasA.characterStudio.fields.${field.key}.placeholder`)}
+                                        onChange={(event) => onChange(field.key, event.target.value)}
+                                    />
+                                </Field>
+                            ))}
+                        </div>
+                    </fieldset>
+                ))}
         </div>
     );
 }

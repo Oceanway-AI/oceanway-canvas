@@ -4,7 +4,7 @@ import type { MenuProps } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Check, ChevronDown, FileText, FolderOpen, HardDrive, Image as ImageIcon, LoaderCircle, Music2, Puzzle, RotateCcw, Search, Trash2, Upload, UserRound, Video, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useUserStore } from "@/stores/use-user-store";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
@@ -17,6 +17,7 @@ import { translate } from "@/i18n";
 import type { ExternalAssetPickerReference } from "@/lib/plugins/plugin-types";
 import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { loadPlatformLibraryPage } from "@/services/platform-library-assets";
+import type { AssetSiteScope } from "@/services/api/user-data";
 import { deleteAssetsWithRemoteSync, loadAssetLibraryPage, localSavedRemotePendingMessage, saveRemoteUserDataNow } from "@/services/user-data-sync";
 
 import "./asset-library-picker-modal.css";
@@ -43,6 +44,7 @@ const PICKER_SKELETON_CARDS = 8;
 
 export type AssetLibraryPickerItem = {
     id: string;
+    remoteAssetId?: string;
     title: string;
     category: string;
     archived?: boolean;
@@ -161,16 +163,17 @@ export function AssetLibraryPickerModal({
     const [remotePage, setRemotePage] = useState(1);
     const [remotePageSize, setRemotePageSize] = useState(40);
     const [remoteKeyword, setRemoteKeyword] = useState("");
+    const [site, setSite] = useState<AssetSiteScope>("current");
     const remoteEnabled = remoteLibrary && Boolean(userId) && source === "local";
     useEffect(() => {
         const timer = window.setTimeout(() => setRemoteKeyword(keyword.trim()), 250);
         return () => window.clearTimeout(timer);
     }, [keyword]);
-    useEffect(() => setRemotePage(1), [category, mediaKind, remoteKeyword, open]);
+    useEffect(() => setRemotePage(1), [category, mediaKind, remoteKeyword, open, site]);
     // remoteKind 是调用方写死的能力约束；媒体类型筛选只在没有该约束时参与服务端查询。
     const remoteQueryKind = remoteKind || (mediaKind === "all" ? undefined : mediaKind);
     const remoteQuery = useQuery({
-        queryKey: ["asset-picker", userId, platformLibrary, remotePage, remotePageSize, category, remoteKeyword, remoteQueryKind],
+        queryKey: ["asset-picker", userId, platformLibrary, site, remotePage, remotePageSize, category, remoteKeyword, remoteQueryKind],
         queryFn: ({ signal }) =>
             platformLibrary
                 ? loadPlatformLibraryPage({ page: remotePage, pageSize: remotePageSize, kind: remoteQueryKind, query: remoteKeyword, signal })
@@ -181,11 +184,12 @@ export function AssetLibraryPickerModal({
                       category: category === "all" || category === "archived" || category === remoteQueryKind ? undefined : category,
                       status: category === "archived" ? "archived" : "active",
                       query: remoteKeyword,
+                      site,
                       signal,
                   }),
         enabled: remoteEnabled && open && sessionHydrated,
         // 切分类/翻页时保留上一页，避免加载间隙退回本地数据源、左侧分类被重置（点"角色"闪一下又跳回全部）。
-        placeholderData: keepPreviousData,
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === site ? previous : undefined),
     });
     // 调用方的 items 只是本地缓存，不代表可插入集合（分页结果大多不在缓存里）。能接收 pickedItems 的
     // 调用方（acceptRemoteItems）允许直接选远端条目；其余调用方保持"不在 items 里就不可选"的旧约束。
@@ -221,7 +225,7 @@ export function AssetLibraryPickerModal({
     const remoteReady = remoteEnabled && remoteQuery.isSuccess;
     const preferLocalUnsynced = remoteReady && remoteTotal === 0 && localItems.length > 0;
     const remoteEntityOnlyPage = remoteReady && remoteItems.length === 0 && remoteTotal > 0;
-    const useRemoteItems = remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remoteItems.length > 0 || remoteTotal === 0);
+    const useRemoteItems = remoteEnabled && !platformLibrary ? true : remoteReady && !preferLocalUnsynced && !remoteEntityOnlyPage && (remoteItems.length > 0 || remoteTotal === 0);
     const effectivePagination = useRemoteItems
         ? {
               current: remotePage,
@@ -285,6 +289,7 @@ export function AssetLibraryPickerModal({
         setCategory(initialCategory);
         setMediaKind("all");
         setSource("local");
+        setSite("current");
         setKeyword("");
         setUploadedItems([]);
         pickedRemoteRef.current.clear();
@@ -546,6 +551,35 @@ export function AssetLibraryPickerModal({
                 <div className="asset-picker-body" style={platformLibrary && mediaKindOptions.length <= 1 ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
                     {!(platformLibrary && mediaKindOptions.length <= 1) ? (
                         <nav className="asset-picker-categories" aria-label={t("library.picker.categories")}>
+                            {remoteEnabled && !platformLibrary ? (
+                                <>
+                                    <span className="asset-picker-nav-label">素材范围</span>
+                                    {(
+                                        [
+                                            { value: "current", label: "本站素材" },
+                                            { value: "all", label: "跨站可用素材" },
+                                        ] as const
+                                    ).map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            className={cn("assets-filter-item", site === option.value && "is-active")}
+                                            aria-pressed={site === option.value}
+                                            disabled={working}
+                                            onClick={() => {
+                                                if (site === option.value) return;
+                                                setSite(option.value);
+                                                setRemotePage(1);
+                                                setSelected(new Set());
+                                                pickedRemoteRef.current.clear();
+                                                setError("");
+                                            }}
+                                        >
+                                            <span className="assets-filter-item-label">{option.label}</span>
+                                        </button>
+                                    ))}
+                                </>
+                            ) : null}
                             {mediaKindOptions.length > 1 && !isRecycleBin ? (
                                 <>
                                     <span className="asset-picker-nav-label">{t("library.picker.mediaKind")}</span>
@@ -592,7 +626,7 @@ export function AssetLibraryPickerModal({
                     ) : null}
                     <div className="asset-picker-main">
                         <div ref={gridWrapRef} className="asset-picker-grid-wrap" data-canvas-wheel-scroll>
-                            {remoteEnabled && remoteQuery.isError && !localItems.length ? (
+                            {remoteEnabled && remoteQuery.isError && (!platformLibrary || !localItems.length) ? (
                                 <div className="asset-picker-empty" role="alert">
                                     <FolderOpen />
                                     <strong>{t("library.picker.loadFailedTitle")}</strong>
@@ -752,6 +786,7 @@ export function remoteAssetToPickerItem(asset: Asset, known: AssetLibraryPickerI
         searchText: (asset.tags ?? []).join(" "),
         ...(asset.metadata?.platformMaterial ? { imageUrl: asset.coverUrl || undefined, description: (asset.tags || []).join(" · ") || asset.source } : {}),
         ...known,
+        remoteAssetId: asset.metadata?.platformMaterial ? undefined : asset.id,
         disabledReason: known?.disabledReason || (!known && !acceptRemoteItems ? translate("library.picker.notApplicable") : disabledReason),
         asset,
     };

@@ -1,0 +1,251 @@
+.drama-asset-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    letter-spacing: 0;
+}
+.drama-asset-library-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--drama-line);
+}
+.drama-asset-library-head .drama-tabs {
+    flex-shrink: 0;
+}
+.drama-asset-library-head .drama-asset-search {
+    width: min(100%, 220px);
+}
+.drama-asset-library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+.drama-asset-library-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+}
+.drama-asset-library-filters > label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--drama-muted);
+    font-size: var(--fs-label);
+}
+.drama-asset-library-filters > .drama-category-filter {
+    width: 170px;
+}
+.drama-asset-library-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 var(--space-5) var(--space-5);
+}
+.drama-asset-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr));
+    align-items: start;
+    gap: var(--space-4);
+}
+.drama-asset-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--drama-line);
+    border-radius: var(--radius-md);
+    background: var(--drama-panel);
+}
+.drama-asset-card:hover {
+    border-color: var(--drama-line-strong);
+}
+.drama-asset-card-open {
+    display: block;
+    width: 100%;
+    text-align: left;
+}
+.drama-asset-card-image {
+    display: block;
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    background: var(--drama-sunken);
+}
+.drama-asset-card-image > .drama-asset-state {
+    position: absolute;
+    left: var(--space-2);
+    bottom: var(--space-2);
+}
+.drama-asset-card-copy {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3);
+}
+.drama-asset-card-copy strong {
+    overflow-wrap: anywhere;
+    font-size: var(--fs-ui);
+}
+.drama-asset-card-copy > span {
+    color: var(--drama-muted);
+    font-size: var(--fs-tiny);
+}
+.drama-asset-card-copy p {
+    display: -webkit-box;
+    min-height: 2.8em;
+    margin: 0;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    color: var(--drama-muted);
+    font-size: var(--fs-label);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.drama-asset-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 var(--space-3) var(--space-3);
+    color: var(--drama-muted);
+    font-size: var(--fs-tiny);
+}
+.drama-asset-card-meta > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.drama-asset-card-looks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--drama-line);
+}
+.drama-asset-card-looks button {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-1);
+    text-align: left;
+}
+.drama-asset-card-looks button > span {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: var(--drama-sunken);
+    border-radius: var(--radius-sm);
+}
+.drama-asset-card-looks small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.drama-asset-image-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--drama-faint);
+    font-size: var(--fs-label);
+}
+.drama-asset-card-image > .cached-resource-image-shell,
+.drama-asset-card-looks button > span > .cached-resource-image-shell {
+    position: absolute;
+    inset: 0;
+    grid-template-rows: minmax(0, 1fr);
+}
+.drama-asset-workspace :is(.drama-asset-card-image, .drama-asset-card-looks) img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+}
+.drama-asset-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--drama-muted);
+    background: var(--drama-panel);
+    font-size: var(--fs-tiny);
+    white-space: nowrap;
+}
+.drama-asset-state.is-failed {
+    color: var(--drama-err);
+}
+.drama-asset-state:is(.is-queued, .is-running) {
+    color: var(--drama-run);
+}
+.drama-asset-model {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    order: 4;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+    border-block: 1px solid var(--drama-line);
+}
+.drama-asset-model > div {
+    display: grid;
+    gap: var(--space-1);
+}
+.drama-asset-model span,
+.drama-asset-model dt {
+    font-size: var(--fs-tiny);
+    color: var(--drama-muted);
+}
+.drama-asset-model strong {
+    font-size: var(--fs-ui);
+    overflow-wrap: anywhere;
+}
+.drama-asset-model dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin: 0;
+}
+.drama-asset-model dl > div {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+}
+.drama-asset-model dd {
+    margin: 0;
+    font-size: var(--fs-label);
+}
+@media (max-width: 960px) {
+    .drama-asset-library-actions {
+        margin-left: 0;
+    }
+}
+@media (max-width: 720px) {
+    .drama-asset-library-head,
+    .drama-asset-library-filters {
+        padding: var(--space-3);
+    }
+    .drama-asset-library-scroll {
+        padding-inline: var(--space-3);
+    }
+    .drama-asset-library-actions {
+        width: 100%;
+    }
+    .drama-asset-gallery {
+        gap: var(--space-3);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+    }
+}

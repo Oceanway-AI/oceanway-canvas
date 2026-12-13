@@ -260,6 +260,9 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 	if resource.Status != model.ResourceStatusReady {
 		return nil, BadAuthRequest("资源尚未上传完成")
 	}
+	if s.UsesPlatformIdentity() && resource.Provider == "platform" {
+		return s.openStudioInternalResource(userID, resource, rangeHeader)
+	}
 	if resource.Provider == "local" {
 		body, err := os.Open(filepath.Join(s.dataDir, "resources", filepath.FromSlash(resource.ObjectKey)))
 		if err != nil {

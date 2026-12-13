@@ -13,6 +13,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
 type CanvasFocusModeBarProps = {
     syncIcon?: ReactNode;
+    showAccount?: boolean;
     dockRevealed: boolean;
     zoomPercent: number;
     onToggleDock: () => void;
@@ -22,7 +23,7 @@ type CanvasFocusModeBarProps = {
     onFit: () => void;
 };
 
-export function CanvasFocusModeBar({ syncIcon, dockRevealed, zoomPercent, onToggleDock, onExit, onZoomIn, onZoomOut, onFit }: CanvasFocusModeBarProps) {
+export function CanvasFocusModeBar({ syncIcon, showAccount = true, dockRevealed, zoomPercent, onToggleDock, onExit, onZoomIn, onZoomOut, onFit }: CanvasFocusModeBarProps) {
     const { t } = useTranslation();
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
@@ -47,7 +48,7 @@ export function CanvasFocusModeBar({ syncIcon, dockRevealed, zoomPercent, onTogg
                 {platformIdentity && (
                     <>
                         <StudioProductSwitcher compact />
-                        <StudioAccountBar compact />
+                        {showAccount && <StudioAccountBar compact />}
                     </>
                 )}
                 <span className="mx-0.5 h-4 w-px" style={{ background: theme.toolbar.border }} />

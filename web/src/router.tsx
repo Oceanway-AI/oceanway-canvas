@@ -1,22 +1,31 @@
-import { lazy, Suspense, type ReactNode } from "react";
-import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router";
+import { DramaRouteSkeleton } from "@/components/drama/drama-loading";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { createBrowserRouter, Navigate, Outlet, useLocation, useParams } from "react-router";
 
 import { RequireAuth } from "@/components/auth/require-auth";
 import { StudioRouteBoundary } from "@/components/auth/studio-route-boundary";
 // 功能开关守卫包在页面 Suspense 之外，懒加载会让整个工作区退回全屏加载页；体积很小，直接静态引入。
 import { RequireFeature } from "@/components/auth/require-feature";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
+import { StudioOpening } from "@/pages/projects/studio/studio-opening";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
 import { appBasePath } from "@/lib/app-path";
+import { appProduct } from "@/lib/app-product";
+import { ProductHome } from "@/components/layout/product-home";
+import { SuiteCanvasGuard } from "@/components/suite/canvas-context";
+import { refreshSystemChannels } from "@/lib/user-session";
+import { modelCatalogCanvasID } from "@/lib/model-catalog-context";
 
 const AssetsPage = workspaceRoutePages.assets;
 const LoginPage = lazy(() => import("@/pages/auth/login"));
 const PlatformLoginComplete = lazy(() => import("@/pages/auth/platform-login-complete"));
 const CanvasPage = workspaceRoutePages.canvas;
 const CanvasProjectPage = workspaceRoutePages.canvasProject;
+const StudioProjectsPage = lazy(() => import("@/pages/studio/projects"));
+const StudioProjectDetailPage = lazy(() => import("@/pages/studio/project-detail"));
 const SharedCanvasPage = lazy(() => import("@/pages/canvas/shared"));
 const ArkPortraitResultPage = lazy(() => import("@/pages/ark-portrait-result"));
 const CreatePage = workspaceRoutePages.create;
@@ -30,24 +39,35 @@ const PluginsPage = workspaceRoutePages.plugins;
 const EagleLibraryPage = workspaceRoutePages.eagleLibrary;
 const TasksPage = workspaceRoutePages.tasks;
 const ProjectsPage = workspaceRoutePages.projects;
+const DramaProductPage = workspaceRoutePages.drama;
 const ProjectDetailPage = workspaceRoutePages.projectDetail;
 const ProjectCreatePage = workspaceRoutePages.projectCreate;
 const SettingsPage = workspaceRoutePages.settings;
 const TestVoiceRecording = lazy(() => import("@/pages/test-voice-recording"));
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
 
-function deferred(element: ReactNode) {
-    return <Suspense fallback={<WorkspaceRouteLoader />}>{element}</Suspense>;
+function deferred(element: ReactNode, fallback: ReactNode = appProduct === "drama" ? <DramaRouteSkeleton /> : <WorkspaceRouteLoader />) {
+    return <Suspense fallback={fallback}>{element}</Suspense>;
+}
+
+// Old bookmarks reopen the original project without issuing a generation command.
+function RetiredProjectGeneration({ commerce = false }: { commerce?: boolean }) {
+    const id = encodeURIComponent(useParams().projectId!);
+    return <Navigate replace to={commerce ? `/ecommerce?project=${id}` : `/projects/${id}`} />;
 }
 
 function fullScreenDeferred(element: ReactNode) {
-    return <Suspense fallback={<FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
+    return <Suspense fallback={appProduct === "drama" ? <DramaRouteSkeleton fullPage /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
 }
 
 function AuthenticatedWorkspaceLayout() {
     const { pathname } = useLocation();
+    const catalogCanvasId = modelCatalogCanvasID();
+    useEffect(() => {
+        void refreshSystemChannels().catch(() => undefined);
+    }, [catalogCanvasId]);
     const isCanvasProjectRoute = pathname.startsWith("/canvas/");
-    const fallback = isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
+    const fallback = appProduct === "drama" ? <DramaRouteSkeleton fullPage /> : isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
     return (
         <RequireAuth allowAnonymous={isGuestWorkspacePath(pathname)}>
             <Suspense fallback={fallback}>
@@ -97,9 +117,19 @@ export const router = createBrowserRouter(
             element: <AuthenticatedWorkspaceLayout />,
             errorElement: <RouteErrorPage />,
             children: [
-                { path: "/", element: deferred(<CreatePage />) },
+                { path: "/", element: <ProductHome product={appProduct}>{deferred(<CreatePage />)}</ProductHome> },
                 { path: "/create", element: deferred(<CreatePage />) },
-                { path: "/ecommerce", element: <RequireAuth>{deferred(<EcommercePage />)}</RequireAuth> },
+                { path: "/drama/film", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
+                { path: "/drama/space", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
+                { path: "/drama/assets", element: appProduct === "drama" ? <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
+                { path: "/drama/account", element: appProduct === "drama" ? <RequireAuth>{deferred(<SettingsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
+                { path: "/drama/*", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<DramaProductPage />)}</RequireFeature> : <Navigate to="/" replace /> },
+                { path: "/projects/:projectId/generate", element: <RetiredProjectGeneration /> },
+                { path: "/ecommerce/:projectId/generate", element: <RetiredProjectGeneration commerce /> },
+                {
+                    path: "/ecommerce",
+                    element: <RequireAuth>{appProduct === "commerce" ? <RequireFeature feature="ecommerceEnabled">{deferred(<EcommercePage />)}</RequireFeature> : <Navigate to="/projects" replace />}</RequireAuth>,
+                },
                 {
                     path: "/toolbox/image",
                     element: (
@@ -154,33 +184,31 @@ export const router = createBrowserRouter(
                     path: "/projects",
                     element: (
                         <RequireAuth>
-                            <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature>
+                            {appProduct === "studio" ? deferred(<StudioProjectsPage />) : appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/ecommerce" replace />}
                         </RequireAuth>
                     ),
                 },
                 {
                     path: "/projects/new",
-                    element: (
-                        <RequireAuth>
-                            <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectCreatePage />)}</RequireFeature>
-                        </RequireAuth>
-                    ),
+                    element: <RequireAuth>{appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectCreatePage />)}</RequireFeature> : <Navigate to="/projects" replace />}</RequireAuth>,
                 },
                 {
                     path: "/projects/:projectId",
                     element: (
                         <RequireAuth>
-                            <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />)}</RequireFeature>
+                            {appProduct === "studio" ? (
+                                deferred(<StudioProjectDetailPage />)
+                            ) : appProduct === "drama" ? (
+                                <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />, <StudioOpening />)}</RequireFeature>
+                            ) : (
+                                <Navigate to="/ecommerce" replace />
+                            )}
                         </RequireAuth>
                     ),
                 },
                 {
                     path: "/projects/:projectId/e/:episodeId",
-                    element: (
-                        <RequireAuth>
-                            <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />)}</RequireFeature>
-                        </RequireAuth>
-                    ),
+                    element: <RequireAuth>{appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />, <StudioOpening />)}</RequireFeature> : <Navigate to="/projects" replace />}</RequireAuth>,
                 },
                 { path: "/projects/:projectId/*", element: <Navigate to=".." relative="path" replace /> },
                 { path: "/canvas", element: <RequireAuth>{deferred(<CanvasPage />)}</RequireAuth> },
@@ -188,7 +216,9 @@ export const router = createBrowserRouter(
                     path: "/canvas/:id",
                     element: (
                         <RequireAuth>
-                            <CanvasProjectPage />
+                            <SuiteCanvasGuard>
+                                <CanvasProjectPage />
+                            </SuiteCanvasGuard>
                         </RequireAuth>
                     ),
                 },

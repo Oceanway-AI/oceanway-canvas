@@ -1,6 +1,7 @@
 import { ArrowUpRight, Clapperboard, Layers3, Orbit, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { agentCopy, type CanvasAppearance } from "@/lib/canvas/agent-appearance";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 
 /** 已安装技能少于这个数时，欢迎页主动提示按行业安装推荐技能。 */
 const RECOMMEND_SKILLS_BELOW = 3;
@@ -18,6 +19,7 @@ type AgentWelcomeProps = {
 
 export function AgentWelcome({ appearance, nodeCount, installedSkillCount = null, onChooseSkill, onOpenSkillRecommendations, onDraftPrompt }: AgentWelcomeProps) {
     const { t } = useTranslation();
+    const inDrama = useGlobalAgentStore((state) => (state.canvas?.pageContext || state.page?.context)?.kind === "drama");
     const suggestRecommendations = Boolean(onOpenSkillRecommendations) && installedSkillCount !== null && installedSkillCount < RECOMMEND_SKILLS_BELOW;
     return (
         <section className="agent-welcome" aria-label={t("canvasA.welcome.label")}>
@@ -53,11 +55,11 @@ export function AgentWelcome({ appearance, nodeCount, installedSkillCount = null
                     </span>
                     <ArrowUpRight className="agent-welcome-arrow" aria-hidden="true" />
                 </button>
-                <button type="button" disabled={!nodeCount} onClick={() => onDraftPrompt("请先阅读当前画布，梳理素材与节点之间的关系，给出接下来的创作建议。先不要修改节点或提交生成任务。")}>
+                <button type="button" disabled={!inDrama && !nodeCount} onClick={() => onDraftPrompt(inDrama ? "请读取当前作品与选中内容，梳理剧本、资产和制作进度，说明下一步可以做什么。先不要修改或提交生成任务。" : "请先阅读当前画布，梳理素材与节点之间的关系，给出接下来的创作建议。先不要修改节点或提交生成任务。")}>
                     <Layers3 aria-hidden="true" />
                     <span>
-                        <strong>{t("canvasA.welcome.reviewTitle")}</strong>
-                        <small>{nodeCount === null ? t("canvasA.welcome.reviewNoCanvas") : nodeCount > 0 ? t("canvasA.welcome.reviewNodes", { count: nodeCount }) : t("canvasA.welcome.reviewEmpty")}</small>
+                        <strong>{inDrama ? "梳理当前作品" : t("canvasA.welcome.reviewTitle")}</strong>
+                        <small>{inDrama ? "读取剧本、资产和分集进度，给出下一步建议" : nodeCount === null ? t("canvasA.welcome.reviewNoCanvas") : nodeCount > 0 ? t("canvasA.welcome.reviewNodes", { count: nodeCount }) : t("canvasA.welcome.reviewEmpty")}</small>
                     </span>
                     <ArrowUpRight className="agent-welcome-arrow" aria-hidden="true" />
                 </button>

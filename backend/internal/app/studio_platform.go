@@ -22,7 +22,8 @@ func NewStudio(repo *repository.Repository, dataDir string, gateway *platformint
 	if err := repo.RequireStudioSchema(); err != nil {
 		return nil, err
 	}
-	return newService(repo, dataDir, gateway), nil
+	svc := newService(repo, dataDir, gateway)
+	return svc, nil
 }
 
 func (s *Service) UsesPlatformIdentity() bool { return s.studioPlatform != nil }
@@ -38,7 +39,10 @@ func (s *Service) ValidateStudioRequest(r *http.Request) error {
 	if s.studioPlatform == nil {
 		return NewAppError(503, "Platform 尚未配置")
 	}
-	if err := s.studioPlatform.ValidateInbound(r); err != nil {
+	if err := s.studioGateway(r.Context()).ValidateInbound(r); err != nil {
+		if errors.Is(err, platformintegration.ErrLocalPreviewLoginRequired) {
+			return Unauthorized("请在已登记的 HTTPS 预览入口登录")
+		}
 		return Forbidden("请求来源未经授权")
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && r.Header.Get("X-Studio-Identity-Version") != "platform-id-v1" {
@@ -53,7 +57,7 @@ func (s *Service) StudioLoginURL(ctx context.Context) (string, error) {
 	if s.studioPlatform == nil {
 		return "", NewAppError(503, "Platform 尚未配置")
 	}
-	target, err := s.studioPlatform.LoginURL(ctx)
+	target, err := s.studioGateway(ctx).LoginURL(ctx)
 	if err != nil {
 		return "", WrapAppError(503, "暂时无法登录，请稍后重试", err)
 	}
@@ -97,7 +101,7 @@ func (s *Service) StudioCurrentUser(ctx context.Context, session platformclient.
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.Identity(ctx, session)
+	result, err := s.studioGateway(ctx).Client.Identity(ctx, session)
 	if err != nil {
 		return nil, result.Response, platformIdentityError(err)
 	}
@@ -115,7 +119,7 @@ func (s *Service) StudioCurrentUser(ctx context.Context, session platformclient.
 	// PLAT-02-010 delegates product roles to Studio. These permissions cover
 	// creative content only and never authorize Platform account or finance APIs.
 	for _, role := range identity.ProductRoles {
-		if role == "studio:admin" {
+		if role == s.studioGateway(ctx).Product()+":admin" {
 			user.StudioPermissions = []model.StudioPermission{
 				model.StudioManageCreativeContent,
 				model.StudioDeleteBuiltinSkill, model.StudioManageSkillCategories, model.StudioCurateSkills,
@@ -132,7 +136,7 @@ func (s *Service) StudioLogout(ctx context.Context, session platformclient.Sessi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.Logout(ctx, session)
+	result, err := s.studioGateway(ctx).Client.Logout(ctx, session)
 	if err != nil {
 		return result.Response, platformIdentityError(err)
 	}

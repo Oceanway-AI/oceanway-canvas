@@ -11,7 +11,8 @@ test("Live2D launcher remains mounted while the Agent panel is open", () => {
     expect(panelSource).toContain("<AgentLauncher");
     expect(panelSource).toContain("hidden={open}");
     expect(panelSource).not.toContain("{!open ? <AgentLauncher");
-    expect(partsSource).toContain("hidden = false");
+    expect(partsSource).toContain("hidden: hiddenByPanel = false");
+    expect(partsSource).toContain("const hidden = hiddenByPanel || Boolean(hiddenByPage)");
     expect(partsSource).toContain('display: "none"');
 });
 

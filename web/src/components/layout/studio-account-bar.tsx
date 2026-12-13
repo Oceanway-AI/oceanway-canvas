@@ -12,6 +12,7 @@ import { getStudioWorkspaceChoices, studioConsoleNavigationURL } from "@/service
 import { useUserStore } from "@/stores/use-user-store";
 import { getAuthSession, invalidateAuthSessionCache } from "@/services/api/auth";
 import { appBasePath, appURL } from "@/lib/app-path";
+import { appProduct } from "@/lib/app-product";
 import { ApiError } from "@/services/api/request";
 import { StudioAccountAvatar, StudioTeamAvatar } from "./studio-account-avatar";
 import { StudioAccountFinance } from "./studio-account-finance";
@@ -27,9 +28,9 @@ export function StudioAccountBar({ compact = false }: { compact?: boolean }) {
 function StudioAccountControl({ compact }: { compact: boolean }) {
     const user = useUserStore((state) => state.user)!;
     const context = useUserStore((state) => state.workspaceContext);
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const navigate = useNavigate();
-    const returnPath = pathname === "/" ? appBasePath || "/" : appURL(pathname);
+    const returnPath = `${pathname === "/" ? appBasePath || "/" : appURL(pathname)}${search}`;
     const { account, query } = useStudioAccount(returnPath);
     const { handleLogout, loggingOut } = useWorkspaceLogout();
     const [open, setOpen] = useState(false);
@@ -84,7 +85,7 @@ function StudioAccountControl({ compact }: { compact: boolean }) {
                                     label: space.kind === "personal" ? "个人空间" : space.name,
                                     icon: space.kind === "team" ? <StudioTeamAvatar name={space.name} /> : <OceanAvatar displayName={name} avatarUrl={account?.avatarUrl || user.avatarUrl} size={22} />,
                                     disabled: !space.supported || space.id !== context?.workspaceId,
-                                    description: !space.supported ? "Studio 团队画布暂未开放" : undefined,
+                                    description: !space.supported ? (appProduct === "studio" ? "Studio 团队画布暂未开放" : "当前应用暂未开放团队空间") : undefined,
                                 }))}
                                 label="切换空间"
                                 currentLabel="当前空间"
@@ -108,7 +109,7 @@ function StudioAccountControl({ compact }: { compact: boolean }) {
                                     navigate("/settings?section=profile");
                                 }}
                             >
-                                Studio 设置
+                                {appProduct === "studio" ? "Studio 设置" : appProduct === "drama" ? "Drama 设置" : "Commerce 设置"}
                             </OceanAccountAction>
                             <OceanAccountAction icon={<HelpCircle />} trailing="↗" onClick={() => window.open("https://docs.oceanway.site/docs", "_blank", "noopener,noreferrer")}>
                                 文档与帮助

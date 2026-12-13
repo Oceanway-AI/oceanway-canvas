@@ -7,6 +7,9 @@ import (
 )
 
 func TestStudioOpenAPIRoutesMatchRuntime(t *testing.T) {
+	t.Setenv("STUDIO_NATIVE_WORKSPACE_DRAFTS", "true")
+	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "true")
+	t.Setenv("STUDIO_DRAMA_RUN_BUDGET_ENABLED", "true")
 	f := newStudioFixture(t)
 	RegisterOpenAPIRoutes(f.router.Group("/api"))
 	routes := map[string]bool{}

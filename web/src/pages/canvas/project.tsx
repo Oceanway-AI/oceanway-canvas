@@ -1,4 +1,11 @@
 import { CanvasWorkspacePanel } from "@/components/canvas/canvas-workspace-panel";
+import { useSuiteCanvasSource } from "@/components/suite/canvas-context";
+import { flushSuiteCanvas, registerSuiteCanvasFlush } from "@/services/suite-canvas-bridge";
+import { suiteSourceContext } from "@/services/suite-source-context";
+import { suiteSourceReturnURL } from "@/lib/suite-canvas-host";
+import { appProduct } from "@/lib/app-product";
+import { appRoute } from "@/lib/app-path";
+import { siteURL } from "@/lib/site-url";
 import { CanvasNodeResizeMotionProvider } from "@/components/canvas/canvas-node-resize-motion";
 import "@/lib/plugins/builtin/ai-art-critique";
 import "@/lib/plugins/builtin/media-conversion";
@@ -17,14 +24,23 @@ import { canvasAssetHandoffIds, canvasResourceHandoffIds } from "@/lib/canvas/ca
 import { loadCanvasResourceHandoffPayloads } from "@/services/canvas-resource-handoff";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { createCanvasGenerationLiveProjectAdapter, registerCanvasGenerationLiveProject } from "@/services/canvas-generation-consumer";
-import { getActiveUserScope } from "@/lib/user-scope";
+import { assertCurrentUserSession, captureUserSession, getActiveUserScope } from "@/lib/user-scope";
 import { getResource, getResourceAccess, resolveResourceAccessURL, resourceFileUrl, resourceIdFromStorageKey, syncResourceToArkPrivateAsset } from "@/services/api/resources";
 import { uploadImage } from "@/services/image-storage";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import copyToClipboard from "copy-to-clipboard";
 import { nanoid } from "nanoid";
-import { canvasAppearanceBaseTheme, canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, resolveCanvasAppearance, writeCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
+import {
+    canvasAppearanceBaseTheme,
+    canvasAppearanceForTheme,
+    DEFAULT_CANVAS_BACKGROUND_MODE,
+    normalizeCanvasAppearance,
+    resolveCanvasAppearance,
+    switchCanvasAppearanceTheme,
+    writeCanvasAppearanceDefault,
+    type CanvasAppearance,
+} from "@/lib/canvas/canvas-appearance";
 import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { filterCanvasDisplayConnections, persistCanvasHideNodeConnections, readCanvasHideNodeConnections } from "@/lib/canvas/canvas-connection-visibility";
 import { summarizeCanvasContext } from "@/lib/canvas/canvas-context-summary";
@@ -32,7 +48,7 @@ import { refreshCanvasCharacterReferenceNodes } from "@/lib/canvas/canvas-charac
 import { flushAssetStorePersistence, useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { flushCanvasStorePersistence } from "@/stores/canvas/use-canvas-store";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
-import { useCanvasThemeStore, useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme, useCanvasThemeStore, useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { App, Button } from "antd";
 import { ArrowLeftRight } from "lucide-react";
@@ -42,6 +58,11 @@ import { CanvasConfigComposer } from "@/components/canvas/canvas-config-composer
 import { CanvasConfigNodePanel } from "@/components/canvas/canvas-config-node-panel";
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasDramaSidebar } from "@/components/canvas/canvas-drama-sidebar";
+import { DramaCanvasWorkspace } from "./drama-workspace";
+import { DramaVideoControls } from "./drama-video-controls";
+import { DramaEditContext } from "@/pages/projects/studio/edit-guard";
+import { DramaNativeAssetEditor } from "@/pages/projects/studio/native-asset-editor";
+import { DramaEditBarrier } from "@/lib/drama/edit-barrier";
 import { CanvasDramaAdoptModal } from "@/components/canvas/canvas-drama-adopt-modal";
 import { canvasStoryboardToDramaSource } from "@/lib/canvas/drama-canvas-projection";
 import { CanvasProjectAssetModal } from "@/components/canvas/canvas-project-asset-modal";
@@ -59,7 +80,6 @@ import { CanvasVideoFrameDialog } from "@/components/canvas/canvas-video-frame-d
 import { CanvasVideoSegmentDialog } from "@/components/canvas/canvas-video-segment-dialog";
 import { CanvasVideoEnhanceDialog } from "@/components/canvas/canvas-video-enhance-dialog";
 import { listVideoEnhanceModels } from "@/lib/canvas/canvas-video-enhance";
-import { CanvasTimelineDialog } from "@/components/canvas/canvas-timeline-dialog";
 import { syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-build";
 import { CanvasNodeAnglePanel } from "@/components/canvas/canvas-node-angle-dialog";
 import { CanvasNodeLightingPanel } from "@/components/canvas/canvas-node-lighting-dialog";
@@ -95,7 +115,6 @@ import { filterBatchCellConnections, reconcileBatchCellConnections, syncBatchCol
 import { useCanvasBatchReferences } from "./use-canvas-batch-references";
 import { useCanvasImageRotation } from "./use-canvas-image-rotation";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
-import { CanvasPrevisNodePanel } from "@/components/canvas/previs/canvas-previs-node-panel";
 import { useFocusMode } from "@/hooks/use-focus-mode";
 import { connectCanvasTextMention } from "@/lib/canvas/canvas-text-mention";
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
@@ -158,6 +177,8 @@ import { CanvasProjectMediaDialogs } from "./canvas-project-media-dialogs";
 import { CanvasProjectSelectionToolbar } from "./canvas-project-selection-toolbar";
 import { CanvasProjectStatusDialogs } from "./canvas-project-status-dialogs";
 import { CanvasProjectWorldLayers } from "./canvas-project-world-layers";
+import { canAdoptCanvasMedia, dramaReferenceMap, isDramaSegmentReference } from "@/lib/canvas/drama-reference-map";
+import { DramaReferenceContext, DramaSourceLines, DramaReferenceInspector } from "@/components/canvas/drama-reference-view";
 import { CanvasNodeActionContext, type CanvasNodeActionContextValue } from "@/components/canvas/canvas-node-action-context";
 import { bringCanvasNodeToFront, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import { AiArtCritiqueModal } from "@/components/canvas/art-critique/ai-art-critique-modal";
@@ -191,6 +212,8 @@ import { useCanvasRenderModel } from "./use-canvas-render-model";
 import { useCanvasSelectionController } from "./use-canvas-selection-controller";
 import { useCanvasShortDrama } from "./use-canvas-short-drama";
 import { useCanvasDrama } from "./use-canvas-drama";
+import { dramaCanvasAgentContext } from "@/lib/canvas/drama-live-binding";
+import { ProductionActionPreview } from "@/pages/projects/studio/production-action-preview";
 import { useCanvasStoryboard } from "./use-canvas-storyboard";
 import { useCanvasUpload } from "./use-canvas-upload";
 import { useCanvasTimelineAssetInsert } from "./use-canvas-timeline-asset-insert";
@@ -218,6 +241,8 @@ import { ART_CRITIQUE_NODE_TYPE } from "@/lib/art-critique/contracts";
 import { copyImageToSystemClipboard } from "./canvas-clipboard";
 
 const CanvasPrevisWorkbench = lazy(() => import("@/components/canvas/previs/canvas-previs-workbench").then((module) => ({ default: module.CanvasPrevisWorkbench })));
+const CanvasPrevisNodePanel = lazy(() => import("@/components/canvas/previs/canvas-previs-node-panel").then((module) => ({ default: module.CanvasPrevisNodePanel })));
+const CanvasTimelineDialog = lazy(() => import("@/components/canvas/canvas-timeline-dialog").then((module) => ({ default: module.CanvasTimelineDialog })));
 const CanvasDrawingEditorModal = lazy(() => import("@/components/canvas/canvas-drawing-editor-modal").then((module) => ({ default: module.CanvasDrawingEditorModal })));
 
 const NODE_STATUS_SUCCESS = "success" as const;
@@ -234,6 +259,7 @@ function visibleGenerationBatch(node: CanvasNodeData) {
 export default function CanvasPage() {
     useCanvasThemeScope();
     const [mounted, setMounted] = useState(false);
+    const [editBarrier] = useState(() => new DramaEditBarrier());
 
     useEffect(() => {
         setMounted(true);
@@ -241,7 +267,11 @@ export default function CanvasPage() {
 
     if (!mounted) return <CanvasRefreshShell />;
 
-    return <CanvasViewportPage />;
+    return (
+        <DramaEditContext value={editBarrier}>
+            <CanvasViewportPage />
+        </DramaEditContext>
+    );
 }
 
 function CanvasViewportPage() {
@@ -262,7 +292,7 @@ function CanvasViewportPage() {
     const assets = useAssetStore((state) => state.assets);
     const assetsHydrated = useAssetStore((state) => state.hydrated);
     const cleanupAssetImages = useAssetStore((state) => state.cleanupImages);
-    const colorTheme = useCanvasThemeStore((state) => state.theme);
+    const colorTheme = useActiveTheme();
     const setTheme = useCanvasThemeStore((state) => state.setTheme);
     const theme = canvasThemes[colorTheme];
     const defaultDrawingEngine = useUserStore((state) => state.drawingEngine.defaultEngine);
@@ -387,7 +417,9 @@ function CanvasViewportPage() {
         });
     }, [canvasStorageScope, projectId]);
 
-    const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(canvasAppearance, colorTheme), [canvasAppearance, colorTheme]);
+    // Drama's production shell is dark; viewing it does not overwrite the saved Studio appearance.
+    const visibleCanvasAppearance = useMemo(() => (appProduct === "drama" ? switchCanvasAppearanceTheme(canvasAppearance, "dark") : canvasAppearance), [canvasAppearance]);
+    const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(visibleCanvasAppearance, colorTheme), [visibleCanvasAppearance, colorTheme]);
     const applyCanvasAppearance = useCallback(
         (next: CanvasAppearance) => {
             const fallback = canvasAppearanceBaseTheme(next, colorTheme);
@@ -532,7 +564,23 @@ function CanvasViewportPage() {
         },
         [persistLocalEdits, projectId, setConnections, setNodes],
     );
-    const linkedProjectId = shortDramaEnabled ? currentProject?.projectId || "" : "";
+    const suiteSource = useSuiteCanvasSource();
+    const dramaSaveRef = useRef<(() => Promise<void>) | null>(null);
+    useEffect(() => {
+        if (!projectLoaded) return;
+        const save = async () => {
+            await dramaSaveRef.current?.();
+            await persistLocalEdits();
+            await waitForCanvasSync(flushAssetStorePersistence());
+            await saveRemoteUserDataNow(projectId);
+        };
+        const unregister = registerSuiteCanvasFlush(projectId, save);
+        return () => {
+            unregister();
+        };
+    }, [persistLocalEdits, projectId, projectLoaded]);
+    const engineDomainProjectId = currentProject?.projectId || "";
+    const linkedProjectId = shortDramaEnabled ? (suiteSource?.ref.ownerProduct === "drama" ? suiteSource.ref.projectId : currentProject?.projectId || "") : "";
     const linkedProjectQuery = useQuery({ queryKey: ["project", linkedProjectId], queryFn: () => getProject(linkedProjectId), enabled: Boolean(linkedProjectId) });
     const refetchLinkedProject = linkedProjectQuery.refetch;
     const archiveNodesToLinkedFolder = useCallback(
@@ -584,7 +632,7 @@ function CanvasViewportPage() {
     const { applyGenerationTaskResult, bindGenerationTask, finishGenerationRequest, openNodeTaskDetails, resyncGenerationTaskNode, runningNodeId, setRunningNodeId, setTaskDetail, startGenerationRequest, taskDetail, taskDetailLoading, taskDetailLogs } =
         useCanvasGeneration({
             projectId,
-            domainProjectId: linkedProjectId,
+            domainProjectId: engineDomainProjectId,
             projectLoaded,
             nodes,
             nodesRef,
@@ -670,31 +718,6 @@ function CanvasViewportPage() {
         viewportRef.current = viewport;
     }, [activeChatId, chatSessions, nodes, connections, selectedNodeIds, viewport]);
 
-    useEffect(() => {
-        if (!projectLoaded) return;
-        const el = containerRef.current;
-        if (!el) return;
-
-        const updateSize = () => {
-            const rect = el.getBoundingClientRect();
-            setSize((current) => (current.width === rect.width && current.height === rect.height ? current : { width: rect.width, height: rect.height }));
-            if (!didInitialCenterRef.current) {
-                didInitialCenterRef.current = true;
-                const current = viewportRef.current;
-                if (current.x === 0 && current.y === 0 && current.k === 1) {
-                    const centered = { x: rect.width / 2, y: rect.height / 2, k: 1 };
-                    viewportRef.current = centered;
-                    setViewport(centered);
-                }
-            }
-        };
-
-        updateSize();
-        const resizeObserver = new ResizeObserver(updateSize);
-        resizeObserver.observe(el);
-        return () => resizeObserver.disconnect();
-    }, [projectLoaded]);
-
     const {
         fitCanvasContent,
         fitCanvasSelection,
@@ -737,6 +760,7 @@ function CanvasViewportPage() {
         nodes,
         nodesRef,
         setNodes,
+        connections,
         setConnections,
         timeline: currentProject?.timeline,
         saveTimeline: saveDramaTimeline,
@@ -745,6 +769,82 @@ function CanvasViewportPage() {
         searchParams,
         setSearchParams,
     });
+    dramaSaveRef.current = drama.active ? drama.edits.flush : null;
+    // Loading the Drama workspace replaces the initial viewport element.
+    useEffect(() => {
+        if (!projectLoaded) return;
+        const el = containerRef.current;
+        if (!el) return;
+
+        const updateSize = () => {
+            const rect = el.getBoundingClientRect();
+            if (containerRef.current !== el || !rect.width || !rect.height) return;
+            setSize((current) => (current.width === rect.width && current.height === rect.height ? current : { width: rect.width, height: rect.height }));
+            if (!didInitialCenterRef.current) {
+                didInitialCenterRef.current = true;
+                const current = viewportRef.current;
+                if (current.x === 0 && current.y === 0 && current.k === 1) {
+                    const centered = { x: rect.width / 2, y: rect.height / 2, k: 1 };
+                    viewportRef.current = centered;
+                    setViewport(centered);
+                }
+            }
+        };
+
+        updateSize();
+        const resizeObserver = new ResizeObserver(updateSize);
+        resizeObserver.observe(el);
+        return () => resizeObserver.disconnect();
+    }, [projectLoaded, drama.active, drama.dramaId]);
+    const referenceView = useMemo(
+        () => (drama.active ? { map: dramaReferenceMap(drama.dramaId, nodes, drama.cast || [], drama.details), locate: focusDramaNodes, organizeSegment: drama.organizeSegment } : undefined),
+        [drama.active, drama.dramaId, nodes, drama.cast, drama.details, focusDramaNodes, drama.organizeSegment],
+    );
+    const [openingDramaProject, setOpeningDramaProject] = useState(false);
+    const leavingDramaRef = useRef(false);
+    const [dramaLeaveStatus, setDramaLeaveStatus] = useState("");
+    const [dramaLeaveError, setDramaLeaveError] = useState("");
+    const openDramaProject = useCallback(
+        async (path?: string) => {
+            if (!drama.summary || leavingDramaRef.current) return;
+            const session = captureUserSession();
+            const dramaId = drama.summary.project.id;
+            leavingDramaRef.current = true;
+            setOpeningDramaProject(true);
+            setDramaLeaveError("");
+            setDramaLeaveStatus("正在保存作品修改和画布布局…");
+            try {
+                await flushSuiteCanvas(projectId);
+                assertCurrentUserSession(session);
+                setDramaLeaveStatus("已保存，正在打开制作内容…");
+                const sourceContext = suiteSourceContext(dramaId);
+                if (suiteSource && sourceContext?.canvasId !== projectId) return;
+                const sourceUrl = await siteURL("drama", path || `/projects/${encodeURIComponent(dramaId)}`);
+                assertCurrentUserSession(session);
+                if (suiteSource && suiteSourceContext(dramaId)?.canvasId !== projectId) return;
+                const params = new URLSearchParams(searchParams);
+                if (sourceContext?.focus) params.set("dramaFocus", sourceContext.focus);
+                const destination = !path && suiteSource?.ref.projectId === dramaId ? suiteSourceReturnURL({ ...suiteSource, sourceUrl }, params) : sourceUrl;
+                if (appProduct === "drama") {
+                    const url = new URL(destination);
+                    navigate(appRoute(url.pathname + url.search + url.hash));
+                } else window.location.assign(destination);
+            } catch (error) {
+                if (!session.signal.aborted) {
+                    const detail = error instanceof Error ? error.message : "画布保存失败";
+                    setDramaLeaveError(`尚未切换：${detail}。当前修改仍保留，请确认画布同步完成后再返回。`);
+                    message.error(detail);
+                }
+            } finally {
+                leavingDramaRef.current = false;
+                if (!session.signal.aborted) {
+                    setOpeningDramaProject(false);
+                    setDramaLeaveStatus("");
+                }
+            }
+        },
+        [drama.summary, message, navigate, projectId, searchParams, suiteSource],
+    );
 
     useEffect(() => {
         // 短剧的画风写在制作设置里，由短剧流水线使用；精修画布不再生成项目画风节点。
@@ -808,7 +908,7 @@ function CanvasViewportPage() {
         uploadStatus,
     } = useCanvasUpload({
         canvasId: projectId,
-        domainProjectId: linkedProjectId,
+        domainProjectId: engineDomainProjectId,
         persistLocalEdits,
         nodesRef,
         selectedNodeIdsRef,
@@ -981,7 +1081,7 @@ function CanvasViewportPage() {
         enhanceVideoNode,
     } = useCanvasMediaTools({
         projectId,
-        domainProjectId: linkedProjectId,
+        domainProjectId: engineDomainProjectId,
         nodesRef,
         connectionsRef,
         selectedNodeIdsRef,
@@ -1222,7 +1322,10 @@ function CanvasViewportPage() {
             // Selection is transient, but the LibTV-style paint order survives
             // deselection so a clicked lower node stays above its neighbours.
             if (node.type !== CanvasNodeType.Frame) bringNodeToFront(node.id);
-            if (node.type === CanvasNodeType.Drawing) {
+            if (node.metadata?.dramaRef?.kind === "cast" && node.metadata.dramaBinding?.field === "imageResourceId") {
+                setDialogNodeId(null);
+                setCharacterReferenceNodeId(node.id);
+            } else if (node.type === CanvasNodeType.Drawing) {
                 setDialogNodeId(null);
                 setDrawingNodeId(node.id);
             } else if (node.type === CanvasNodeType.Script) {
@@ -1265,6 +1368,7 @@ function CanvasViewportPage() {
             const node = nodesRef.current.find((item) => item.id === nodeId);
             if (
                 !node ||
+                (node.metadata?.dramaRef?.kind === "cast" && node.metadata.dramaBinding?.field === "imageResourceId") ||
                 node.type === CanvasNodeType.Script ||
                 node.type === CanvasNodeType.Drawing ||
                 node.type === CanvasNodeType.Panorama ||
@@ -1351,7 +1455,7 @@ function CanvasViewportPage() {
     } = useCanvasNodeEditor({
         canvasId: projectId,
         canvasTitle: currentProject?.title || "未命名画布",
-        domainProjectId: linkedProjectId,
+        domainProjectId: engineDomainProjectId,
         nodesRef,
         setNodes,
         setSelectedNodeIds,
@@ -1590,14 +1694,16 @@ function CanvasViewportPage() {
             return changed ? next : current;
         });
     }, [mentionReferencesByNodeId, setNodes]);
-    const dialogNode = dialogNodeId ? nodeById.get(dialogNodeId) || null : null;
+    const dialogCandidate = dialogNodeId ? nodeById.get(dialogNodeId) || null : null;
+    const dialogNode = dialogCandidate;
     // dragPreview is published on the same pointer-down frame as isNodeDragging.
     // Treat either signal as moving so floating editors disappear before the
     // first preview transform is painted and never affect drag layout.
     const isCanvasNodeMoving = isNodeDragging || Boolean(dragPreview?.nodeIds.size);
     const subtitleNode = subtitleNodeId ? nodeById.get(subtitleNodeId) || null : null;
     const timelineNode = timelineNodeId ? nodeById.get(timelineNodeId) || null : null;
-    const dramaAdoptNode = drama.adoptNodeId ? nodeById.get(drama.adoptNodeId) || null : null;
+    const canOfferDramaVersion = (node?: CanvasNodeData | null) => Boolean(drama.active && canAdoptCanvasMedia(node ?? undefined, node?.parentId ? nodeById.get(node.parentId) : undefined));
+    const dramaAdoptNode = drama.adoptNodeId ? nodeById.get(drama.adoptNodeId) : undefined;
     const mediaVersionNode = mediaVersionNodeId ? nodeById.get(mediaVersionNodeId) || null : null;
     const frameNode = frameDialogNodeId ? nodeById.get(frameDialogNodeId) || null : null;
     const segmentNode = segmentDialogNodeId ? nodeById.get(segmentDialogNodeId) || null : null;
@@ -1605,6 +1711,7 @@ function CanvasViewportPage() {
     const hasVideoEnhanceModels = useMemo(() => listVideoEnhanceModels(effectiveConfig).length > 0, [effectiveConfig]);
     const textEditorNode = textEditorNodeId ? nodeById.get(textEditorNodeId) || null : null;
     const characterReferenceNode = characterReferenceNodeId ? nodeById.get(characterReferenceNodeId) || null : null;
+    const filmAsset = characterReferenceNode?.metadata?.dramaRef?.kind === "cast" ? drama.cast?.find((cast) => cast.id === characterReferenceNode.metadata!.dramaRef!.id) : undefined;
     const drawingNode = drawingNodeId ? nodeById.get(drawingNodeId) || null : null;
     const artCritiqueNode = artCritiqueNodeId ? nodeById.get(artCritiqueNodeId) || null : null;
     const artCritiqueInputs = artCritiqueNode
@@ -2040,7 +2147,7 @@ function CanvasViewportPage() {
         [closeConnectionCreateMenu],
     );
 
-    const handleGenerateNode = useCanvasGenerationExecutor({
+    const generateUnboundNode = useCanvasGenerationExecutor({
         projectId,
         domainProjectId: currentProject?.projectId,
         addedSkills,
@@ -2058,6 +2165,13 @@ function CanvasViewportPage() {
         bindGenerationTask,
         applyGenerationTaskResult,
     });
+    const handleGenerateNode = useCallback(
+        async (...args: Parameters<typeof generateUnboundNode>) => {
+            if (await drama.requestGeneration(args[0])) return;
+            return generateUnboundNode(...args);
+        },
+        [drama.requestGeneration, generateUnboundNode],
+    );
     useEffect(() => {
         generateNodeRef.current = handleGenerateNode;
     }, [handleGenerateNode]);
@@ -2316,6 +2430,10 @@ function CanvasViewportPage() {
     const renderCanvasNodePanel = useCallback(
         (panelNode: CanvasNodeData) => {
             if (panelNode.type === CanvasNodeType.Script || panelNode.type === CanvasNodeType.Drawing) return null;
+            const ref = panelNode.metadata?.dramaRef;
+            const boundVideo = panelNode.type === CanvasNodeType.Video && ref?.kind === "segment" && ref.projectId === drama.dramaId;
+            const detail = boundVideo ? drama.details.find((item) => item.episode.id === ref.episodeId) : undefined;
+            const segment = detail?.segments.find((item) => item.id === ref?.id);
             const mode = panelNode.metadata?.generationMode || "image";
             const nativeConfigPanel =
                 panelNode.type === CanvasNodeType.Config &&
@@ -2338,9 +2456,26 @@ function CanvasViewportPage() {
                 />
             ) : (
                 <CanvasNodePromptPanel
+                    segmentControls={
+                        boundVideo ? (
+                            segment && detail && drama.summary ? (
+                                <DramaVideoControls
+                                    summary={drama.summary}
+                                    detail={detail}
+                                    segment={segment}
+                                    choice={drama.selectedVideoModel(segment)}
+                                    onChange={drama.selectVideoModel}
+                                    dirty={drama.edits.dirty || drama.edits.saving}
+                                    refresh={drama.refreshProduction}
+                                />
+                            ) : (
+                                <span>{drama.loadFailed ? "作品读取失败" : "正在读取剧情段"}</span>
+                            )
+                        ) : undefined
+                    }
                     projectId={projectId}
                     node={panelNode}
-                    isRunning={isCanvasNodeGenerating(panelNode, runningNodeId)}
+                    isRunning={isCanvasNodeGenerating(panelNode, runningNodeId) || Boolean(boundVideo && (!segment || !drama.summary || segment.videoStatus === "queued" || segment.videoStatus === "running"))}
                     mentionReferences={[
                         ...(mentionReferencesByNodeId.get(panelNode.id) || EMPTY_RESOURCE_REFERENCES),
                         ...buildCanvasResourceReferences(nodesRef.current, connectionsRef.current).filter(
@@ -2397,6 +2532,7 @@ function CanvasViewportPage() {
         },
         [
             configInputsById,
+            drama,
             effectiveConfig,
             handleConfigNodeChange,
             handleGenerateNode,
@@ -2507,16 +2643,18 @@ function CanvasViewportPage() {
             }
             if (contentNode.metadata?.previsSceneId) {
                 return (
-                    <CanvasPrevisNodePanel
-                        node={contentNode}
-                        scene={currentProject?.previsScenes?.find((scene) => scene.id === contentNode.metadata?.previsSceneId) || null}
-                        readNodeContent={(nodeId) => {
-                            const previewNode = nodeId ? nodesRef.current.find((item) => item.id === nodeId) : undefined;
-                            return previewNode ? { content: previewNode.metadata?.content, storageKey: previewNode.metadata?.storageKey } : undefined;
-                        }}
-                        professional={workspaceMode === "professional"}
-                        onOpen={() => openPrevisWorkbench(contentNode.id)}
-                    />
+                    <Suspense fallback={<div role="status">正在载入预演预览…</div>}>
+                        <CanvasPrevisNodePanel
+                            node={contentNode}
+                            scene={currentProject?.previsScenes?.find((scene) => scene.id === contentNode.metadata?.previsSceneId) || null}
+                            readNodeContent={(nodeId) => {
+                                const previewNode = nodeId ? nodesRef.current.find((item) => item.id === nodeId) : undefined;
+                                return previewNode ? { content: previewNode.metadata?.content, storageKey: previewNode.metadata?.storageKey } : undefined;
+                            }}
+                            professional={workspaceMode === "professional"}
+                            onOpen={() => openPrevisWorkbench(contentNode.id)}
+                        />
+                    </Suspense>
                 );
             }
             return (
@@ -2537,6 +2675,8 @@ function CanvasViewportPage() {
         [
             addBatchReferenceColumn,
             addBatchRow,
+            drama,
+            selectedNodeIds,
             addScriptRow,
             configInputsById,
             connections,
@@ -2695,7 +2835,7 @@ function CanvasViewportPage() {
     const emptyStateKind = resolveCanvasEmptyStateKind({
         nodeCount: nodes.length,
         shortDramaEnabled,
-        isProjectLinked: Boolean(currentProject?.projectId),
+        isProjectLinked: Boolean(linkedProjectId),
         starterMode: currentProject?.starterMode,
     });
     // 短剧精修画布：左侧换成短剧侧栏，不再显示通用工作区轨道（主页/节点/素材库/任务/历史），底部工具条收紧。
@@ -2708,7 +2848,8 @@ function CanvasViewportPage() {
         ) : emptyStateKind === "linked" && drama.summary ? (
             <CanvasDramaEmptyState
                 dramaName={drama.summary.project.name}
-                studioPath={`/projects/${encodeURIComponent(drama.summary.project.id)}`}
+                onOpenProject={() => void openDramaProject()}
+                openingProject={openingDramaProject}
                 episodeLabel={dramaFirstEpisode ? `第 ${dramaFirstEpisode.number} 集` : undefined}
                 onProjectEpisode={dramaFirstEpisode ? () => void drama.projectEpisode(dramaFirstEpisode.id) : undefined}
                 onAddText={() => createNode(CanvasNodeType.Text)}
@@ -2899,6 +3040,13 @@ function CanvasViewportPage() {
         if (!projectLoaded || !projectId) return;
         publishAgentCanvas({
             canvasId: projectId,
+            ...(drama.active
+                ? {
+                      pageContext: dramaCanvasAgentContext(drama.dramaId, nodes, agentSelectedNodeIds),
+                      pageLabel: `${drama.summary?.project.name || currentProject?.title} · 画布视图${agentSelectedNodeIds.length === 1 ? ` · ${nodes.find((node) => node.id === agentSelectedNodeIds[0])?.title || "当前节点"}` : ""}`,
+                      flushContent: () => dramaSaveRef.current?.() || Promise.resolve(),
+                  }
+                : {}),
             domainProjectId: currentProject?.projectId,
             canvasNodes: nodes,
             runningNodeId,
@@ -2917,6 +3065,10 @@ function CanvasViewportPage() {
     }, [
         projectLoaded,
         projectId,
+        drama.active,
+        drama.dramaId,
+        drama.summary?.project.name,
+        currentProject?.title,
         currentProject?.projectId,
         nodes,
         runningNodeId,
@@ -2948,948 +3100,1012 @@ function CanvasViewportPage() {
             </main>
         );
     if (!projectLoaded) return <CanvasRefreshShell />;
+    const selectedDramaNode = selectedNodeIds.size === 1 ? nodeById.get([...selectedNodeIds][0]) : undefined;
+    const referenceInspector = referenceView && selectedDramaNode ? <DramaReferenceInspector key={selectedDramaNode.id} view={referenceView} projectId={drama.dramaId} node={selectedDramaNode} flush={drama.edits.flush} /> : null;
 
     return (
         <CanvasNodeResizeMotionProvider key={projectId} nodes={candidateNodes}>
-            <a
-                href="#canvas-main"
-                className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[var(--z-toast)] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg"
-            >
-                跳转到画布主内容
-            </a>
-            <main
-                id="canvas-main"
-                tabIndex={-1}
-                className={`relative flex h-full min-h-0 overflow-clip outline-none ${!focusMode && !dramaCanvas ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""}`}
-                style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}
-            >
-                {!focusMode && !dramaCanvas ? (
-                    <CanvasWorkspacePanel
-                        key={projectId}
-                        open={workspaceOpen}
-                        onOpen={() => setWorkspaceOpen(true)}
-                        onInsertAssets={handleProjectAssetsInsert}
-                        projectId={projectId}
-                        nodes={nodes}
-                        selectedNodeIds={selectedNodeIds}
-                        onClose={() => setWorkspaceOpen(false)}
-                        onAssets={() => openCanvasAssetLibrary()}
-                        onProjectAssets={currentProject?.projectId ? () => openProjectAssets() : undefined}
-                        onCancelTask={cancelCanvasTask}
-                        onFocus={(nodeId) => {
-                            if (canvasView === "assets") changeCanvasView("canvas");
-                            const target = nodeById.get(nodeId);
-                            const parent = target?.parentId ? nodeById.get(target.parentId) : null;
-                            if (parent?.metadata?.frame?.collapsed) toggleFrameCollapsed(parent.id);
-                            const batchRoot = target?.metadata?.batchRootId ? nodeById.get(target.metadata.batchRootId) : null;
-                            if (batchRoot && !batchRoot.metadata?.imageBatchExpanded) toggleBatchExpanded(batchRoot.id);
-                            const selection = new Set([nodeId]);
-                            selectedNodeIdsRef.current = selection;
-                            setSelectedNodeIds(selection);
-                            setSelectedConnectionId(null);
-                            focusCanvasNode(nodeId);
-                        }}
-                    />
-                ) : null}
-                {!focusMode && drama.summary ? (
-                    <CanvasDramaSidebar
-                        summary={drama.summary}
-                        cast={drama.cast}
-                        presence={drama.presence}
-                        busyKey={drama.busyKey}
-                        onProjectCast={drama.projectCast}
-                        onProjectSegment={drama.projectSegment}
-                        onProjectEpisode={drama.projectEpisode}
-                        onProjectFinal={drama.projectFinal}
-                        onOpenCut={drama.openEpisodeCut}
-                    />
-                ) : null}
-                <CanvasOverlayLayerProvider>
-                    <div className="canvas-editor-shell relative flex min-w-0 flex-1">
-                        <section data-canvas-editor className="relative min-w-0 flex-1 flex flex-col min-h-0 overflow-clip">
-                            {!focusMode ? (
-                                <CanvasTopBar
-                                    view={canvasView}
-                                    onViewChange={changeCanvasView}
-                                    title={currentProject?.title || "未命名画布"}
-                                    titleDraft={titleDraft}
-                                    isTitleEditing={titleEditing}
-                                    onTitleDraftChange={setTitleDraft}
-                                    onStartTitleEditing={startTitleEditing}
-                                    onFinishTitleEditing={finishTitleEditing}
-                                    onCancelTitleEditing={() => setTitleEditing(false)}
-                                    canUndo={historyState.canUndo}
-                                    canRedo={historyState.canRedo}
-                                    onCreateProject={createAndOpenProject}
-                                    onDeleteProject={deleteCurrentProject}
-                                    onSave={() => void saveCanvasProject()}
-                                    onImportImage={() => handleUploadRequest()}
-                                    onImportLibTV={() => setLibTVImportOpen(true)}
-                                    onImportTapNow={() => setTapNowImportOpen(true)}
-                                    onUndo={undoCanvas}
-                                    onRedo={redoCanvas}
-                                    onShare={() => message.info("公开分享暂不可用")}
-                                    shortcutRequestNonce={shortcutRequestNonce}
-                                    syncIcon={<CanvasSyncStatus projectId={projectId} />}
-                                    onOpenSearch={() => setNodeSearchOpen(true)}
-                                    projectContext={
-                                        shortDramaEnabled && currentProject?.projectId
-                                            ? {
-                                                  ...canvasContext,
-                                                  projectId: currentProject.projectId,
-                                                  projectName: drama.summary?.project.name || linkedProjectQuery.data?.project.name || currentProject.title,
-                                                  ...(drama.active ? { kind: "drama" as const } : {}),
-                                              }
-                                            : undefined
-                                    }
-                                    onEnterFocusMode={enterFocusMode}
-                                    shortDramaGuide={shortDramaGuide}
-                                />
-                            ) : null}
-
-                            <CanvasNodeSearchModal
-                                open={nodeSearchOpen}
-                                nodes={nodes}
-                                onClose={() => setNodeSearchOpen(false)}
-                                onFocus={(nodeId) => {
-                                    const target = nodeById.get(nodeId);
-                                    const parent = target?.parentId ? nodeById.get(target.parentId) : null;
-                                    if (parent?.metadata?.frame?.collapsed) toggleFrameCollapsed(parent.id);
-                                    const batchRoot = target?.metadata?.batchRootId ? nodeById.get(target.metadata.batchRootId) : null;
-                                    if (batchRoot && !batchRoot.metadata?.imageBatchExpanded) toggleBatchExpanded(batchRoot.id);
-                                    const selection = new Set([nodeId]);
-                                    selectedNodeIdsRef.current = selection;
-                                    setSelectedNodeIds(selection);
-                                    setSelectedConnectionId(null);
-                                    focusCanvasNode(nodeId);
-                                }}
-                            />
-
-                            {!focusMode && shortDramaGuide ? (
-                                <CanvasShortDramaGuide progress={shortDramaGuide.progress} collapsed={shortDramaGuide.collapsed} onToggle={shortDramaGuide.onToggle} onSkip={skipShortDramaGuide} onStepClick={activateShortDramaStep} />
-                            ) : null}
-
-                            {batchReferencePickerModal}
-                            <CanvasShareModal projectId={projectId} open={shareModalOpen} onClose={() => setShareModalOpen(false)} beforeCreate={saveCanvasProject} />
-                            <LibTVImportDialog open={libTVImportOpen} projectId={projectId} viewport={viewport} viewportSize={size} onClose={() => setLibTVImportOpen(false)} onApply={applyImportedCanvas} />
-                            <TapNowImportDialog open={tapNowImportOpen} projectId={projectId} viewport={viewport} viewportSize={size} onClose={() => setTapNowImportOpen(false)} onApply={applyImportedCanvas} />
-
-                            <CanvasStylePickerModal open={stylePickerOpen} value={activeStylePresetId} applying={styleApplying} onClose={() => setStylePickerOpen(false)} onSelect={selectCanvasStyle} />
-
-                            <CanvasPrevisTemplateModal open={Boolean(previsTemplateRequest)} onClose={() => setPrevisTemplateRequest(null)} onSelect={(templateId) => createPrevisShot(templateId, previsTemplateRequest?.position)} />
-
-                            <div className="relative flex min-h-0 min-w-0 flex-1">
-                                <div className="relative min-w-0 flex-1 overflow-clip">
-                                    <CanvasViewport
-                                        interactive
-                                        onSelectedImageWheel={handleSelectedImageWheel}
-                                        containerRef={containerRef}
-                                        viewport={viewport}
-                                        appearance={canvasAppearance}
-                                        backgroundMode={backgroundMode}
-                                        graphicsLayer={
-                                            <CanvasLeaferGraphicsLayer
-                                                containerRef={containerRef}
-                                                viewport={viewport}
-                                                theme={theme}
-                                                displayConnections={visibleDisplayConnections}
-                                                scriptScrollTopById={scriptScrollTopById}
-                                                batchScrollById={batchScrollById}
-                                                connectingParams={connectingParams}
-                                                batchConnectionPreview={batchConnectionPreview}
-                                                mouseWorld={mouseWorld}
-                                                nodeById={nodeById}
-                                                selectionBox={selectionBox}
-                                                selectedNodeBounds={selectedNodeBounds}
-                                                alignmentGuides={alignmentGuides}
-                                            />
-                                        }
-                                        onViewportChange={handleViewportChange}
-                                        onViewportPreviewChange={handleViewportPreviewChange}
-                                        onCanvasMouseDown={handleCanvasMouseDown}
-                                        boxSelectEnabled={canvasTool === "box-select"}
-                                        onCanvasDoubleClick={handleCanvasDoubleClick}
-                                        onCanvasDeselect={deselectCanvas}
-                                        onContextMenu={handleCanvasContextMenu}
-                                        onDrop={handleDrop}
-                                        onFileDragEnter={handleFileDragEnter}
-                                        onFileDragLeave={handleFileDragLeave}
-                                        onFileDragOver={handleFileDragOver}
+            <DramaCanvasWorkspace key={drama.dramaId || projectId} controller={drama} canvasId={projectId} beforeLeave={() => flushSuiteCanvas(projectId)} onNavigate={openDramaProject} leaving={openingDramaProject}>
+                <a
+                    href="#canvas-main"
+                    className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[var(--z-toast)] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg"
+                >
+                    跳转到画布主内容
+                </a>
+                <main
+                    id="canvas-main"
+                    tabIndex={-1}
+                    className={`relative flex h-full min-h-0 overflow-clip outline-none ${!focusMode && !dramaCanvas ? `canvas-main-with-workspace ${workspaceOpen ? "canvas-workspace-expanded" : ""}` : ""}`}
+                    style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}
+                >
+                    {!focusMode && !dramaCanvas ? (
+                        <CanvasWorkspacePanel
+                            key={projectId}
+                            open={workspaceOpen}
+                            onOpen={() => setWorkspaceOpen(true)}
+                            onInsertAssets={handleProjectAssetsInsert}
+                            projectId={projectId}
+                            nodes={nodes}
+                            selectedNodeIds={selectedNodeIds}
+                            onClose={() => setWorkspaceOpen(false)}
+                            onAssets={() => openCanvasAssetLibrary()}
+                            onProjectAssets={linkedProjectId ? () => openProjectAssets() : undefined}
+                            onCancelTask={cancelCanvasTask}
+                            onFocus={(nodeId) => {
+                                if (canvasView === "assets") changeCanvasView("canvas");
+                                const target = nodeById.get(nodeId);
+                                const parent = target?.parentId ? nodeById.get(target.parentId) : null;
+                                if (parent?.metadata?.frame?.collapsed) toggleFrameCollapsed(parent.id);
+                                const batchRoot = target?.metadata?.batchRootId ? nodeById.get(target.metadata.batchRootId) : null;
+                                if (batchRoot && !batchRoot.metadata?.imageBatchExpanded) toggleBatchExpanded(batchRoot.id);
+                                const selection = new Set([nodeId]);
+                                selectedNodeIdsRef.current = selection;
+                                setSelectedNodeIds(selection);
+                                setSelectedConnectionId(null);
+                                focusCanvasNode(nodeId);
+                            }}
+                        />
+                    ) : null}
+                    {!focusMode && drama.summary ? (
+                        <CanvasDramaSidebar
+                            summary={drama.summary}
+                            cast={drama.cast}
+                            details={drama.details}
+                            onOrganize={drama.organize}
+                            presence={drama.presence}
+                            busyKey={drama.busyKey}
+                            onProjectCast={drama.projectCast}
+                            onProjectSegment={drama.projectSegment}
+                            onProjectEpisode={drama.projectEpisode}
+                            onProjectFinal={drama.projectFinal}
+                            onOpenCut={drama.openEpisodeCut}
+                            onOpenAssets={linkedProjectId ? () => openProjectAssets() : undefined}
+                            onOpenProject={openDramaProject}
+                            openingProject={openingDramaProject}
+                            beforeAction={drama.edits.flush}
+                            workspaceHeader={false}
+                        />
+                    ) : null}
+                    <CanvasOverlayLayerProvider>
+                        <div className="canvas-editor-shell relative flex min-w-0 flex-1">
+                            <section data-canvas-editor className="relative min-w-0 flex-1 flex flex-col min-h-0 overflow-clip">
+                                {referenceInspector && (
+                                    <div data-canvas-no-zoom className="absolute right-[var(--canvas-inset-x)] top-16 z-[var(--z-panel)] max-w-[calc(100%-2rem)] empty:hidden">
+                                        {referenceInspector}
+                                    </div>
+                                )}
+                                {drama.active && drama.productionInput && <ProductionActionPreview projectId={drama.dramaId} input={drama.productionInput} onClose={drama.closeProduction} onSubmitted={drama.refreshProduction} />}
+                                {drama.active && (dramaLeaveError || dramaLeaveStatus || drama.edits.error || drama.edits.saving || drama.edits.dirty) && (
+                                    <div
+                                        role="status"
+                                        data-canvas-no-zoom
+                                        className="absolute left-[var(--canvas-inset-x)] top-24 z-[var(--z-toolbar)] flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded border border-border bg-background px-3 py-1 text-xs"
                                     >
-                                        <CanvasNodeActionContext.Provider value={canvasNodeActions}>
-                                            <CanvasNodeGraphContext.Provider value={nodeGraphContext}>
-                                                <CanvasProjectWorldLayers
-                                                    connectionApproach={connectionApproach}
-                                                    isConnecting={Boolean(connectingParams || batchConnectionPreview)}
-                                                    projectId={projectId}
-                                                    viewportScale={viewport.k}
-                                                    connectionLayerBounds={connectionLayerBounds}
+                                        <span>{dramaLeaveError || dramaLeaveStatus || drama.edits.error || (drama.edits.saving ? "正在保存作品内容…" : "作品内容尚未保存")}</span>
+                                        {drama.edits.error && (
+                                            <button type="button" onClick={() => void drama.edits.flush().catch(() => {})}>
+                                                重试保存
+                                            </button>
+                                        )}
+                                        {drama.edits.error && (
+                                            <button type="button" onClick={() => void drama.edits.keepDraftAndReload()}>
+                                                保留草稿并读取作品版本
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                {!focusMode ? (
+                                    <CanvasTopBar
+                                        onOpenProject={drama.active ? () => void openDramaProject() : undefined}
+                                        view={canvasView}
+                                        onViewChange={changeCanvasView}
+                                        title={currentProject?.title || "未命名画布"}
+                                        titleDraft={titleDraft}
+                                        isTitleEditing={titleEditing}
+                                        onTitleDraftChange={setTitleDraft}
+                                        onStartTitleEditing={startTitleEditing}
+                                        onFinishTitleEditing={finishTitleEditing}
+                                        onCancelTitleEditing={() => setTitleEditing(false)}
+                                        canUndo={historyState.canUndo}
+                                        canRedo={historyState.canRedo}
+                                        onCreateProject={createAndOpenProject}
+                                        onDeleteProject={deleteCurrentProject}
+                                        onSave={() => void saveCanvasProject()}
+                                        onImportImage={() => handleUploadRequest()}
+                                        onImportLibTV={() => setLibTVImportOpen(true)}
+                                        onImportTapNow={() => setTapNowImportOpen(true)}
+                                        onUndo={undoCanvas}
+                                        onRedo={redoCanvas}
+                                        onShare={() => message.info("公开分享暂不可用")}
+                                        shortcutRequestNonce={shortcutRequestNonce}
+                                        syncIcon={<CanvasSyncStatus projectId={projectId} />}
+                                        onOpenSearch={() => setNodeSearchOpen(true)}
+                                        projectContext={
+                                            shortDramaEnabled && currentProject?.projectId
+                                                ? {
+                                                      ...canvasContext,
+                                                      projectId: currentProject.projectId,
+                                                      projectName: drama.summary?.project.name || linkedProjectQuery.data?.project.name || currentProject.title,
+                                                      ...(drama.active ? { kind: "drama" as const } : {}),
+                                                  }
+                                                : undefined
+                                        }
+                                        onEnterFocusMode={enterFocusMode}
+                                        shortDramaGuide={shortDramaGuide}
+                                    />
+                                ) : null}
+
+                                <CanvasNodeSearchModal
+                                    open={nodeSearchOpen}
+                                    nodes={nodes}
+                                    onClose={() => setNodeSearchOpen(false)}
+                                    onFocus={(nodeId) => {
+                                        const target = nodeById.get(nodeId);
+                                        const parent = target?.parentId ? nodeById.get(target.parentId) : null;
+                                        if (parent?.metadata?.frame?.collapsed) toggleFrameCollapsed(parent.id);
+                                        const batchRoot = target?.metadata?.batchRootId ? nodeById.get(target.metadata.batchRootId) : null;
+                                        if (batchRoot && !batchRoot.metadata?.imageBatchExpanded) toggleBatchExpanded(batchRoot.id);
+                                        const selection = new Set([nodeId]);
+                                        selectedNodeIdsRef.current = selection;
+                                        setSelectedNodeIds(selection);
+                                        setSelectedConnectionId(null);
+                                        focusCanvasNode(nodeId);
+                                    }}
+                                />
+
+                                {!focusMode && shortDramaGuide ? (
+                                    <CanvasShortDramaGuide progress={shortDramaGuide.progress} collapsed={shortDramaGuide.collapsed} onToggle={shortDramaGuide.onToggle} onSkip={skipShortDramaGuide} onStepClick={activateShortDramaStep} />
+                                ) : null}
+
+                                {batchReferencePickerModal}
+                                <CanvasShareModal projectId={projectId} open={shareModalOpen} onClose={() => setShareModalOpen(false)} beforeCreate={saveCanvasProject} />
+                                <LibTVImportDialog open={libTVImportOpen} projectId={projectId} viewport={viewport} viewportSize={size} onClose={() => setLibTVImportOpen(false)} onApply={applyImportedCanvas} />
+                                <TapNowImportDialog open={tapNowImportOpen} projectId={projectId} viewport={viewport} viewportSize={size} onClose={() => setTapNowImportOpen(false)} onApply={applyImportedCanvas} />
+
+                                <CanvasStylePickerModal open={stylePickerOpen} value={activeStylePresetId} applying={styleApplying} onClose={() => setStylePickerOpen(false)} onSelect={selectCanvasStyle} />
+
+                                <CanvasPrevisTemplateModal open={Boolean(previsTemplateRequest)} onClose={() => setPrevisTemplateRequest(null)} onSelect={(templateId) => createPrevisShot(templateId, previsTemplateRequest?.position)} />
+
+                                <div className="relative flex min-h-0 min-w-0 flex-1">
+                                    <div className="relative min-w-0 flex-1 overflow-clip">
+                                        <CanvasViewport
+                                            interactive
+                                            onSelectedImageWheel={handleSelectedImageWheel}
+                                            containerRef={containerRef}
+                                            viewport={viewport}
+                                            appearance={visibleCanvasAppearance}
+                                            backgroundMode={backgroundMode}
+                                            graphicsLayer={
+                                                <CanvasLeaferGraphicsLayer
+                                                    containerRef={containerRef}
+                                                    viewport={viewport}
+                                                    theme={theme}
                                                     displayConnections={visibleDisplayConnections}
-                                                    selectedConnectionId={selectedConnectionId}
-                                                    relatedConnectionIds={relatedHighlight.connectionIds}
                                                     scriptScrollTopById={scriptScrollTopById}
                                                     batchScrollById={batchScrollById}
-                                                    connectionTargetNodeId={connectionTargetNodeId}
-                                                    nodeById={nodeById}
-                                                    candidateNodes={candidateNodes}
-                                                    immediateRenderNodeIds={immediateRenderNodeIds}
-                                                    renderViewBounds={renderViewBounds}
-                                                    nodeRenderLODById={nodeRenderLODById}
-                                                    nodeStackOrder={nodeStackOrder}
-                                                    frameChildrenById={frameChildrenById}
-                                                    linkedFolderPreviewNodesById={linkedFolderPreviewNodesById}
-                                                    dragPreview={dragPreview}
-                                                    selectedNodeIds={selectedNodeIds}
-                                                    frameDropTargetId={frameDropTargetId}
-                                                    relatedNodeIds={relatedHighlight.nodeIds}
-                                                    activeNodeId={activeNodeId}
-                                                    selectionBox={selectionBox}
-                                                    batchChildCountById={batchChildCountById}
-                                                    collapsingBatchIds={collapsingBatchIds}
-                                                    openingBatchIds={openingBatchIds}
-                                                    batchMotionById={batchMotionById}
-                                                    showImageInfo={showImageInfo}
-                                                    resourceReferenceByNodeId={resourceReferenceByNodeId}
-                                                    mentionReferencesByNodeId={mentionReferencesByNodeId}
-                                                    mediaEffectsDisabledNodeId={emotionNodeId}
-                                                    selectedNodeBounds={batchConnectionBounds}
-                                                    batchSourceNodeIds={batchSourceNodeIds}
+                                                    connectingParams={connectingParams}
                                                     batchConnectionPreview={batchConnectionPreview}
-                                                    isNodeDragging={isNodeDragging}
-                                                    selectionBoundsElementRef={selectionBoundsElementRef}
-                                                    renderCanvasNodeContent={renderCanvasNodeContent}
-                                                    onConnectionSelect={handleConnectionSelect}
-                                                    onConnectionContextMenu={handleConnectionContextMenu}
-                                                    onNodeMouseDown={handleNodeMouseDown}
-                                                    onNodeHoverStart={handleCanvasNodeHoverStart}
-                                                    onNodeHoverEnd={handleCanvasNodeHoverEnd}
-                                                    onConnectStart={handleConnectStart}
-                                                    onNodeResize={handleNodeResize}
-                                                    onToggleFrame={handleFrameToggle}
-                                                    onFolderStyleChange={handleFolderStyleChange}
-                                                    onFolderThemeChange={handleFolderThemeChange}
-                                                    onNodeTitleChange={handleNodeTitleChange}
-                                                    onNodeContextMenu={handleNodeContextMenu}
-                                                    onNodeContentChange={handleNodeContentChange}
-                                                    onToggleBatch={toggleBatchExpanded}
-                                                    onSetBatchPrimary={setBatchPrimary}
-                                                    onRetry={retryCanvasNode}
-                                                    onReloadResource={reloadCanvasNodeResource}
-                                                    onOpenTaskDetails={openCanvasNodeTaskDetails}
-                                                    onViewImage={viewCanvasNodeImage}
-                                                    onReplaceMedia={replaceCanvasNodeMedia}
-                                                    onOpenTextEditor={openTextNodeEditor}
-                                                    onOpenPrevis={editCanvasPrevis}
-                                                    onOpenDrawing={openDrawingNode}
-                                                    onStartBatchConnection={startBatchConnection}
+                                                    mouseWorld={mouseWorld}
+                                                    nodeById={nodeById}
+                                                    selectionBox={selectionBox}
+                                                    selectedNodeBounds={selectedNodeBounds}
+                                                    alignmentGuides={alignmentGuides}
                                                 />
-                                            </CanvasNodeGraphContext.Provider>
-                                        </CanvasNodeActionContext.Provider>
-                                    </CanvasViewport>
+                                            }
+                                            onViewportChange={handleViewportChange}
+                                            onViewportPreviewChange={handleViewportPreviewChange}
+                                            onCanvasMouseDown={handleCanvasMouseDown}
+                                            boxSelectEnabled={canvasTool === "box-select"}
+                                            onCanvasDoubleClick={handleCanvasDoubleClick}
+                                            onCanvasDeselect={deselectCanvas}
+                                            onContextMenu={handleCanvasContextMenu}
+                                            onDrop={handleDrop}
+                                            onFileDragEnter={handleFileDragEnter}
+                                            onFileDragLeave={handleFileDragLeave}
+                                            onFileDragOver={handleFileDragOver}
+                                        >
+                                            <CanvasNodeActionContext.Provider value={canvasNodeActions}>
+                                                <CanvasNodeGraphContext.Provider value={nodeGraphContext}>
+                                                    <DramaReferenceContext.Provider value={referenceView}>
+                                                        {referenceView && <DramaSourceLines map={referenceView.map} selected={selectedNodeIds} />}
+                                                        <CanvasProjectWorldLayers
+                                                            connectionApproach={connectionApproach}
+                                                            isConnecting={Boolean(connectingParams || batchConnectionPreview)}
+                                                            projectId={projectId}
+                                                            viewportScale={viewport.k}
+                                                            connectionLayerBounds={connectionLayerBounds}
+                                                            displayConnections={visibleDisplayConnections}
+                                                            selectedConnectionId={selectedConnectionId}
+                                                            relatedConnectionIds={relatedHighlight.connectionIds}
+                                                            scriptScrollTopById={scriptScrollTopById}
+                                                            batchScrollById={batchScrollById}
+                                                            connectionTargetNodeId={connectionTargetNodeId}
+                                                            nodeById={nodeById}
+                                                            candidateNodes={candidateNodes}
+                                                            immediateRenderNodeIds={immediateRenderNodeIds}
+                                                            renderViewBounds={renderViewBounds}
+                                                            nodeRenderLODById={nodeRenderLODById}
+                                                            nodeStackOrder={nodeStackOrder}
+                                                            frameChildrenById={frameChildrenById}
+                                                            linkedFolderPreviewNodesById={linkedFolderPreviewNodesById}
+                                                            dragPreview={dragPreview}
+                                                            selectedNodeIds={selectedNodeIds}
+                                                            frameDropTargetId={frameDropTargetId}
+                                                            relatedNodeIds={relatedHighlight.nodeIds}
+                                                            activeNodeId={activeNodeId}
+                                                            selectionBox={selectionBox}
+                                                            batchChildCountById={batchChildCountById}
+                                                            collapsingBatchIds={collapsingBatchIds}
+                                                            openingBatchIds={openingBatchIds}
+                                                            batchMotionById={batchMotionById}
+                                                            showImageInfo={showImageInfo}
+                                                            resourceReferenceByNodeId={resourceReferenceByNodeId}
+                                                            mentionReferencesByNodeId={mentionReferencesByNodeId}
+                                                            mediaEffectsDisabledNodeId={emotionNodeId}
+                                                            selectedNodeBounds={batchConnectionBounds}
+                                                            batchSourceNodeIds={batchSourceNodeIds}
+                                                            batchConnectionPreview={batchConnectionPreview}
+                                                            isNodeDragging={isNodeDragging}
+                                                            selectionBoundsElementRef={selectionBoundsElementRef}
+                                                            renderCanvasNodeContent={renderCanvasNodeContent}
+                                                            onConnectionSelect={handleConnectionSelect}
+                                                            onConnectionContextMenu={handleConnectionContextMenu}
+                                                            onNodeMouseDown={handleNodeMouseDown}
+                                                            onNodeHoverStart={handleCanvasNodeHoverStart}
+                                                            onNodeHoverEnd={handleCanvasNodeHoverEnd}
+                                                            onConnectStart={handleConnectStart}
+                                                            onNodeResize={handleNodeResize}
+                                                            onToggleFrame={handleFrameToggle}
+                                                            onFolderStyleChange={handleFolderStyleChange}
+                                                            onFolderThemeChange={handleFolderThemeChange}
+                                                            onNodeTitleChange={handleNodeTitleChange}
+                                                            onNodeContextMenu={handleNodeContextMenu}
+                                                            onNodeContentChange={handleNodeContentChange}
+                                                            onToggleBatch={toggleBatchExpanded}
+                                                            onSetBatchPrimary={setBatchPrimary}
+                                                            onRetry={retryCanvasNode}
+                                                            onReloadResource={reloadCanvasNodeResource}
+                                                            onOpenTaskDetails={openCanvasNodeTaskDetails}
+                                                            onViewImage={viewCanvasNodeImage}
+                                                            onReplaceMedia={replaceCanvasNodeMedia}
+                                                            onOpenTextEditor={openTextNodeEditor}
+                                                            onOpenPrevis={editCanvasPrevis}
+                                                            onOpenDrawing={openDrawingNode}
+                                                            onStartBatchConnection={startBatchConnection}
+                                                        />
+                                                    </DramaReferenceContext.Provider>
+                                                </CanvasNodeGraphContext.Provider>
+                                            </CanvasNodeActionContext.Provider>
+                                        </CanvasViewport>
 
-                                    <CanvasCollaborationLayer key={`${canvasStorageScope}:${projectId}`} canvasId={projectId} enabled={projectLoaded} containerRef={containerRef} nodesRef={nodesRef} viewportRef={viewportRef} />
+                                        <CanvasCollaborationLayer key={`${canvasStorageScope}:${projectId}`} canvasId={projectId} enabled={projectLoaded} containerRef={containerRef} nodesRef={nodesRef} viewportRef={viewportRef} />
 
-                                    <CanvasActiveTaskPanel tasks={activeTasks} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
+                                        <CanvasActiveTaskPanel tasks={activeTasks} onCancelTask={cancelCanvasTask} topInset={focusMode ? "var(--space-3)" : "var(--canvas-topbar-offset)"} />
 
-                                    {focusMode ? (
-                                        <CanvasFocusModeBar
-                                            syncIcon={<CanvasSyncStatus projectId={projectId} />}
-                                            dockRevealed={focusDockRevealed}
-                                            zoomPercent={viewport.k}
-                                            onToggleDock={() => setFocusDockRevealed((value) => !value)}
-                                            onExit={exitFocusMode}
-                                            onZoomIn={zoomCanvasIn}
-                                            onZoomOut={zoomCanvasOut}
-                                            onFit={fitCanvasContent}
-                                        />
-                                    ) : null}
+                                        {focusMode ? (
+                                            <CanvasFocusModeBar
+                                                showAccount={!(dramaCanvas && drama.summary)}
+                                                syncIcon={<CanvasSyncStatus projectId={projectId} />}
+                                                dockRevealed={focusDockRevealed}
+                                                zoomPercent={viewport.k}
+                                                onToggleDock={() => setFocusDockRevealed((value) => !value)}
+                                                onExit={exitFocusMode}
+                                                onZoomIn={zoomCanvasIn}
+                                                onZoomOut={zoomCanvasOut}
+                                                onFit={fitCanvasContent}
+                                            />
+                                        ) : null}
 
-                                    <CanvasFileDropOverlay active={fileDropActive} theme={theme} />
+                                        <CanvasFileDropOverlay active={fileDropActive} theme={theme} />
 
-                                    {emptyCanvasState}
+                                        {emptyCanvasState}
 
-                                    {!focusMode || focusDockRevealed ? (
-                                        <CanvasToolbar
-                                            selectedCount={selectedNodeIds.size}
-                                            workspaceMode={workspaceMode}
-                                            canvasTool={canvasTool}
-                                            onToolChange={setCanvasTool}
-                                            isProjectLinked={Boolean(shortDramaEnabled && currentProject?.projectId)}
-                                            canUndo={historyState.canUndo}
-                                            canRedo={historyState.canRedo}
-                                            appearance={canvasAppearance}
-                                            backgroundMode={backgroundMode}
-                                            showImageInfo={showImageInfo}
-                                            onAddImage={() => createNode(CanvasNodeType.Image)}
-                                            onAddVideo={() => createNode(CanvasNodeType.Video)}
-                                            onAddAudio={() => createNode(CanvasNodeType.Audio)}
-                                            onAddText={() => createNode(CanvasNodeType.Text)}
-                                            onChooseStyle={() => setStylePickerOpen(true)}
-                                            onAddScript={() => createNode(CanvasNodeType.Script)}
-                                            onAddFrame={() => createNode(CanvasNodeType.Frame)}
-                                            onAddFolder={createFolder}
-                                            onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
-                                            onAddExtensionNode={(type) => createNode(type)}
-                                            onAddWorkflow={() => createNode(CanvasNodeType.Config)}
-                                            onOpenPrevis={() => setPrevisTemplateRequest({})}
-                                            onUndo={undoCanvas}
-                                            onRedo={redoCanvas}
-                                            onUpload={() => handleUploadRequest()}
-                                            onDelete={() => deleteNodes(new Set(selectedNodeIds))}
-                                            onClear={() => setClearConfirmOpen(true)}
-                                            onDeselect={deselectCanvas}
-                                            onAppearanceChange={applyCanvasAppearance}
-                                            onSaveAppearanceDefault={saveCanvasAppearanceDefault}
-                                            onBackgroundModeChange={setBackgroundMode}
-                                            onShowImageInfoChange={setShowImageInfo}
-                                            onOpenWorkspace={() => setWorkspaceOpen((value) => !value)}
-                                            onOpenMyAssets={() => {
-                                                openCanvasAssetLibrary();
-                                            }}
-                                            onOpenProjectCharacters={() => openCharacterLibrary()}
-                                            onOpenPoseLibrary={() => openPoseLibrary()}
-                                            compact={dramaCanvas}
-                                        />
-                                    ) : null}
+                                        {!focusMode || focusDockRevealed ? (
+                                            <CanvasToolbar
+                                                selectedCount={selectedNodeIds.size}
+                                                workspaceMode={workspaceMode}
+                                                canvasTool={canvasTool}
+                                                onToolChange={setCanvasTool}
+                                                isProjectLinked={Boolean(shortDramaEnabled && currentProject?.projectId)}
+                                                canUndo={historyState.canUndo}
+                                                canRedo={historyState.canRedo}
+                                                appearance={visibleCanvasAppearance}
+                                                backgroundMode={backgroundMode}
+                                                showImageInfo={showImageInfo}
+                                                onAddImage={() => createNode(CanvasNodeType.Image)}
+                                                onAddVideo={() => createNode(CanvasNodeType.Video)}
+                                                onAddAudio={() => createNode(CanvasNodeType.Audio)}
+                                                onAddText={() => createNode(CanvasNodeType.Text)}
+                                                onChooseStyle={() => setStylePickerOpen(true)}
+                                                onAddScript={() => createNode(CanvasNodeType.Script)}
+                                                onAddFrame={() => createNode(CanvasNodeType.Frame)}
+                                                onAddFolder={createFolder}
+                                                onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
+                                                onAddExtensionNode={(type) => createNode(type)}
+                                                onAddWorkflow={() => createNode(CanvasNodeType.Config)}
+                                                onOpenPrevis={() => setPrevisTemplateRequest({})}
+                                                onUndo={undoCanvas}
+                                                onRedo={redoCanvas}
+                                                onUpload={() => handleUploadRequest()}
+                                                onDelete={() => deleteNodes(new Set(selectedNodeIds))}
+                                                onClear={() => setClearConfirmOpen(true)}
+                                                onDeselect={deselectCanvas}
+                                                onAppearanceChange={applyCanvasAppearance}
+                                                onSaveAppearanceDefault={saveCanvasAppearanceDefault}
+                                                onBackgroundModeChange={setBackgroundMode}
+                                                onShowImageInfoChange={setShowImageInfo}
+                                                onOpenWorkspace={() => setWorkspaceOpen((value) => !value)}
+                                                onOpenMyAssets={() => {
+                                                    openCanvasAssetLibrary();
+                                                }}
+                                                onOpenProjectCharacters={() => openCharacterLibrary()}
+                                                onOpenPoseLibrary={() => openPoseLibrary()}
+                                                compact={dramaCanvas}
+                                            />
+                                        ) : null}
+                                    </div>
                                 </div>
-                            </div>
 
-                            {angleNode?.metadata?.content ? (
-                                <CanvasNodePanelOverlay
-                                    node={angleNode}
-                                    viewport={viewport}
-                                    containerRef={containerRef}
-                                    panelWidth={640}
-                                    panelHeight={540}
-                                    allowOverflow
-                                    dragOffset={dragPreview?.nodeIds.has(angleNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
-                                    isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(angleNode.id))}
-                                >
-                                    <CanvasNodeAnglePanel
-                                        dataUrl={angleNode.metadata.content}
-                                        onClose={() => setAngleNodeId(null)}
-                                        onConfirm={(params) => {
-                                            void generateAngleNode(angleNode, params);
-                                        }}
-                                    />
-                                </CanvasNodePanelOverlay>
-                            ) : null}
-
-                            {lightingNode?.metadata?.content ? (
-                                <AppModal flush open centered title={null} closable={false} footer={null} width={720} onCancel={() => setLightingNodeId(null)}>
-                                    <CanvasNodeLightingPanel
-                                        dataUrl={lightingNode.metadata.content}
-                                        onClose={() => setLightingNodeId(null)}
-                                        onConfirm={(options, prompt) => {
-                                            generateLightingNode(lightingNode, options, prompt);
-                                        }}
-                                    />
-                                </AppModal>
-                            ) : null}
-
-                            {emotionNode?.metadata?.content && !isCanvasNodeMoving ? (
-                                <CanvasEmotionWorkspace
-                                    node={emotionNode}
-                                    viewport={viewport}
-                                    containerRef={containerRef}
-                                    dragOffset={dragPreview?.nodeIds.has(emotionNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
-                                    isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(emotionNode.id))}
-                                    onClose={() => setEmotionNodeId(null)}
-                                    onConfirm={(payload: CanvasImageEmotionPayload) => {
-                                        void generateEmotionNode(emotionNode, payload);
-                                    }}
-                                />
-                            ) : null}
-
-                            {dialogNode &&
-                            !isCanvasImageSourceNode(dialogNode) &&
-                            !dialogNode.metadata?.fileUpload &&
-                            dialogNode.type !== CanvasNodeType.Script &&
-                            dialogNode.type !== CanvasNodeType.BatchTable &&
-                            dialogNode.type !== CanvasNodeType.Drawing &&
-                            dialogNode.type !== CanvasNodeType.Panorama &&
-                            !(dialogNode.metadata?.workflowKind === "character" && dialogNode.metadata.characterAssetId) &&
-                            !dialogNode.metadata?.previsSceneId &&
-                            !selectionBox &&
-                            !isCanvasNodeMoving ? (
-                                <CanvasNodePanelOverlay
-                                    node={dialogNode}
-                                    viewport={viewport}
-                                    containerRef={containerRef}
-                                    allowOverflow={dialogNode.type !== CanvasNodeType.Config}
-                                    dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
-                                    isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
-                                >
-                                    {renderCanvasNodePanel(dialogNode)}
-                                </CanvasNodePanelOverlay>
-                            ) : null}
-
-                            {pendingConnectionCreate ? (
-                                <CanvasConnectionCreateMenu
-                                    pending={pendingConnectionCreate}
-                                    viewport={viewport}
-                                    viewportSize={size}
-                                    containerRef={containerRef}
-                                    canCreateDrawing={canCreateDrawingFromConnection}
-                                    getDisabledReason={(type) => getConnectionCreateDisabledReason(type, pendingConnectionCreate)}
-                                    onCreate={(type) => void createConnectedNode(type, pendingConnectionCreate)}
-                                    onClose={cancelPendingConnectionCreate}
-                                />
-                            ) : null}
-
-                            {connectionReplaceHover ? (
-                                <div
-                                    className="pointer-events-none fixed z-[var(--z-dialog-popover)] flex select-none items-center gap-2 rounded-full border border-white/15 bg-black/60 px-2 py-1 text-[var(--fs-label)] font-medium text-white/90 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md transition-opacity duration-150"
-                                    style={{
-                                        left: connectionReplaceHover.clientX + 14,
-                                        top: connectionReplaceHover.clientY + 14,
-                                        transform: "translateY(-50%)",
-                                    }}
-                                >
-                                    <ArrowLeftRight className="size-3 text-blue-400" />
-                                    <span>松开替换</span>
-                                    <span className="rounded bg-white/15 px-2 py-0.5 text-[var(--fs-label)] font-semibold text-blue-200">@{connectionReplaceHover.referenceLabel}</span>
-                                </div>
-                            ) : null}
-
-                            {selectedNodeBounds && !selectionBox && !isCanvasNodeMoving ? (
-                                <CanvasProjectSelectionToolbar
-                                    anchorRef={selectionBoundsElementRef}
-                                    containerRef={containerRef}
-                                    count={selectedNodeBounds.count}
-                                    selectedVideoCount={selectedVideoNodes.length}
-                                    mergingVideos={Boolean(mergeVideoProgress)}
-                                    onAlign={alignSelectedNodes}
-                                    onArrange={arrangeSelectedNodes}
-                                    onCreateStoryboard={createStoryboardGroup}
-                                    onCreateReferenceGroup={createReferenceGroup}
-                                    onBatchConnect={() => beginBatchConnectionMode(batchSourceNodeIds)}
-                                    onMergeVideos={() => void mergeSelectedVideos()}
-                                    onSendSelectionToAgent={() => sendSelectionToAgent()}
-                                />
-                            ) : null}
-
-                            {uploadStatus ? <CanvasUploadStatusToast status={uploadStatus} theme={theme} /> : null}
-                            {mergeVideoProgress ? <CanvasMergeStatusToast progress={mergeVideoProgress} theme={theme} /> : null}
-                            {lastAgentChange ? (
-                                <CanvasOperationChangeToast
-                                    change={lastAgentChange}
-                                    theme={theme}
-                                    onView={viewLastAgentChange}
-                                    onUndo={() => {
-                                        undoAgentOps();
-                                    }}
-                                    onClose={dismissLastAgentChange}
-                                />
-                            ) : null}
-
-                            <CanvasNodeToolbar
-                                onRotateImage={(node, direction) => void rotateImageNode(node.id, direction)}
-                                onCreateEditCopy={(node) => duplicateNode(node.id, "linked-copy")}
-                                rotatingImage={rotatingNodeId !== null}
-                                node={isCanvasNodeMoving || nodeImageSettingsOpen || emotionNodeId || angleNodeId ? null : toolbarNode}
-                                workspaceMode={workspaceMode}
-                                viewport={viewport}
-                                containerRef={containerRef}
-                                onKeep={keepNodeToolbar}
-                                onLeave={hideNodeToolbar}
-                                onInfo={(node) => (node.metadata?.workflowKind === "character" && node.metadata.characterAssetId ? openTextNodeEditor(node) : setInfoNodeId(node.id))}
-                                onEditText={openTextNodeEditor}
-                                onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
-                                onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
-                                onToggleDialog={(node) => setDialogNodeId((current) => (current === node.id ? null : node.id))}
-                                onGenerateImage={generateImageFromTextNode}
-                                onUpload={(node) => handleUploadRequest(node.id)}
-                                onDownload={downloadNodeImage}
-                                onSaveAsset={(node) => void saveNodeAsset(node)}
-                                onAnnotate={(node) => setAnnotationNodeId(node.id)}
-                                onAnnotationEdit={openAnnotationEditNode}
-                                onRegionEdit={(node) => setRegionEditNodeId(node.id)}
-                                onRemoveBackground={openBackgroundRemoval}
-                                onLayerDecomposition={openLayerDecomposition}
-                                onTextEdit={openTextEditNode}
-                                onEmotion={(node) => {
-                                    setDialogNodeId(null);
-                                    setEmotionNodeId((current) => (current === node.id ? null : node.id));
-                                }}
-                                onPortraitTexture={openPortraitTextureEditor}
-                                onCrop={(node) => setCropNodeId(node.id)}
-                                onSplit={(node, params) => void splitImageNode(node, params)}
-                                onUpscale={(node) => setUpscaleNodeId(node.id)}
-                                onSuperResolve={(node) => setSuperResolveNodeId(node.id)}
-                                onAngle={(node) => {
-                                    setDialogNodeId(null);
-                                    setAngleNodeId((current) => (current === node.id ? null : node.id));
-                                }}
-                                onLighting={(node) => {
-                                    setDialogNodeId(null);
-                                    setLightingNodeId((current) => (current === node.id ? null : node.id));
-                                }}
-                                onPanorama={openPanoramaConfig}
-                                onPrevis={sendImageToPrevisAgent}
-                                onViewImage={(node) => setPreviewNodeId(node.id)}
-                                onExtractVideoFrames={openVideoFrameExtractor}
-                                onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
-                                onTrimVideoSegments={openVideoSegmentExtractor}
-                                onEnhanceVideo={hasVideoEnhanceModels ? openVideoEnhance : undefined}
-                                onSubtitles={(node) => setSubtitleNodeId(node.id)}
-                                onTimeline={(node) => setTimelineNodeId(node.id)}
-                                onVersions={(node) => setMediaVersionNodeId(node.id)}
-                                onAdoptToDrama={drama.active ? drama.openAdopt : undefined}
-                                onRefreshFromDrama={toolbarNode && drama.staleNodeIds.has(toolbarNode.id) ? drama.refreshNode : undefined}
-                                extractingVideoFrames={toolbarNode?.id === extractingVideoFramesNodeId}
-                                extractingAudio={segmentRunningMode === "audio"}
-                                trimmingVideo={segmentRunningMode === "video"}
-                                onNineGrid={(node, id, label, icon) => void generateNineGridNode(node, id, label, icon)}
-                                onReversePrompt={createImageReversePromptNodes}
-                                onRetry={retryCanvasNode}
-                                onToggleFreeResize={(node) => toggleNodeFreeResize(node.id)}
-                                onToggleLocked={(node) => toggleNodeLocked(node.id)}
-                                onDelete={(node) => deleteNodes(new Set([node.id]))}
-                            />
-
-                            {isMiniMapOpen && !focusMode ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} canvasContainerRef={containerRef} onViewportPreviewChange={previewViewport} onViewportChange={handleViewportChange} /> : null}
-
-                            {!focusMode ? (
-                                <CanvasOverlayLayerContainer
-                                    overlayId="asset-tray"
-                                    fallbackZIndex="var(--z-panel)"
-                                    className="canvas-workspace-zoom-controls absolute bottom-[calc(var(--canvas-inset-y)+var(--space-16))] left-[var(--canvas-inset-x)] flex items-end gap-2 lg:bottom-[var(--canvas-inset-y)]"
-                                    onMouseDown={(event) => event.stopPropagation()}
-                                    onPointerDown={(event) => event.stopPropagation()}
-                                    onWheel={(event) => event.stopPropagation()}
-                                >
-                                    <CanvasZoomControls
-                                        scale={viewport.k}
+                                {angleNode?.metadata?.content ? (
+                                    <CanvasNodePanelOverlay
+                                        node={angleNode}
+                                        viewport={viewport}
                                         containerRef={containerRef}
-                                        onScaleChange={setZoomScale}
-                                        onFitContent={fitCanvasContent}
-                                        onAutoArrange={autoArrangeCanvasNodes}
-                                        hideNodeConnections={hideNodeConnections}
-                                        onHideNodeConnectionsChange={setHideNodeConnections}
-                                        isMiniMapOpen={isMiniMapOpen}
-                                        onToggleMiniMap={() => setIsMiniMapOpen((value) => !value)}
-                                        onOpenShortcuts={() => setShortcutRequestNonce((value) => value + 1)}
-                                    />
-                                    {!dramaCanvas ? <CanvasAgentHud nodeCount={nodes.length} connectionCount={connections.length} followAgent={agentFollowCamera} onFollowAgentChange={setAgentFollowCamera} /> : null}
-                                </CanvasOverlayLayerContainer>
-                            ) : null}
+                                        panelWidth={640}
+                                        panelHeight={540}
+                                        allowOverflow
+                                        dragOffset={dragPreview?.nodeIds.has(angleNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
+                                        isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(angleNode.id))}
+                                    >
+                                        <CanvasNodeAnglePanel
+                                            dataUrl={angleNode.metadata.content}
+                                            onClose={() => setAngleNodeId(null)}
+                                            onConfirm={(params) => {
+                                                void generateAngleNode(angleNode, params);
+                                            }}
+                                        />
+                                    </CanvasNodePanelOverlay>
+                                ) : null}
 
-                            <CanvasProjectContextMenu
-                                menu={contextMenu}
-                                node={contextMenuNode}
-                                workspaceMode={workspaceMode}
-                                isProjectLinked={Boolean(currentProject?.projectId)}
-                                canUndo={historyState.canUndo}
-                                canRedo={historyState.canRedo}
-                                canPaste={hasCopiedNodes || Boolean(navigator.clipboard)}
-                                selectedCount={selectedNodeIds.size}
-                                screenToCanvas={screenToCanvas}
-                                onClose={() => setContextMenu(null)}
-                                onAddNode={(type, position) => createNode(type, position)}
-                                onAddFolder={createFolder}
-                                onChooseStyle={() => setStylePickerOpen(true)}
-                                onOpenPrevis={(position) => setPrevisTemplateRequest({ position })}
-                                onUpload={(nodeId, position) => handleUploadRequest(nodeId, position)}
-                                onOpenAssets={openCanvasAssetLibrary}
-                                onOpenProjectCharacters={(position) => openCharacterLibrary(position)}
-                                onOpenPoseLibrary={(position) => openPoseLibrary(position)}
-                                onUndo={undoCanvas}
-                                onRedo={redoCanvas}
-                                onPaste={pasteAtPosition}
-                                onCopyNode={(nodeId) => copyNodesToClipboard(new Set([nodeId]))}
-                                onCreateGenerationCopy={(nodeId) => duplicateNode(nodeId, "copy")}
-                                onDuplicate={duplicateNode}
-                                onDeleteNode={(nodeId) => deleteNodes(new Set([nodeId]))}
-                                onDeleteConnection={deleteConnection}
-                                onSaveAsset={(node) => {
-                                    void saveNodeAsset(node);
-                                }}
-                                onViewMedia={(node) => setPreviewNodeId(node.id)}
-                                onOpenVersions={(node) => setMediaVersionNodeId(node.id)}
-                                onEditText={openTextNodeEditor}
-                                onOpenDrawing={openDrawingNode}
-                                onGenerateImage={generateImageFromTextNode}
-                                onCopyContent={(node) => {
-                                    void copyNodeContentToClipboard(node);
-                                }}
-                                onCopyMediaUrl={(node) => {
-                                    void copyNodeMediaUrlToClipboard(node);
-                                }}
-                                onUploadToArkPrivateAsset={confirmUploadNodeImageToArkPrivateAsset}
-                                onSetAssetCategory={(nodeId, assetCategory) => handleConfigNodeChange(nodeId, { assetCategory })}
-                                onToggleFrame={(node) => handleFrameToggle(node.id)}
-                                onSpreadSelection={spreadSelectedNodes}
-                                onCopySelection={copySelectedNodes}
-                                onDeleteSelection={() => deleteNodes(selectedNodeIds)}
-                                onSendToAgent={() => sendSelectionToAgent(contextMenu?.type === "node" && selectedNodeIds.size <= 1 ? contextMenu.nodeId : undefined)}
-                                downloadableSelectionCount={contextMenu && selectedNodeIds.size > 1 ? nodes.filter((node) => selectedNodeIds.has(node.id) && canDownloadCanvasNodeMedia(node)).length : 0}
-                                onDownloadSelection={() => void downloadNodesMedia(nodesRef.current.filter((node) => selectedNodeIds.has(node.id)))}
-                                onAdoptToDrama={drama.active ? drama.openAdopt : undefined}
-                                onCreateDramaFromStoryboard={shortDramaEnabled ? createDramaFromStoryboard : undefined}
-                            />
+                                {lightingNode?.metadata?.content ? (
+                                    <AppModal flush open centered title={null} closable={false} footer={null} width={720} onCancel={() => setLightingNodeId(null)}>
+                                        <CanvasNodeLightingPanel
+                                            dataUrl={lightingNode.metadata.content}
+                                            onClose={() => setLightingNodeId(null)}
+                                            onConfirm={(options, prompt) => {
+                                                generateLightingNode(lightingNode, options, prompt);
+                                            }}
+                                        />
+                                    </AppModal>
+                                ) : null}
 
-                            <CanvasUploadModal open={uploadModalOpen} onClose={closeUploadModal} onUpload={handleUploadFiles} />
-
-                            <input ref={imageInputRef} type="file" accept="image/*,video/*,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" className="hidden" onChange={handleImageInputChange} />
-
-                            <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} onClose={() => setInfoNodeId(null)} onMetadataChange={handleConfigNodeChange} />
-
-                            {drama.summary && dramaAdoptNode ? <CanvasDramaAdoptModal node={dramaAdoptNode} nodes={nodes} summary={drama.summary} cast={drama.cast} onClose={drama.closeAdopt} onAdopted={drama.markAdopted} /> : null}
-
-                            <CanvasMediaVersionModal
-                                node={mediaVersionNode}
-                                onClose={() => setMediaVersionNodeId(null)}
-                                onAdopt={adoptNodeMediaVersion}
-                                onDelete={deleteNodeMediaVersion}
-                                onExtract={(nodeId, versionId) => {
-                                    if (extractNodeMediaVersion(nodeId, versionId)) setMediaVersionNodeId(null);
-                                }}
-                            />
-
-                            {subtitleNode ? (
-                                <CanvasSubtitleDialog
-                                    node={subtitleNode}
-                                    open={Boolean(subtitleNode)}
-                                    projectId={projectId}
-                                    config={effectiveConfig}
-                                    onClose={() => setSubtitleNodeId(null)}
-                                    onSave={(nodeId, patch) => {
-                                        handleConfigNodeChange(nodeId, patch);
-                                        const currentTimeline = currentProject?.timeline;
-                                        if (currentTimeline) {
-                                            const next = syncNodeSubtitlesToTimeline(currentTimeline, nodeId, patch.subtitleEntries || []);
-                                            if (next !== currentTimeline) updateProject(projectId, { timeline: next });
-                                        }
-                                    }}
-                                />
-                            ) : null}
-
-                            {frameNode ? <CanvasVideoFrameDialog node={frameNode} open={Boolean(frameNode)} onClose={closeFrameDialog} onConfirm={(params) => void extractVideoFrames(frameNode, params)} /> : null}
-
-                            {segmentNode && segmentDialogMode ? (
-                                <CanvasVideoSegmentDialog
-                                    node={segmentNode}
-                                    nodes={nodes}
-                                    connections={connections}
-                                    open={Boolean(segmentNode && segmentDialogMode)}
-                                    mode={segmentDialogMode}
-                                    config={effectiveConfig}
-                                    timeline={currentProject?.timeline || null}
-                                    onClose={closeSegmentDialog}
-                                    onConfirm={(params) => void handleSegmentConfirm(segmentNode, params)}
-                                />
-                            ) : null}
-
-                            {enhanceNode ? (
-                                <CanvasVideoEnhanceDialog node={enhanceNode} open={Boolean(enhanceNode)} config={effectiveConfig} onClose={() => setEnhanceDialogNodeId(null)} onConfirm={(params) => void enhanceVideoNode(enhanceNode, params)} />
-                            ) : null}
-
-                            {timelineNode ? (
-                                <CanvasTimelineDialog
-                                    node={timelineNode}
-                                    open={Boolean(timelineNode)}
-                                    nodes={nodes}
-                                    timeline={currentProject?.timeline || null}
-                                    selectedNodeIds={selectedNodeIds}
-                                    dramaAspectRatio={drama.active ? drama.summary?.production.settings.aspectRatio : undefined}
-                                    onClose={() => setTimelineNodeId(null)}
-                                    onOpenSubtitleDialog={(subNodeId) => {
-                                        setTimelineNodeId(null);
-                                        setSubtitleNodeId(subNodeId);
-                                    }}
-                                    onSave={(next) => updateProject(projectId, { timeline: next })}
-                                    onSaveSubtitles={(subNodeId, entries) =>
-                                        handleConfigNodeChange(subNodeId, {
-                                            subtitleEntries: entries,
-                                            ...(entries.length ? {} : { subtitleHighlights: [] }),
-                                            subtitleUpdatedAt: new Date().toISOString(),
-                                        })
-                                    }
-                                    onOpenAssetLibrary={openTimelineAssetLibrary}
-                                    onOpenProjectAssets={() => openProjectAssets("all", undefined, "timeline")}
-                                    onUploadLocalFiles={uploadTimelineMedia}
-                                    addNodeToTimelineRef={timelineAddNodeRef}
-                                    addMediaToTimelineRef={timelineMediaAddRef}
-                                    onCreateAssembledNode={createVideoNodeFromBlob}
-                                />
-                            ) : null}
-
-                            <CanvasCharacterReferenceModal
-                                node={characterReferenceNode}
-                                canvasNodes={nodes}
-                                open={Boolean(characterReferenceNode)}
-                                onClose={() => setCharacterReferenceNodeId(null)}
-                                onUpdated={(detail) => setNodes((current) => refreshCanvasCharacterReferenceNodes(current, [{ ...detail.asset, character: detail.character }]))}
-                            />
-
-                            <CanvasTextEditorModal
-                                node={textEditorNode}
-                                open={Boolean(textEditorNode)}
-                                onClose={() => setTextEditorNodeId(null)}
-                                onChange={(nodeId, title, content, richText) => {
-                                    setNodes((current) => {
-                                        const next = current.map((node) => (node.id === nodeId ? { ...node, title, metadata: { ...node.metadata, content, richText } } : node));
-                                        nodesRef.current = next;
-                                        return next;
-                                    });
-                                }}
-                            />
-
-                            {drawingNode ? (
-                                <Suspense
-                                    fallback={
-                                        <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
-                                            <WorkspaceState icon="loading" title="正在加载绘图编辑器" description="正在准备绘图画布。" />
-                                        </div>
-                                    }
-                                >
-                                    <CanvasDrawingEditorModal
-                                        node={drawingNode}
-                                        projectId={projectId}
-                                        open={Boolean(drawingNode)}
-                                        onClose={() => setDrawingNodeId(null)}
-                                        onSaved={(nodeId, summary) => {
-                                            setNodes((current) =>
-                                                current.map((node) =>
-                                                    node.id === nodeId
-                                                        ? {
-                                                              ...node,
-                                                              metadata: {
-                                                                  ...node.metadata,
-                                                                  drawingEngine: summary.engine,
-                                                                  drawingRevision: summary.revision,
-                                                                  drawingUpdatedAt: summary.updatedAt,
-                                                                  drawingShapeCount: summary.shapeCount,
-                                                                  drawingPageCount: summary.pageCount,
-                                                              },
-                                                          }
-                                                        : node,
-                                                ),
-                                            );
-                                            message.success("绘图已保存");
+                                {emotionNode?.metadata?.content && !isCanvasNodeMoving ? (
+                                    <CanvasEmotionWorkspace
+                                        node={emotionNode}
+                                        viewport={viewport}
+                                        containerRef={containerRef}
+                                        dragOffset={dragPreview?.nodeIds.has(emotionNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
+                                        isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(emotionNode.id))}
+                                        onClose={() => setEmotionNodeId(null)}
+                                        onConfirm={(payload: CanvasImageEmotionPayload) => {
+                                            void generateEmotionNode(emotionNode, payload);
                                         }}
                                     />
-                                </Suspense>
-                            ) : null}
+                                ) : null}
 
-                            <AiArtCritiqueModal
-                                startRequestId={artCritiqueStartRequest && artCritiqueStartRequest.nodeId === artCritiqueNode?.id ? artCritiqueStartRequest.id : undefined}
-                                restartRequested={artCritiqueStartRequest?.nodeId === artCritiqueNode?.id && artCritiqueStartRequest?.restart}
-                                onRunningChange={(running) => {
-                                    artCritiqueRunningRef.current = running;
-                                }}
-                                node={artCritiqueNode}
-                                upstreamNodes={artCritiqueInputs}
-                                open={Boolean(artCritiqueNode)}
-                                onClose={() => setArtCritiqueNodeId(null)}
-                                onUpdateState={(nodeId, state) => handleConfigNodeChange(nodeId, { artCritique: state })}
-                            />
+                                {dialogNode &&
+                                !isCanvasImageSourceNode(dialogNode) &&
+                                !dialogNode.metadata?.fileUpload &&
+                                dialogNode.type !== CanvasNodeType.Script &&
+                                dialogNode.type !== CanvasNodeType.BatchTable &&
+                                dialogNode.type !== CanvasNodeType.Drawing &&
+                                dialogNode.type !== CanvasNodeType.Panorama &&
+                                !(dialogNode.metadata?.workflowKind === "character" && dialogNode.metadata.characterAssetId) &&
+                                !dialogNode.metadata?.previsSceneId &&
+                                !selectionBox &&
+                                !isCanvasNodeMoving ? (
+                                    <CanvasNodePanelOverlay
+                                        node={dialogNode}
+                                        viewport={viewport}
+                                        containerRef={containerRef}
+                                        allowOverflow={dialogNode.type !== CanvasNodeType.Config}
+                                        dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
+                                        isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
+                                    >
+                                        {renderCanvasNodePanel(dialogNode)}
+                                    </CanvasNodePanelOverlay>
+                                ) : null}
 
-                            <CanvasPanoramaConfigModal
-                                open={Boolean(panoramaConfigNodeId)}
-                                onCancel={() => setPanoramaConfigNodeId(null)}
-                                onConfirm={(composedPrompt, config) => {
-                                    const node = nodes.find((n) => n.id === panoramaConfigNodeId);
-                                    if (node) {
-                                        createPanoramaViewerWithConfig(node, composedPrompt, config);
+                                {pendingConnectionCreate ? (
+                                    <CanvasConnectionCreateMenu
+                                        pending={pendingConnectionCreate}
+                                        viewport={viewport}
+                                        viewportSize={size}
+                                        containerRef={containerRef}
+                                        canCreateDrawing={canCreateDrawingFromConnection}
+                                        getDisabledReason={(type) => getConnectionCreateDisabledReason(type, pendingConnectionCreate)}
+                                        onCreate={(type) => void createConnectedNode(type, pendingConnectionCreate)}
+                                        onClose={cancelPendingConnectionCreate}
+                                    />
+                                ) : null}
+
+                                {connectionReplaceHover ? (
+                                    <div
+                                        className="pointer-events-none fixed z-[var(--z-dialog-popover)] flex select-none items-center gap-2 rounded-full border border-white/15 bg-black/60 px-2 py-1 text-[var(--fs-label)] font-medium text-white/90 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md transition-opacity duration-150"
+                                        style={{
+                                            left: connectionReplaceHover.clientX + 14,
+                                            top: connectionReplaceHover.clientY + 14,
+                                            transform: "translateY(-50%)",
+                                        }}
+                                    >
+                                        <ArrowLeftRight className="size-3 text-blue-400" />
+                                        <span>松开替换</span>
+                                        <span className="rounded bg-white/15 px-2 py-0.5 text-[var(--fs-label)] font-semibold text-blue-200">@{connectionReplaceHover.referenceLabel}</span>
+                                    </div>
+                                ) : null}
+
+                                {selectedNodeBounds && !selectionBox && !isCanvasNodeMoving ? (
+                                    <CanvasProjectSelectionToolbar
+                                        anchorRef={selectionBoundsElementRef}
+                                        containerRef={containerRef}
+                                        count={selectedNodeBounds.count}
+                                        selectedVideoCount={selectedVideoNodes.length}
+                                        mergingVideos={Boolean(mergeVideoProgress)}
+                                        onAlign={alignSelectedNodes}
+                                        onArrange={arrangeSelectedNodes}
+                                        onCreateStoryboard={createStoryboardGroup}
+                                        onCreateReferenceGroup={createReferenceGroup}
+                                        onBatchConnect={() => beginBatchConnectionMode(batchSourceNodeIds)}
+                                        onMergeVideos={() => void mergeSelectedVideos()}
+                                        onSendSelectionToAgent={() => sendSelectionToAgent()}
+                                    />
+                                ) : null}
+
+                                {uploadStatus ? <CanvasUploadStatusToast status={uploadStatus} theme={theme} /> : null}
+                                {mergeVideoProgress ? <CanvasMergeStatusToast progress={mergeVideoProgress} theme={theme} /> : null}
+                                {lastAgentChange ? (
+                                    <CanvasOperationChangeToast
+                                        change={lastAgentChange}
+                                        theme={theme}
+                                        onView={viewLastAgentChange}
+                                        onUndo={() => {
+                                            undoAgentOps();
+                                        }}
+                                        onClose={dismissLastAgentChange}
+                                    />
+                                ) : null}
+
+                                <CanvasNodeToolbar
+                                    onRotateImage={(node, direction) => void rotateImageNode(node.id, direction)}
+                                    onCreateEditCopy={(node) => duplicateNode(node.id, "linked-copy")}
+                                    rotatingImage={rotatingNodeId !== null}
+                                    node={
+                                        isCanvasNodeMoving ||
+                                        nodeImageSettingsOpen ||
+                                        emotionNodeId ||
+                                        angleNodeId ||
+                                        (drama.active && isDramaSegmentReference(toolbarNode ?? undefined, toolbarNode?.parentId ? nodeById.get(toolbarNode.parentId) : undefined))
+                                            ? null
+                                            : toolbarNode
                                     }
-                                }}
-                                onCopyPrompt={(prompt) => {
-                                    void navigator.clipboard?.writeText(prompt).then(() => message.success("已复制全景提示词"));
-                                }}
-                                previewImageUrl={panoramaConfigNodeId ? nodes.find((n) => n.id === panoramaConfigNodeId)?.metadata?.content : undefined}
-                                nodes={nodes}
-                            />
-
-                            {storyboardAssetNode && storyboardAssetRow ? (
-                                <StoryboardAssetPickerModal
-                                    key={`${storyboardAssetNode.id}:${storyboardAssetRow.id}`}
-                                    nodes={nodes}
-                                    bindings={storyboardAssetBindings}
-                                    shotNumber={storyboardAssetRow.shotNumber}
-                                    detail={linkedProjectQuery.data}
-                                    onClose={() => setStoryboardAssetTarget(null)}
-                                    onSave={(bindings) => {
-                                        const result = replaceStoryboardRowAssets(nodesRef.current, connectionsRef.current, storyboardAssetNode.id, storyboardAssetRow.id, bindings);
-                                        nodesRef.current = result.nodes;
-                                        connectionsRef.current = result.connections;
-                                        setNodes(result.nodes);
-                                        setConnections(result.connections);
-                                        setStoryboardAssetTarget(null);
+                                    workspaceMode={workspaceMode}
+                                    viewport={viewport}
+                                    containerRef={containerRef}
+                                    onKeep={keepNodeToolbar}
+                                    onLeave={hideNodeToolbar}
+                                    onInfo={(node) => (node.metadata?.workflowKind === "character" && node.metadata.characterAssetId ? openTextNodeEditor(node) : setInfoNodeId(node.id))}
+                                    onEditText={openTextNodeEditor}
+                                    onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
+                                    onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
+                                    onToggleDialog={(node) => setDialogNodeId((current) => (current === node.id ? null : node.id))}
+                                    onGenerateImage={generateImageFromTextNode}
+                                    onUpload={(node) => handleUploadRequest(node.id)}
+                                    onDownload={downloadNodeImage}
+                                    onSaveAsset={(node) => void saveNodeAsset(node)}
+                                    onAnnotate={(node) => setAnnotationNodeId(node.id)}
+                                    onAnnotationEdit={openAnnotationEditNode}
+                                    onRegionEdit={(node) => setRegionEditNodeId(node.id)}
+                                    onRemoveBackground={openBackgroundRemoval}
+                                    onLayerDecomposition={openLayerDecomposition}
+                                    onTextEdit={openTextEditNode}
+                                    onEmotion={(node) => {
+                                        setDialogNodeId(null);
+                                        setEmotionNodeId((current) => (current === node.id ? null : node.id));
                                     }}
-                                    onImport={async (payloads) => {
-                                        const existing: CanvasNodeData[] = [];
-                                        const pending = payloads.filter((payload) => {
-                                            const node = payload.assetId ? nodesRef.current.find((item) => item.metadata?.assetId === payload.assetId || item.metadata?.characterAssetId === payload.assetId) : undefined;
-                                            if (node) existing.push(node);
-                                            return !node;
-                                        });
-                                        const imported = await Promise.all(
-                                            pending.map(async (payload, index) => {
-                                                const resourceId = payload.kind !== "text" && payload.kind !== "character" ? resourceIdFromStorageKey(payload.storageKey) : "";
-                                                const resource = resourceId ? await getResource(resourceId) : undefined;
-                                                const input =
-                                                    resource && payload.kind !== "text" && payload.kind !== "character"
-                                                        ? {
-                                                              ...payload,
-                                                              width: resource.width ?? ("width" in payload ? payload.width : undefined),
-                                                              height: resource.height ?? ("height" in payload ? payload.height : undefined),
-                                                              durationMs: resource.durationMs ?? ("durationMs" in payload ? payload.durationMs : undefined),
-                                                              bytes: resource.size,
-                                                              mimeType: resource.mimeType,
-                                                          }
-                                                        : payload;
-                                                const node = await createAssetPayloadNode(input, { x: storyboardAssetNode.position.x - 440, y: storyboardAssetNode.position.y + index * 260 });
-                                                const source = linkedProjectQuery.data?.assets.find((asset) => asset.id === payload.assetId);
-                                                return source ? { ...node, metadata: { ...node.metadata, assetCategory: normalizeAssetCategory(source.category) } } : node;
-                                            }),
-                                        );
-                                        if (!nodesRef.current.some((node) => node.id === storyboardAssetNode.id && node.metadata?.storyboard?.rows.some((row) => row.id === storyboardAssetRow.id))) throw new Error("镜头已不存在，请重新选择");
-                                        if (imported.length) {
-                                            nodesRef.current = [...nodesRef.current, ...imported];
-                                            setNodes(nodesRef.current);
-                                        }
-                                        return [...existing, ...imported];
+                                    onPortraitTexture={openPortraitTextureEditor}
+                                    onCrop={(node) => setCropNodeId(node.id)}
+                                    onSplit={(node, params) => void splitImageNode(node, params)}
+                                    onUpscale={(node) => setUpscaleNodeId(node.id)}
+                                    onSuperResolve={(node) => setSuperResolveNodeId(node.id)}
+                                    onAngle={(node) => {
+                                        setDialogNodeId(null);
+                                        setAngleNodeId((current) => (current === node.id ? null : node.id));
+                                    }}
+                                    onLighting={(node) => {
+                                        setDialogNodeId(null);
+                                        setLightingNodeId((current) => (current === node.id ? null : node.id));
+                                    }}
+                                    onPanorama={openPanoramaConfig}
+                                    onPrevis={sendImageToPrevisAgent}
+                                    onViewImage={(node) => setPreviewNodeId(node.id)}
+                                    onExtractVideoFrames={openVideoFrameExtractor}
+                                    onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
+                                    onTrimVideoSegments={openVideoSegmentExtractor}
+                                    onEnhanceVideo={hasVideoEnhanceModels ? openVideoEnhance : undefined}
+                                    onSubtitles={(node) => setSubtitleNodeId(node.id)}
+                                    onTimeline={(node) => setTimelineNodeId(node.id)}
+                                    onVersions={(node) => setMediaVersionNodeId(node.id)}
+                                    onAdoptToDrama={canOfferDramaVersion(toolbarNode) ? drama.openAdopt : undefined}
+                                    onRefreshFromDrama={toolbarNode && !toolbarNode.metadata?.dramaBinding && drama.staleNodeIds.has(toolbarNode.id) ? drama.refreshNode : undefined}
+                                    extractingVideoFrames={toolbarNode?.id === extractingVideoFramesNodeId}
+                                    extractingAudio={segmentRunningMode === "audio"}
+                                    trimmingVideo={segmentRunningMode === "video"}
+                                    onNineGrid={(node, id, label, icon) => void generateNineGridNode(node, id, label, icon)}
+                                    onReversePrompt={createImageReversePromptNodes}
+                                    onRetry={retryCanvasNode}
+                                    onToggleFreeResize={(node) => toggleNodeFreeResize(node.id)}
+                                    onToggleLocked={(node) => toggleNodeLocked(node.id)}
+                                    onDelete={(node) => deleteNodes(new Set([node.id]))}
+                                />
+
+                                {isMiniMapOpen && !focusMode ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} canvasContainerRef={containerRef} onViewportPreviewChange={previewViewport} onViewportChange={handleViewportChange} /> : null}
+
+                                {!focusMode ? (
+                                    <CanvasOverlayLayerContainer
+                                        overlayId="asset-tray"
+                                        fallbackZIndex="var(--z-panel)"
+                                        className="canvas-workspace-zoom-controls absolute bottom-[calc(var(--canvas-inset-y)+var(--space-16))] left-[var(--canvas-inset-x)] flex items-end gap-2 lg:bottom-[var(--canvas-inset-y)]"
+                                        onMouseDown={(event) => event.stopPropagation()}
+                                        onPointerDown={(event) => event.stopPropagation()}
+                                        onWheel={(event) => event.stopPropagation()}
+                                    >
+                                        <CanvasZoomControls
+                                            scale={viewport.k}
+                                            containerRef={containerRef}
+                                            onScaleChange={setZoomScale}
+                                            onFitContent={fitCanvasContent}
+                                            onAutoArrange={autoArrangeCanvasNodes}
+                                            hideNodeConnections={hideNodeConnections}
+                                            onHideNodeConnectionsChange={setHideNodeConnections}
+                                            isMiniMapOpen={isMiniMapOpen}
+                                            onToggleMiniMap={() => setIsMiniMapOpen((value) => !value)}
+                                            onOpenShortcuts={() => setShortcutRequestNonce((value) => value + 1)}
+                                        />
+                                        {!dramaCanvas ? <CanvasAgentHud nodeCount={nodes.length} connectionCount={connections.length} followAgent={agentFollowCamera} onFollowAgentChange={setAgentFollowCamera} /> : null}
+                                    </CanvasOverlayLayerContainer>
+                                ) : null}
+
+                                <CanvasProjectContextMenu
+                                    menu={contextMenu}
+                                    node={contextMenuNode}
+                                    workspaceMode={workspaceMode}
+                                    isProjectLinked={Boolean(currentProject?.projectId)}
+                                    canUndo={historyState.canUndo}
+                                    canRedo={historyState.canRedo}
+                                    canPaste={hasCopiedNodes || Boolean(navigator.clipboard)}
+                                    selectedCount={selectedNodeIds.size}
+                                    screenToCanvas={screenToCanvas}
+                                    onClose={() => setContextMenu(null)}
+                                    onAddNode={(type, position) => createNode(type, position)}
+                                    onAddFolder={createFolder}
+                                    onChooseStyle={() => setStylePickerOpen(true)}
+                                    onOpenPrevis={(position) => setPrevisTemplateRequest({ position })}
+                                    onUpload={(nodeId, position) => handleUploadRequest(nodeId, position)}
+                                    onOpenAssets={openCanvasAssetLibrary}
+                                    onOpenProjectCharacters={(position) => openCharacterLibrary(position)}
+                                    onOpenPoseLibrary={(position) => openPoseLibrary(position)}
+                                    onUndo={undoCanvas}
+                                    onRedo={redoCanvas}
+                                    onPaste={pasteAtPosition}
+                                    onCopyNode={(nodeId) => copyNodesToClipboard(new Set([nodeId]))}
+                                    onCreateGenerationCopy={(nodeId) => duplicateNode(nodeId, "copy")}
+                                    onDuplicate={duplicateNode}
+                                    onDeleteNode={(nodeId) => deleteNodes(new Set([nodeId]))}
+                                    onDeleteConnection={deleteConnection}
+                                    onSaveAsset={(node) => {
+                                        void saveNodeAsset(node);
+                                    }}
+                                    onViewMedia={(node) => setPreviewNodeId(node.id)}
+                                    onOpenVersions={(node) => setMediaVersionNodeId(node.id)}
+                                    onEditText={openTextNodeEditor}
+                                    onOpenDrawing={openDrawingNode}
+                                    onGenerateImage={generateImageFromTextNode}
+                                    onCopyContent={(node) => {
+                                        void copyNodeContentToClipboard(node);
+                                    }}
+                                    onCopyMediaUrl={(node) => {
+                                        void copyNodeMediaUrlToClipboard(node);
+                                    }}
+                                    onUploadToArkPrivateAsset={confirmUploadNodeImageToArkPrivateAsset}
+                                    onSetAssetCategory={(nodeId, assetCategory) => handleConfigNodeChange(nodeId, { assetCategory })}
+                                    onToggleFrame={(node) => handleFrameToggle(node.id)}
+                                    onSpreadSelection={spreadSelectedNodes}
+                                    onCopySelection={copySelectedNodes}
+                                    onDeleteSelection={() => deleteNodes(selectedNodeIds)}
+                                    onSendToAgent={() => sendSelectionToAgent(contextMenu?.type === "node" && selectedNodeIds.size <= 1 ? contextMenu.nodeId : undefined)}
+                                    downloadableSelectionCount={contextMenu && selectedNodeIds.size > 1 ? nodes.filter((node) => selectedNodeIds.has(node.id) && canDownloadCanvasNodeMedia(node)).length : 0}
+                                    onDownloadSelection={() => void downloadNodesMedia(nodesRef.current.filter((node) => selectedNodeIds.has(node.id)))}
+                                    onAdoptToDrama={contextMenu?.type === "node" && canOfferDramaVersion(nodeById.get(contextMenu.nodeId)) ? drama.openAdopt : undefined}
+                                    onCreateDramaFromStoryboard={shortDramaEnabled ? createDramaFromStoryboard : undefined}
+                                />
+
+                                <CanvasUploadModal open={uploadModalOpen} onClose={closeUploadModal} onUpload={handleUploadFiles} />
+
+                                <input ref={imageInputRef} type="file" accept="image/*,video/*,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav" className="hidden" onChange={handleImageInputChange} />
+
+                                <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} onClose={() => setInfoNodeId(null)} onMetadataChange={handleConfigNodeChange} />
+
+                                {drama.summary && dramaAdoptNode && canOfferDramaVersion(dramaAdoptNode) ? (
+                                    <CanvasDramaAdoptModal node={dramaAdoptNode} nodes={nodes} summary={drama.summary} cast={drama.cast} onClose={drama.closeAdopt} onAdopted={drama.markAdopted} />
+                                ) : null}
+
+                                <CanvasMediaVersionModal
+                                    node={mediaVersionNode}
+                                    onClose={() => setMediaVersionNodeId(null)}
+                                    onAdopt={adoptNodeMediaVersion}
+                                    onDelete={deleteNodeMediaVersion}
+                                    onExtract={(nodeId, versionId) => {
+                                        if (extractNodeMediaVersion(nodeId, versionId)) setMediaVersionNodeId(null);
                                     }}
                                 />
-                            ) : null}
 
-                            <CanvasScriptEditor
-                                node={activeScriptNode}
-                                nodes={nodes}
-                                open={Boolean(activeScriptNode)}
-                                onClose={() => setScriptEditorNodeId(null)}
-                                onUpdateRows={(rows) => activeScriptNode && replaceScriptRows(activeScriptNode.id, rows)}
-                                onEditAssets={(rowId) => activeScriptNode && setStoryboardAssetTarget({ nodeId: activeScriptNode.id, rowId })}
-                                onVisibleColumnsChange={(visibleColumns: StoryboardColumn[]) => {
-                                    if (!activeScriptNode || !visibleColumns.length) return;
-                                    setNodes((prev) =>
-                                        prev.map((node) =>
-                                            node.id === activeScriptNode.id
-                                                ? { ...node, metadata: { ...node.metadata, storyboard: { rows: node.metadata?.storyboard?.rows || [], visibleColumns, referenceNodeIds: node.metadata?.storyboard?.referenceNodeIds || [] } } }
-                                                : node,
-                                        ),
-                                    );
-                                }}
-                                onGenerateImages={(rowIds) => activeScriptNode && void generateScriptImages(activeScriptNode.id, rowIds)}
-                                onGenerateVideos={(rowIds) => {
-                                    if (!activeScriptNode) return;
-                                    if (activeScriptNode.metadata?.storyboardVideoInputMode === "keyframe") void generateScriptVideos(activeScriptNode.id, rowIds);
-                                    else void createAndGenerateScriptVideos(activeScriptNode.id, rowIds);
-                                }}
-                                onVideoInputModeChange={(storyboardVideoInputMode) => activeScriptNode && handleConfigNodeChange(activeScriptNode.id, { storyboardVideoInputMode })}
-                            />
-
-                            {previsNodeId && activePrevisScene ? (
-                                <Suspense
-                                    fallback={
-                                        <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
-                                            <WorkspaceState icon="loading" title="正在加载 3D 预演台" description="准备场景、镜头与空间控制。" />
-                                        </div>
-                                    }
-                                >
-                                    <CanvasPrevisWorkbench
-                                        open
-                                        canvasId={projectId}
-                                        scene={activePrevisScene}
-                                        imageNodes={nodes.filter((node) => node.type === CanvasNodeType.Image && Boolean(node.metadata?.content || node.metadata?.storageKey))}
-                                        onClose={() => setPrevisNodeId(null)}
-                                        onChange={savePrevisScene}
-                                        onApply={applyPrevisOutput}
-                                        onDeleteImageNode={(nodeId) => deleteNodes(new Set([nodeId]))}
-                                        onFlush={() => flushCanvasStorePersistence()}
-                                        onboardingScope={previsOnboardingScope}
+                                {subtitleNode ? (
+                                    <CanvasSubtitleDialog
+                                        node={subtitleNode}
+                                        open={Boolean(subtitleNode)}
+                                        projectId={projectId}
+                                        config={effectiveConfig}
+                                        onClose={() => setSubtitleNodeId(null)}
+                                        onSave={(nodeId, patch) => {
+                                            handleConfigNodeChange(nodeId, patch);
+                                            const currentTimeline = currentProject?.timeline;
+                                            if (currentTimeline) {
+                                                const next = syncNodeSubtitlesToTimeline(currentTimeline, nodeId, patch.subtitleEntries || []);
+                                                if (next !== currentTimeline) updateProject(projectId, { timeline: next });
+                                            }
+                                        }}
                                     />
-                                </Suspense>
-                            ) : null}
+                                ) : null}
 
-                            <CanvasProjectMediaDialogs
-                                cropNode={cropNode}
-                                annotationNode={annotationNode}
-                                annotationEditNode={annotationEditNodeId ? nodeById.get(annotationEditNodeId) || null : null}
-                                regionEditNode={regionEditNode}
-                                imageEditNode={imageEditNode}
-                                layerDecompositionNode={layerDecompositionNodeId ? nodeById.get(layerDecompositionNodeId) || null : null}
-                                textEditNode={textEditNodeId ? nodeById.get(textEditNodeId) || null : null}
-                                imageEditPreset={imageEditPreset}
-                                upscaleNode={upscaleNode}
-                                onCloseCrop={() => setCropNodeId(null)}
-                                onCloseAnnotation={() => setAnnotationNodeId(null)}
-                                onCloseAnnotationEdit={() => setAnnotationEditNodeId(null)}
-                                onCloseRegionEdit={() => setRegionEditNodeId(null)}
-                                onCloseImageEdit={() => {
-                                    setImageEditNodeId(null);
-                                    setImageEditPreset(null);
-                                }}
-                                onCloseLayerDecomposition={() => setLayerDecompositionNodeId(null)}
-                                onCloseTextEdit={() => setTextEditNodeId(null)}
-                                onCloseUpscale={() => setUpscaleNodeId(null)}
-                                onCrop={(node, crop) => void cropImageNode(node, crop)}
-                                onAnnotate={(node, dataUrl) => void saveAnnotatedImageNode(node, dataUrl)}
-                                onAnnotationEdit={(node, payload) => void editAnnotatedImageNode(node, payload)}
-                                onRegionEdit={(node, payload) => void regionEditImageNode(node, payload)}
-                                onImageOperation={(node, payload) => void editImageNode(node, payload)}
-                                onLayerDecomposition={(node, payload) => void decomposeImageLayers(node, payload)}
-                                onDetectText={() => {
-                                    const node = textEditNodeId ? nodeById.get(textEditNodeId) : null;
-                                    return node ? detectImageText(node) : Promise.reject(new Error("图片节点已不存在"));
-                                }}
-                                onTextEdit={(node, payload) => void editTextImageNode(node, payload)}
-                                onUpscale={(node, params) => void upscaleImageNode(node, params)}
-                                config={effectiveConfig}
-                            />
+                                {frameNode ? <CanvasVideoFrameDialog node={frameNode} open={Boolean(frameNode)} onClose={closeFrameDialog} onConfirm={(params) => void extractVideoFrames(frameNode, params)} /> : null}
 
-                            <CanvasProjectStatusDialogs
-                                theme={theme}
-                                task={taskDetail}
-                                taskLogs={taskDetailLogs}
-                                taskLoading={taskDetailLoading}
-                                onCloseTask={() => setTaskDetail(null)}
-                                onCancelTask={cancelCanvasTask}
-                                superResolveNode={superResolveNode}
-                                onCloseSuperResolve={() => setSuperResolveNodeId(null)}
-                                previewNode={previewNode}
-                                onClosePreview={() => setPreviewNodeId(null)}
-                                clearConfirmOpen={clearConfirmOpen}
-                                onCancelClear={() => setClearConfirmOpen(false)}
-                                onConfirmClear={clearCanvas}
-                            />
+                                {segmentNode && segmentDialogMode ? (
+                                    <CanvasVideoSegmentDialog
+                                        node={segmentNode}
+                                        nodes={nodes}
+                                        connections={connections}
+                                        open={Boolean(segmentNode && segmentDialogMode)}
+                                        mode={segmentDialogMode}
+                                        config={effectiveConfig}
+                                        timeline={currentProject?.timeline || null}
+                                        onClose={closeSegmentDialog}
+                                        onConfirm={(params) => void handleSegmentConfirm(segmentNode, params)}
+                                    />
+                                ) : null}
 
-                            <BatchGenerationSettingsDialog open={batchGenDialogOpen} config={batchGenDialogConfig} rowCount={batchGenDialogRowCount} concurrency={batchGenDialogConcurrency} onClose={closeBatchGenDialog} onConfirm={confirmBatchGenDialog} />
+                                {enhanceNode ? (
+                                    <CanvasVideoEnhanceDialog node={enhanceNode} open={Boolean(enhanceNode)} config={effectiveConfig} onClose={() => setEnhanceDialogNodeId(null)} onConfirm={(params) => void enhanceVideoNode(enhanceNode, params)} />
+                                ) : null}
 
-                            <AssetPickerModal open={assetPickerOpen} multiple={assetInsertScope === "canvas"} onInsert={handleLibraryAssetsInsert} onClose={closeAssetPicker} />
-                            <CanvasPoseLibraryModal open={Boolean(poseLibraryRequest)} onClose={() => setPoseLibraryRequest(null)} onInsert={(payloads) => handleAssetsInsert(payloads, poseLibraryRequest?.position)} />
-                            <CanvasCharacterLibraryModal
-                                open={characterLibraryOpen}
-                                imageResourceId={resourceIdFromStorageKey(selectedCharacterImage?.metadata?.storageKey) || undefined}
-                                audioResourceId={resourceIdFromStorageKey(selectedCharacterAudio?.metadata?.storageKey) || undefined}
-                                imageTitle={selectedCharacterImage?.title}
-                                audioTitle={selectedCharacterAudio?.title}
-                                onClose={() => setCharacterLibraryOpen(false)}
-                                onInsert={async (payloads) => {
-                                    await handleProjectAssetsInsert(payloads, characterLibraryPosition);
-                                }}
-                            />
-                            <CanvasProjectAssetModal
-                                open={projectAssetOpen}
-                                detail={linkedProjectQuery.data}
-                                initialCategory={projectAssetInitialCategory}
-                                initialFolderId={projectAssetInitialFolderId}
-                                onClose={closeProjectAssets}
-                                onInsert={handleTimelineProjectAssetsInsert}
-                                onInsertFolder={projectAssetScope === "canvas" ? handleProjectFolderInsert : undefined}
-                            />
+                                {timelineNode ? (
+                                    <Suspense fallback={<div role="status">正在载入剪辑工具…</div>}>
+                                        <CanvasTimelineDialog
+                                            node={timelineNode}
+                                            open={Boolean(timelineNode)}
+                                            nodes={nodes}
+                                            timeline={currentProject?.timeline || null}
+                                            selectedNodeIds={selectedNodeIds}
+                                            dramaAspectRatio={drama.active ? drama.summary?.production.settings.aspectRatio : undefined}
+                                            onClose={() => setTimelineNodeId(null)}
+                                            onOpenSubtitleDialog={(subNodeId) => {
+                                                setTimelineNodeId(null);
+                                                setSubtitleNodeId(subNodeId);
+                                            }}
+                                            onSave={(next) => updateProject(projectId, { timeline: next })}
+                                            onSaveSubtitles={(subNodeId, entries) =>
+                                                handleConfigNodeChange(subNodeId, {
+                                                    subtitleEntries: entries,
+                                                    ...(entries.length ? {} : { subtitleHighlights: [] }),
+                                                    subtitleUpdatedAt: new Date().toISOString(),
+                                                })
+                                            }
+                                            onOpenAssetLibrary={openTimelineAssetLibrary}
+                                            onOpenProjectAssets={() => openProjectAssets("all", undefined, "timeline")}
+                                            onUploadLocalFiles={uploadTimelineMedia}
+                                            addNodeToTimelineRef={timelineAddNodeRef}
+                                            addMediaToTimelineRef={timelineMediaAddRef}
+                                            onCreateAssembledNode={createVideoNodeFromBlob}
+                                        />
+                                    </Suspense>
+                                ) : null}
 
-                            {canvasView === "assets" ? (
-                                <div className="canvas-asset-view-layer absolute bottom-0 left-0 right-0 top-[var(--canvas-topbar-h)] z-[var(--z-panel-floating)] flex min-h-0">
-                                    <CanvasAssetView nodes={nodes} onLocate={locateAssetNode} onRename={renameAssetNodes} onPromoteVersion={promoteAssetVersion} onDownloadMedia={downloadNodeImage} onUpload={() => handleUploadRequest()} />
-                                </div>
-                            ) : null}
-                        </section>
-                    </div>
-                </CanvasOverlayLayerProvider>
-            </main>
+                                {filmAsset ? (
+                                    <DramaNativeAssetEditor cast={filmAsset} allCast={drama.cast || []} onClose={() => setCharacterReferenceNodeId(null)} onChanged={drama.refreshProduction} />
+                                ) : (
+                                    <CanvasCharacterReferenceModal
+                                        node={characterReferenceNode}
+                                        canvasNodes={nodes}
+                                        open={Boolean(characterReferenceNode)}
+                                        onClose={() => setCharacterReferenceNodeId(null)}
+                                        onUpdated={(detail) => setNodes((current) => refreshCanvasCharacterReferenceNodes(current, [{ ...detail.asset, character: detail.character }]))}
+                                    />
+                                )}
+
+                                <CanvasTextEditorModal
+                                    node={textEditorNode}
+                                    open={Boolean(textEditorNode)}
+                                    onClose={() => setTextEditorNodeId(null)}
+                                    onChange={(nodeId, title, content, richText) => {
+                                        setNodes((current) => {
+                                            const next = current.map((node) => (node.id === nodeId ? { ...node, title, metadata: { ...node.metadata, content, richText } } : node));
+                                            nodesRef.current = next;
+                                            return next;
+                                        });
+                                    }}
+                                />
+
+                                {drawingNode ? (
+                                    <Suspense
+                                        fallback={
+                                            <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
+                                                <WorkspaceState icon="loading" title="正在加载绘图编辑器" description="正在准备绘图画布。" />
+                                            </div>
+                                        }
+                                    >
+                                        <CanvasDrawingEditorModal
+                                            node={drawingNode}
+                                            projectId={projectId}
+                                            open={Boolean(drawingNode)}
+                                            onClose={() => setDrawingNodeId(null)}
+                                            onSaved={(nodeId, summary) => {
+                                                setNodes((current) =>
+                                                    current.map((node) =>
+                                                        node.id === nodeId
+                                                            ? {
+                                                                  ...node,
+                                                                  metadata: {
+                                                                      ...node.metadata,
+                                                                      drawingEngine: summary.engine,
+                                                                      drawingRevision: summary.revision,
+                                                                      drawingUpdatedAt: summary.updatedAt,
+                                                                      drawingShapeCount: summary.shapeCount,
+                                                                      drawingPageCount: summary.pageCount,
+                                                                  },
+                                                              }
+                                                            : node,
+                                                    ),
+                                                );
+                                                message.success("绘图已保存");
+                                            }}
+                                        />
+                                    </Suspense>
+                                ) : null}
+
+                                <AiArtCritiqueModal
+                                    startRequestId={artCritiqueStartRequest && artCritiqueStartRequest.nodeId === artCritiqueNode?.id ? artCritiqueStartRequest.id : undefined}
+                                    restartRequested={artCritiqueStartRequest?.nodeId === artCritiqueNode?.id && artCritiqueStartRequest?.restart}
+                                    onRunningChange={(running) => {
+                                        artCritiqueRunningRef.current = running;
+                                    }}
+                                    node={artCritiqueNode}
+                                    upstreamNodes={artCritiqueInputs}
+                                    open={Boolean(artCritiqueNode)}
+                                    onClose={() => setArtCritiqueNodeId(null)}
+                                    onUpdateState={(nodeId, state) => handleConfigNodeChange(nodeId, { artCritique: state })}
+                                />
+
+                                <CanvasPanoramaConfigModal
+                                    open={Boolean(panoramaConfigNodeId)}
+                                    onCancel={() => setPanoramaConfigNodeId(null)}
+                                    onConfirm={(composedPrompt, config) => {
+                                        const node = nodes.find((n) => n.id === panoramaConfigNodeId);
+                                        if (node) {
+                                            createPanoramaViewerWithConfig(node, composedPrompt, config);
+                                        }
+                                    }}
+                                    onCopyPrompt={(prompt) => {
+                                        void navigator.clipboard?.writeText(prompt).then(() => message.success("已复制全景提示词"));
+                                    }}
+                                    previewImageUrl={panoramaConfigNodeId ? nodes.find((n) => n.id === panoramaConfigNodeId)?.metadata?.content : undefined}
+                                    nodes={nodes}
+                                />
+
+                                {storyboardAssetNode && storyboardAssetRow ? (
+                                    <StoryboardAssetPickerModal
+                                        key={`${storyboardAssetNode.id}:${storyboardAssetRow.id}`}
+                                        nodes={nodes}
+                                        bindings={storyboardAssetBindings}
+                                        shotNumber={storyboardAssetRow.shotNumber}
+                                        detail={linkedProjectQuery.data}
+                                        onClose={() => setStoryboardAssetTarget(null)}
+                                        onSave={(bindings) => {
+                                            const result = replaceStoryboardRowAssets(nodesRef.current, connectionsRef.current, storyboardAssetNode.id, storyboardAssetRow.id, bindings);
+                                            nodesRef.current = result.nodes;
+                                            connectionsRef.current = result.connections;
+                                            setNodes(result.nodes);
+                                            setConnections(result.connections);
+                                            setStoryboardAssetTarget(null);
+                                        }}
+                                        onImport={async (payloads) => {
+                                            const existing: CanvasNodeData[] = [];
+                                            const pending = payloads.filter((payload) => {
+                                                const node = payload.assetId ? nodesRef.current.find((item) => item.metadata?.assetId === payload.assetId || item.metadata?.characterAssetId === payload.assetId) : undefined;
+                                                if (node) existing.push(node);
+                                                return !node;
+                                            });
+                                            const imported = await Promise.all(
+                                                pending.map(async (payload, index) => {
+                                                    const resourceId = payload.kind !== "text" && payload.kind !== "character" ? resourceIdFromStorageKey(payload.storageKey) : "";
+                                                    const resource = resourceId ? await getResource(resourceId) : undefined;
+                                                    const input =
+                                                        resource && payload.kind !== "text" && payload.kind !== "character"
+                                                            ? {
+                                                                  ...payload,
+                                                                  width: resource.width ?? ("width" in payload ? payload.width : undefined),
+                                                                  height: resource.height ?? ("height" in payload ? payload.height : undefined),
+                                                                  durationMs: resource.durationMs ?? ("durationMs" in payload ? payload.durationMs : undefined),
+                                                                  bytes: resource.size,
+                                                                  mimeType: resource.mimeType,
+                                                              }
+                                                            : payload;
+                                                    const node = await createAssetPayloadNode(input, { x: storyboardAssetNode.position.x - 440, y: storyboardAssetNode.position.y + index * 260 });
+                                                    const source = linkedProjectQuery.data?.assets.find((asset) => asset.id === payload.assetId);
+                                                    return source ? { ...node, metadata: { ...node.metadata, assetCategory: normalizeAssetCategory(source.category) } } : node;
+                                                }),
+                                            );
+                                            if (!nodesRef.current.some((node) => node.id === storyboardAssetNode.id && node.metadata?.storyboard?.rows.some((row) => row.id === storyboardAssetRow.id))) throw new Error("镜头已不存在，请重新选择");
+                                            if (imported.length) {
+                                                nodesRef.current = [...nodesRef.current, ...imported];
+                                                setNodes(nodesRef.current);
+                                            }
+                                            return [...existing, ...imported];
+                                        }}
+                                    />
+                                ) : null}
+
+                                <CanvasScriptEditor
+                                    node={activeScriptNode}
+                                    nodes={nodes}
+                                    open={Boolean(activeScriptNode)}
+                                    onClose={() => setScriptEditorNodeId(null)}
+                                    onUpdateRows={(rows) => activeScriptNode && replaceScriptRows(activeScriptNode.id, rows)}
+                                    onEditAssets={(rowId) => activeScriptNode && setStoryboardAssetTarget({ nodeId: activeScriptNode.id, rowId })}
+                                    onVisibleColumnsChange={(visibleColumns: StoryboardColumn[]) => {
+                                        if (!activeScriptNode || !visibleColumns.length) return;
+                                        setNodes((prev) =>
+                                            prev.map((node) =>
+                                                node.id === activeScriptNode.id
+                                                    ? { ...node, metadata: { ...node.metadata, storyboard: { rows: node.metadata?.storyboard?.rows || [], visibleColumns, referenceNodeIds: node.metadata?.storyboard?.referenceNodeIds || [] } } }
+                                                    : node,
+                                            ),
+                                        );
+                                    }}
+                                    onGenerateImages={(rowIds) => activeScriptNode && void generateScriptImages(activeScriptNode.id, rowIds)}
+                                    onGenerateVideos={(rowIds) => {
+                                        if (!activeScriptNode) return;
+                                        if (activeScriptNode.metadata?.storyboardVideoInputMode === "keyframe") void generateScriptVideos(activeScriptNode.id, rowIds);
+                                        else void createAndGenerateScriptVideos(activeScriptNode.id, rowIds);
+                                    }}
+                                    onVideoInputModeChange={(storyboardVideoInputMode) => activeScriptNode && handleConfigNodeChange(activeScriptNode.id, { storyboardVideoInputMode })}
+                                />
+
+                                {previsNodeId && activePrevisScene ? (
+                                    <Suspense
+                                        fallback={
+                                            <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
+                                                <WorkspaceState icon="loading" title="正在加载 3D 预演台" description="准备场景、镜头与空间控制。" />
+                                            </div>
+                                        }
+                                    >
+                                        <CanvasPrevisWorkbench
+                                            open
+                                            canvasId={projectId}
+                                            scene={activePrevisScene}
+                                            imageNodes={nodes.filter((node) => node.type === CanvasNodeType.Image && Boolean(node.metadata?.content || node.metadata?.storageKey))}
+                                            onClose={() => setPrevisNodeId(null)}
+                                            onChange={savePrevisScene}
+                                            onApply={applyPrevisOutput}
+                                            onDeleteImageNode={(nodeId) => deleteNodes(new Set([nodeId]))}
+                                            onFlush={() => flushCanvasStorePersistence()}
+                                            onboardingScope={previsOnboardingScope}
+                                        />
+                                    </Suspense>
+                                ) : null}
+
+                                <CanvasProjectMediaDialogs
+                                    cropNode={cropNode}
+                                    annotationNode={annotationNode}
+                                    annotationEditNode={annotationEditNodeId ? nodeById.get(annotationEditNodeId) || null : null}
+                                    regionEditNode={regionEditNode}
+                                    imageEditNode={imageEditNode}
+                                    layerDecompositionNode={layerDecompositionNodeId ? nodeById.get(layerDecompositionNodeId) || null : null}
+                                    textEditNode={textEditNodeId ? nodeById.get(textEditNodeId) || null : null}
+                                    imageEditPreset={imageEditPreset}
+                                    upscaleNode={upscaleNode}
+                                    onCloseCrop={() => setCropNodeId(null)}
+                                    onCloseAnnotation={() => setAnnotationNodeId(null)}
+                                    onCloseAnnotationEdit={() => setAnnotationEditNodeId(null)}
+                                    onCloseRegionEdit={() => setRegionEditNodeId(null)}
+                                    onCloseImageEdit={() => {
+                                        setImageEditNodeId(null);
+                                        setImageEditPreset(null);
+                                    }}
+                                    onCloseLayerDecomposition={() => setLayerDecompositionNodeId(null)}
+                                    onCloseTextEdit={() => setTextEditNodeId(null)}
+                                    onCloseUpscale={() => setUpscaleNodeId(null)}
+                                    onCrop={(node, crop) => void cropImageNode(node, crop)}
+                                    onAnnotate={(node, dataUrl) => void saveAnnotatedImageNode(node, dataUrl)}
+                                    onAnnotationEdit={(node, payload) => void editAnnotatedImageNode(node, payload)}
+                                    onRegionEdit={(node, payload) => void regionEditImageNode(node, payload)}
+                                    onImageOperation={(node, payload) => void editImageNode(node, payload)}
+                                    onLayerDecomposition={(node, payload) => void decomposeImageLayers(node, payload)}
+                                    onDetectText={() => {
+                                        const node = textEditNodeId ? nodeById.get(textEditNodeId) : null;
+                                        return node ? detectImageText(node) : Promise.reject(new Error("图片节点已不存在"));
+                                    }}
+                                    onTextEdit={(node, payload) => void editTextImageNode(node, payload)}
+                                    onUpscale={(node, params) => void upscaleImageNode(node, params)}
+                                    config={effectiveConfig}
+                                />
+
+                                <CanvasProjectStatusDialogs
+                                    theme={theme}
+                                    task={taskDetail}
+                                    taskLogs={taskDetailLogs}
+                                    taskLoading={taskDetailLoading}
+                                    onCloseTask={() => setTaskDetail(null)}
+                                    onCancelTask={cancelCanvasTask}
+                                    superResolveNode={superResolveNode}
+                                    onCloseSuperResolve={() => setSuperResolveNodeId(null)}
+                                    previewNode={previewNode}
+                                    onClosePreview={() => setPreviewNodeId(null)}
+                                    clearConfirmOpen={clearConfirmOpen}
+                                    onCancelClear={() => setClearConfirmOpen(false)}
+                                    onConfirmClear={clearCanvas}
+                                />
+
+                                <BatchGenerationSettingsDialog
+                                    open={batchGenDialogOpen}
+                                    config={batchGenDialogConfig}
+                                    rowCount={batchGenDialogRowCount}
+                                    concurrency={batchGenDialogConcurrency}
+                                    onClose={closeBatchGenDialog}
+                                    onConfirm={confirmBatchGenDialog}
+                                />
+
+                                <AssetPickerModal open={assetPickerOpen} multiple={assetInsertScope === "canvas"} onInsert={handleLibraryAssetsInsert} onClose={closeAssetPicker} />
+                                <CanvasPoseLibraryModal open={Boolean(poseLibraryRequest)} onClose={() => setPoseLibraryRequest(null)} onInsert={(payloads) => handleAssetsInsert(payloads, poseLibraryRequest?.position)} />
+                                <CanvasCharacterLibraryModal
+                                    open={characterLibraryOpen}
+                                    imageResourceId={resourceIdFromStorageKey(selectedCharacterImage?.metadata?.storageKey) || undefined}
+                                    audioResourceId={resourceIdFromStorageKey(selectedCharacterAudio?.metadata?.storageKey) || undefined}
+                                    imageTitle={selectedCharacterImage?.title}
+                                    audioTitle={selectedCharacterAudio?.title}
+                                    onClose={() => setCharacterLibraryOpen(false)}
+                                    onInsert={async (payloads) => {
+                                        await handleProjectAssetsInsert(payloads, characterLibraryPosition);
+                                    }}
+                                />
+                                <CanvasProjectAssetModal
+                                    open={projectAssetOpen}
+                                    detail={linkedProjectQuery.data}
+                                    initialCategory={projectAssetInitialCategory}
+                                    initialFolderId={projectAssetInitialFolderId}
+                                    onClose={closeProjectAssets}
+                                    onInsert={handleTimelineProjectAssetsInsert}
+                                    onInsertFolder={projectAssetScope === "canvas" ? handleProjectFolderInsert : undefined}
+                                />
+
+                                {canvasView === "assets" ? (
+                                    <div className="canvas-asset-view-layer absolute bottom-0 left-0 right-0 top-[var(--canvas-topbar-h)] z-[var(--z-panel-floating)] flex min-h-0">
+                                        <CanvasAssetView nodes={nodes} onLocate={locateAssetNode} onRename={renameAssetNodes} onPromoteVersion={promoteAssetVersion} onDownloadMedia={downloadNodeImage} onUpload={() => handleUploadRequest()} />
+                                    </div>
+                                ) : null}
+                            </section>
+                        </div>
+                    </CanvasOverlayLayerProvider>
+                </main>
+            </DramaCanvasWorkspace>
         </CanvasNodeResizeMotionProvider>
     );
 }

@@ -40,7 +40,21 @@ func (s *Service) StudioConfirmFinalWalletBill(ctx context.Context, userID, id, 
 	if err != nil || task.PlatformGenerationRequest == "" || task.Type != "canvas_video" || task.Provider != "platform" || task.PlatformWorkspaceID != "" {
 		return response, NotFound("任务不存在或不可访问")
 	}
-	g, err := s.studioPlatform.Client.GetMediaGeneration(ctx, platformclient.MediaGenerationAuth{Session: &session}, task.PlatformGenerationRequest)
+	ctx, err = s.taskSiteContext(ctx, task)
+	if err != nil {
+		return response, err
+	}
+	if s.SiteProduct(ctx) != "studio" {
+		return response, &AppError{Status: 409, Code: 409, Reason: "product_final_bill_unavailable", Message: "当前 Platform 合同尚未开放此站点的个人视频最终账单确认"}
+	}
+	execution, err := s.repo.StudioExecution(userID, id)
+	if err != nil {
+		return response, err
+	}
+	if execution.DramaProjectID != "" {
+		return response, dramaCanvasBudgetUnavailable()
+	}
+	g, err := s.studioGateway(ctx).Client.GetMediaGeneration(ctx, platformclient.MediaGenerationAuth{Session: &session}, task.PlatformGenerationRequest)
 	g.Response.AppendCookies(response.Header)
 	if err != nil {
 		return response, NewAppError(503, "暂时无法读取原账单，请刷新任务")
@@ -54,9 +68,9 @@ func (s *Service) StudioConfirmFinalWalletBill(ctx context.Context, userID, id, 
 	}
 	var receipt *platformclient.Response
 	if g.OperationID == "" {
-		receipt, err = s.studioPlatform.Client.ConfirmMediaTaskFinalBill(ctx, session, g.RequestID, g.TaskID, *g.FinalWalletConsent)
+		receipt, err = s.studioGateway(ctx).Client.ConfirmMediaTaskFinalBill(ctx, session, g.RequestID, g.TaskID, *g.FinalWalletConsent)
 	} else {
-		receipt, err = s.studioPlatform.Client.ConfirmMediaGenerationFinalBill(ctx, session, g.RequestID, g.TaskID, g.OperationID, total)
+		receipt, err = s.studioGateway(ctx).Client.ConfirmMediaGenerationFinalBill(ctx, session, g.RequestID, g.TaskID, g.OperationID, total)
 	}
 	receipt.AppendCookies(response.Header)
 	if err != nil {

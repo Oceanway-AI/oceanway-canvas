@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DramaWorkspaceTools } from "./drama-workspace-tools";
 import { Link } from "react-router";
 import { Clapperboard, CloudDownload, CopyPlus, Focus, FolderKanban, Home, LayoutGrid, Workflow, Menu, PanelsLeftBottom, Pencil, Plus, Redo2, Save, Search, Share2, Trash2, Undo2, Upload } from "lucide-react";
 import { Button, Dropdown } from "antd";
@@ -10,7 +11,7 @@ import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import type { CanvasShortDramaProgress } from "@/lib/canvas/canvas-short-drama";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasShortcutsModal } from "./canvas-shortcuts-modal";
 
@@ -39,6 +40,8 @@ type CanvasTopBarProps = {
     onShare: () => void;
     shortcutRequestNonce: number;
     syncIcon?: ReactNode;
+    showAccount?: boolean;
+    onOpenProject?: () => void;
     onOpenSearch: () => void;
     /** kind=drama 表示关联的是自动制作短剧，链接回短剧制作台。 */
     projectContext?: CanvasContextSummary & { projectId: string; projectName: string; kind?: "drama" };
@@ -69,12 +72,15 @@ export function CanvasTopBar({
     onShare,
     shortcutRequestNonce,
     syncIcon,
+    showAccount = true,
+    onOpenProject,
     onOpenSearch,
     projectContext,
     onEnterFocusMode,
     shortDramaGuide,
 }: CanvasTopBarProps) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const workspaceTools = useContext(DramaWorkspaceTools);
+    const theme = canvasThemes[useActiveTheme()];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
     const user = useUserStore((state) => state.user);
     const platformIdentity = useUserStore((state) => state.platformIdentity);
@@ -174,6 +180,14 @@ export function CanvasTopBar({
                             <div className="canvas-topbar-project-context mt-0.5 flex w-full min-w-0 items-center gap-2 overflow-hidden text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
                                 <Link
                                     to={`/projects/${encodeURIComponent(projectContext.projectId)}`}
+                                    onClick={
+                                        onOpenProject
+                                            ? (event) => {
+                                                  event.preventDefault();
+                                                  onOpenProject();
+                                              }
+                                            : undefined
+                                    }
                                     className="inline-flex min-w-0 items-center gap-1 hover:underline"
                                     title={projectContext.kind === "drama" ? `打开短剧制作台：${projectContext.projectName}` : `返回项目：${projectContext.projectName}`}
                                 >
@@ -195,6 +209,7 @@ export function CanvasTopBar({
                 <CanvasViewSwitch view={view} onChange={onViewChange} dockStyle={dockStyle} theme={theme} />
 
                 <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-2 justify-self-end" style={dockStyle}>
+                    {workspaceTools}
                     <CanvasTopBarTooltip label="搜索画布节点">
                         <Button
                             type="text"
@@ -225,7 +240,7 @@ export function CanvasTopBar({
                     {user && platformIdentity && (
                         <>
                             <StudioProductSwitcher compact />
-                            <StudioAccountBar compact />
+                            {showAccount && <StudioAccountBar compact />}
                         </>
                     )}
                     <CanvasTopBarTooltip label="进入专注模式（Shift + Ctrl/Cmd + F）">

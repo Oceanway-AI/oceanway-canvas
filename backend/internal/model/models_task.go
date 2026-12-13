@@ -12,6 +12,7 @@ type TaskPreviewOutput struct {
 }
 
 type Task struct {
+	PlatformProduct           string              `json:"-" gorm:"size:16;not null;default:''"`
 	PlatformBilling           *StudioTaskFunds    `json:"platformBilling,omitempty" gorm:"-"`
 	EarlyPreviews             []TaskPreviewOutput `json:"earlyPreviews,omitempty" gorm:"-"`
 	PlatformGenerationRequest string              `json:"platformGenerationRequest,omitempty" gorm:"size:128;not null;default:''"`

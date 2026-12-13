@@ -25,6 +25,7 @@ type UserAssetPage struct {
 }
 
 type UserAssetPageFilter struct {
+	HomeSite      string
 	Kind          string
 	Category      string
 	FolderID      *string
@@ -49,7 +50,8 @@ type MoveUserAssetsRequest struct {
 func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter UserAssetPageFilter) (UserAssetPage, error) {
 	page, pageSize = normalizeProjectPage(page, pageSize, 120)
 	repoFilter := repository.UserAssetPageFilter{
-		Kind: filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
+		HomeSite: filter.HomeSite,
+		Kind:     filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
 		Uncategorized: filter.Uncategorized, Status: filter.Status, Query: filter.Query,
 	}
 	assets, total, err := s.repo.UserAssetsPage(userID, page, pageSize, repoFilter)
@@ -67,7 +69,7 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 		}
 		rawAssets = append(rawAssets, payload)
 	}
-	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status)
+	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status, filter.HomeSite)
 	if err != nil {
 		return UserAssetPage{}, err
 	}

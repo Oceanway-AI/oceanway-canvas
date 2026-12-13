@@ -98,21 +98,37 @@ type ParameterSupport struct {
 }
 
 type VideoCapabilityConfig struct {
-	References        VideoReferenceConfig   `json:"references"`
-	Duration          VideoDurationConfig    `json:"duration"`
-	DurationSupported *bool                  `json:"durationSupported,omitempty"`
-	Ratios            []string               `json:"ratios"`
-	DefaultRatio      string                 `json:"defaultRatio"`
-	Resolutions       []string               `json:"resolutions"`
-	DefaultResolution string                 `json:"defaultResolution"`
-	FixedScreenSpec   *VideoScreenSpecConfig `json:"fixedScreenSpec,omitempty"`
-	GenerateAudio     VideoBooleanConfig     `json:"generateAudio"`
-	Watermark         VideoBooleanConfig     `json:"watermark"`
-	Operations        []string               `json:"operations"`
-	DefaultOperation  string                 `json:"defaultOperation"`
+	providerID        string
+	providerModel     string
+	referenceContract *protocolcontract.VideoReferenceContract
+	attachmentsOnly   bool
+	ModeLimits        map[string]protocolcontract.VideoModeLimit `json:"modeLimits,omitempty"`
+	References        VideoReferenceConfig                       `json:"references"`
+	Duration          VideoDurationConfig                        `json:"duration"`
+	DurationSupported *bool                                      `json:"durationSupported,omitempty"`
+	Ratios            []string                                   `json:"ratios"`
+	DefaultRatio      string                                     `json:"defaultRatio"`
+	Resolutions       []string                                   `json:"resolutions"`
+	DefaultResolution string                                     `json:"defaultResolution"`
+	FixedScreenSpec   *VideoScreenSpecConfig                     `json:"fixedScreenSpec,omitempty"`
+	GenerateAudio     VideoBooleanConfig                         `json:"generateAudio"`
+	Watermark         VideoBooleanConfig                         `json:"watermark"`
+	Operations        []string                                   `json:"operations"`
+	DefaultOperation  string                                     `json:"defaultOperation"`
 	// Processing 只用于 kind=processing 的视频处理 provider（如画质增强），
 	// 生成类模型保持 nil。
 	Processing *VideoProcessingConfig `json:"processing,omitempty"`
+}
+
+func (video *VideoCapabilityConfig) maxImagesFor(operation string) int {
+	capacity := video.References.MaxImages
+	if limit, ok := video.ModeLimits[operation]; ok {
+		capacity = min(capacity, limit.MaxImages)
+	}
+	if limit, limited := video.referenceContract.ImageLimit(video.providerModel, operation); limited {
+		return min(capacity, limit)
+	}
+	return capacity
 }
 
 const (
@@ -142,16 +158,17 @@ type VideoScreenSpecConfig struct {
 }
 
 type VideoReferenceConfig struct {
-	PromptMaxChars   int   `json:"promptMaxChars"`
-	MinImages        int   `json:"minImages"`
-	MaxImages        int   `json:"maxImages"`
-	MaxImageBytes    int64 `json:"maxImageBytes"`
-	MaxVideos        int   `json:"maxVideos"`
-	MaxVideoBytes    int64 `json:"maxVideoBytes"`
-	MaxVideoDuration int   `json:"maxVideoDurationSeconds"`
-	MaxAudios        int   `json:"maxAudios"`
-	MaxAudioBytes    int64 `json:"maxAudioBytes"`
-	MaxAudioDuration int   `json:"maxAudioDurationSeconds"`
+	MaxTotalAudioDuration *int  `json:"maxTotalAudioDurationSeconds,omitempty"`
+	PromptMaxChars        int   `json:"promptMaxChars"`
+	MinImages             int   `json:"minImages"`
+	MaxImages             int   `json:"maxImages"`
+	MaxImageBytes         int64 `json:"maxImageBytes"`
+	MaxVideos             int   `json:"maxVideos"`
+	MaxVideoBytes         int64 `json:"maxVideoBytes"`
+	MaxVideoDuration      int   `json:"maxVideoDurationSeconds"`
+	MaxAudios             int   `json:"maxAudios"`
+	MaxAudioBytes         int64 `json:"maxAudioBytes"`
+	MaxAudioDuration      int   `json:"maxAudioDurationSeconds"`
 }
 
 // DefaultVideoPromptMaxChars 是普通视频模型提示词字符数的默认上限。

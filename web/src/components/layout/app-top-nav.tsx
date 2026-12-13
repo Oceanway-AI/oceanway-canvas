@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { ModelSetupGuide } from "@/components/layout/model-setup-guide";
+import { useUserStore } from "@/stores/use-user-store";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { WorkspaceTopBar } from "@/components/layout/workspace-top-bar";
@@ -19,6 +20,7 @@ const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace
 export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
+    const draftWorkspace = useUserStore((state) => Boolean(state.features.nativeWorkspaceDraftsOnly)) && /^\/(?:projects|ecommerce)(?:\/|$)/.test(pathname);
     const navigate = useNavigate();
     const [mobileSidebarExpanded, setMobileSidebarExpanded] = useState(false);
     const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(readWorkspaceSidebarCollapsed);
@@ -110,7 +112,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             </WorkspaceTopBarExtensionProvider>
             <WorkspaceStorageLimitNotice />
             <GenerationSuccessNotifier />
-            <ModelSetupGuide hidden={pathname === "/login" || pathname === "/register" || pathname.startsWith("/admin")} />
+            <ModelSetupGuide hidden={draftWorkspace || pathname === "/login" || pathname === "/register" || pathname.startsWith("/admin")} />
         </>
     );
 }

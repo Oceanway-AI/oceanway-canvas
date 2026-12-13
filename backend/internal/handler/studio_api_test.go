@@ -26,27 +26,28 @@ import (
 )
 
 type studioFixture struct {
-	router       *gin.Engine
-	db           *gorm.DB
-	svc          *service.Service
-	dataDir      string
-	admin        bool
-	unavailable  bool
-	revoked      bool
-	rotate       bool
-	mu           sync.Mutex
-	requests     int
-	catalog      string
-	catalogCalls int
-	avatar       string
-	account      http.HandlerFunc
-	navigation   http.HandlerFunc
-	workspace    http.HandlerFunc
-	materials    http.HandlerFunc
-	delivery     http.HandlerFunc
-	execution    http.HandlerFunc
-	picker       http.HandlerFunc
-	restart      func()
+	router           *gin.Engine
+	db               *gorm.DB
+	svc              *service.Service
+	dataDir          string
+	admin            bool
+	unavailable      bool
+	revoked          bool
+	rotate           bool
+	mu               sync.Mutex
+	requests         int
+	catalog          string
+	catalogCalls     int
+	fullCatalogCalls int
+	avatar           string
+	account          http.HandlerFunc
+	navigation       http.HandlerFunc
+	workspace        http.HandlerFunc
+	materials        http.HandlerFunc
+	delivery         http.HandlerFunc
+	execution        http.HandlerFunc
+	picker           http.HandlerFunc
+	restart          func()
 }
 
 func newStudioFixture(t *testing.T) *studioFixture {
@@ -55,6 +56,10 @@ func newStudioFixture(t *testing.T) *studioFixture {
 }
 
 func newStudioFixtureWithBase(t *testing.T, base string) *studioFixture {
+	return newStudioFixtureWithProduct(t, base, "studio")
+}
+
+func newStudioFixtureWithProduct(t *testing.T, base, product string) *studioFixture {
 	t.Helper()
 	testdb.UseRedis(t)
 	gin.SetMode(gin.TestMode)
@@ -97,6 +102,9 @@ func newStudioFixtureWithBase(t *testing.T, base string) *studioFixture {
 		if catalogtest.Route(r.URL.Path) {
 			f.mu.Lock()
 			f.catalogCalls++
+			if strings.HasSuffix(r.URL.Path, "/models") {
+				f.fullCatalogCalls++
+			}
 			f.mu.Unlock()
 			worker := strings.HasPrefix(r.URL.Path, "/internal/relay/")
 			if r.Header.Get("X-Platform-Product-Key") != "fixture.secret" || !worker && r.Header.Get("Cookie") == "" || worker && (r.Header.Get("Cookie") != "" || r.Header.Get("X-Platform-Execution-Authorization") == "") {
@@ -166,6 +174,7 @@ func newStudioFixtureWithBase(t *testing.T, base string) *studioFixture {
 	t.Cleanup(platform.Close)
 	env := map[string]string{"STUDIO_PLATFORM_ORIGIN": platform.URL, "STUDIO_PLATFORM_PRODUCT_KEY": "fixture.secret", "STUDIO_PUBLIC_ORIGIN": "https://studio.example.test", "STUDIO_PLATFORM_SESSION_HOSTS": "studio.example.test", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://studio.example.test"}
 	env["STUDIO_PUBLIC_BASE_PATH"] = base
+	env["STUDIO_PLATFORM_PRODUCT"] = product
 	if base != "" {
 		env["STUDIO_PLATFORM_BROWSER_ORIGIN"] = "https://console.example.test"
 	}
@@ -375,6 +384,36 @@ func TestStudioPlatformLoginCanvasPersistenceAndIsolation(t *testing.T) {
 		}
 	}
 	f.request(t, "POST", "/api/auth/logout", "platform_session=alice", "{}", 200)
+}
+
+func TestStudioCanvasSaveLargeBeforeValueKeepsConflictAndSizeLimits(t *testing.T) {
+	f := newStudioFixture(t)
+	route := "/api/canvas-projects/large-before/operations"
+	cookie := "platform_session=alice"
+	f.request(t, "PATCH", route, cookie, `{"mutationId":"create","operations":[{"type":"create_canvas","id":"large-before","patch":{"title":"手工作品"}},{"type":"create_node","node":{"id":"manual","type":"text","metadata":{"content":"保留原文"}}}]}`, 200)
+	body := func(id, before string) string {
+		raw, err := json.Marshal(map[string]any{"mutationId": id, "operations": []any{map[string]any{"type": "patch_node", "id": "manual", "before": map[string]any{"metadata.content": before}, "patch": map[string]any{"metadata.content": "保存后的原文"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	// A large stale baseline must reach conflict validation, never be mistaken
+	// for malformed JSON, and cannot overwrite the existing manual content.
+	f.request(t, "PATCH", route, cookie, body("stale", strings.Repeat("x", 9<<20)), 409)
+	read := f.request(t, "GET", "/api/canvas-projects/large-before", cookie, "", 200)
+	if !strings.Contains(read.Body.String(), "保留原文") {
+		t.Fatal("manual content changed")
+	}
+	out := f.request(t, "PATCH", route, cookie, body("oversize", strings.Repeat("x", 17<<20)), 413)
+	if !strings.Contains(out.Body.String(), "16 MiB") {
+		t.Fatal("missing actionable size error")
+	}
+	f.request(t, "PATCH", route, cookie, body("save", "保留原文"), 200)
+	var tasks int64
+	if err := f.db.Model(&model.Task{}).Count(&tasks).Error; err != nil || tasks != 0 {
+		t.Fatalf("save dispatched tasks: %d %v", tasks, err)
+	}
 }
 
 func TestStudioPlatformFailureAndLegacyRoutesStayClosed(t *testing.T) {

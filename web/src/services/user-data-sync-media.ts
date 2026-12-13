@@ -65,7 +65,11 @@ export async function restoreRemoteTextNodeContents<T>(value: T, readText: (stor
 
 async function readRemoteTextResource(storageKey: string) {
     try {
-        return (await getResourceBlob(storageKey))?.text() || null;
+        const blob = await getResourceBlob(storageKey);
+        // Node type is not a MIME guarantee: older projections can carry an
+        // image resource on a text node. Never decode binary bytes as prose.
+        if (!blob || !/^(text\/|application\/(json|[^;]+\+json)(;|$))/i.test(blob.type)) return null;
+        return blob.text();
     } catch {
         return null;
     }

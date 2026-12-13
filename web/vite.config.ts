@@ -12,9 +12,22 @@ const appChangelog = readFileSync(resolve(webDir, "../CHANGELOG.md"), "utf8");
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET?.trim() || "http://127.0.0.1:8080";
 const appBasePath = (process.env.VITE_APP_BASE_PATH || "/").replace(/\/$/, "");
 
+let htmlProduct = "studio";
+
 export default defineConfig({
     base: `${appBasePath}/`,
-    plugins: [react()],
+    plugins: [
+        react(),
+        {
+            name: "app-product-html",
+            configResolved(config) {
+                htmlProduct = ["studio", "drama", "commerce"].includes(config.env.VITE_APP_PRODUCT) ? config.env.VITE_APP_PRODUCT : "studio";
+            },
+            transformIndexHtml(html) {
+                return html.replace('<html lang="zh-CN"', `<html lang="zh-CN" data-app-product="${htmlProduct}"`);
+            },
+        },
+    ],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __APP_CHANGELOG__: JSON.stringify(appChangelog),

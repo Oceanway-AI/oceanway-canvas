@@ -1,0 +1,657 @@
+/* Migrated from oceanway-drama 4bb1645/apps/web/components/post-components.css. Only the CSS root scope is adapted. */
+/* Shared Post component skin. The original controls own all values and events.
+   Scope includes body portals; no page grid or business visibility rules here. */
+.drama-original-workspace {
+    & :is(.btn, .creation-preview-button, .creation-select-trigger, .post-ui-button) {
+        min-height: var(--post-control-height);
+        padding: 0 14px;
+        border: 1px solid var(--post-control-edge);
+        border-radius: var(--post-radius-control);
+        background: var(--pw-raised);
+        color: var(--pw-text);
+        box-shadow: var(--post-shadow-control);
+        font-size: var(--post-type-button-size);
+        font-weight: var(--post-weight-control);
+        line-height: var(--post-type-button-line);
+        transition:
+            background-color var(--post-motion-fast),
+            border-color var(--post-motion-fast),
+            color var(--post-motion-fast),
+            box-shadow var(--post-motion-fast);
+    }
+    & :is(.btn, .creation-preview-button, .creation-select-trigger, .post-ui-button):hover:not(:disabled) {
+        background: color-mix(in srgb, var(--pw-raised) 92%, white);
+        border-color: var(--post-control-hover);
+    }
+    & :is(.btn, .creation-preview-button, .post-ui-button):active:not(:disabled) {
+        transform: none;
+        background: var(--post-control-selected);
+        box-shadow: var(--film-key-pressed-shadow);
+    }
+    & :is(.btn.white, .btn-primary, .ep-generate-button, .post-ui-button[data-variant="primary"]) {
+        background: var(--film-action);
+        color: var(--ow-color-on-primary);
+        border-color: transparent;
+        box-shadow: var(--film-shadow-action);
+    }
+    & :is(.btn.white, .btn-primary, .ep-generate-button, .post-ui-button[data-variant="primary"]):hover:not(:disabled) {
+        background: var(--film-action-hover);
+        border-color: transparent;
+    }
+    & :is(.btn.white, .btn-primary, .ep-generate-button, .post-ui-button[data-variant="primary"]):active:not(:disabled) {
+        background: var(--film-action-pressed);
+    }
+    & :is(.btn-quiet, .post-ui-button[data-variant="quiet"]) {
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        color: var(--pw-muted);
+    }
+    & :is(.btn-quiet, .post-ui-button[data-variant="quiet"]):hover:not(:disabled) {
+        background: var(--pw-raised);
+        color: var(--pw-text);
+        border-color: var(--post-control-edge);
+    }
+    & :is(.btn.danger, .btn-danger, .post-ui-button[data-variant="danger"]) {
+        background: var(--film-danger-bg);
+        color: var(--film-danger-text);
+        border-color: transparent;
+        box-shadow: var(--film-shadow-action);
+    }
+    & :is(.btn.danger, .btn-danger, .post-ui-button[data-variant="danger"]):hover:not(:disabled) {
+        background: var(--film-danger-hover);
+        border-color: transparent;
+    }
+    & :is(.btn.danger, .btn-danger, .post-ui-button[data-variant="danger"]):active:not(:disabled) {
+        background: var(--film-danger-pressed);
+    }
+    & :is(.btn, .creation-preview-button, .creation-select-trigger, .post-ui-button):disabled {
+        opacity: var(--post-disabled-opacity);
+        cursor: not-allowed;
+        box-shadow: none;
+        transform: none;
+    }
+    & :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+        outline: var(--post-focus-width) solid var(--post-focus-ring);
+        outline-offset: var(--post-focus-offset);
+    }
+
+    & .post-ui-button {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        vertical-align: middle;
+        white-space: nowrap;
+        flex: none;
+    }
+    & .post-ui-button-content {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    & .post-ui-button[data-size="compact"] {
+        min-height: var(--post-key-size);
+        padding-inline: 10px;
+        font-size: var(--post-type-compact-size);
+    }
+    & .post-ui-button[data-loading="true"] {
+        opacity: 0.8;
+        cursor: progress;
+    }
+    & .post-ui-button[data-loading="true"] .post-ui-button-content {
+        visibility: hidden;
+    }
+    & .post-ui-button-spinner {
+        position: absolute;
+        left: calc(50% - 7px);
+        top: calc(50% - 7px);
+        animation: post-ui-spin 900ms linear infinite;
+    }
+    & .post-ui-icon-button {
+        width: var(--post-control-height);
+        height: var(--post-control-height);
+        padding: 0;
+    }
+    & .post-ui-icon-button[data-size="compact"] {
+        width: var(--post-key-size);
+        height: var(--post-key-size);
+        padding: 0;
+    }
+    & .post-ui-icon-button svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.75;
+    }
+
+    /* Explicit inputs only: preserve the Select's hidden native input and radios. */
+    & :is(input.input, textarea.textarea, textarea.input, :where(.field > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]))) {
+        min-height: var(--post-field-height);
+        padding: 8px 12px;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-control);
+        background: var(--pw-well);
+        color: var(--pw-text);
+        box-shadow: var(--film-recess-shadow);
+        font: inherit;
+        font-size: var(--post-type-field-size);
+        line-height: var(--post-type-field-line);
+        transition:
+            border-color var(--post-motion-fast),
+            background-color var(--post-motion-fast);
+    }
+    & :is(input.input, textarea.textarea, textarea.input)::placeholder {
+        color: var(--pw-muted);
+        opacity: 0.75;
+    }
+    & :is(input.input, textarea.textarea, textarea.input):hover:not(:disabled):not([readonly]):not([aria-invalid="true"]) {
+        border-color: var(--post-control-hover);
+    }
+    & :is(input.input, textarea.textarea, textarea.input):disabled {
+        opacity: var(--post-disabled-opacity);
+        cursor: not-allowed;
+    }
+    & :is(input.input, textarea.textarea, textarea.input)[readonly] {
+        background: var(--post-control-bg);
+        color: var(--pw-muted);
+        box-shadow: none;
+    }
+    & :is(input.input, textarea.textarea, textarea.input)[aria-invalid="true"],
+    & :is(input.input, textarea.textarea, textarea.input)[aria-invalid="true"]:hover {
+        border-color: var(--film-error-border);
+    }
+    & :is(.field > label, .parameter-field-heading > label) {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--pw-text);
+    }
+    & .field {
+        gap: var(--post-space-inline);
+    }
+    & :is(.field > small, .parameter-hint) {
+        color: var(--pw-muted);
+        font-size: var(--post-type-hint-size);
+        line-height: var(--post-type-hint-line);
+    }
+    & .field > [role="alert"] {
+        color: var(--film-error-text);
+    }
+    & :is(.form-grid, .creation-pair) {
+        gap: 20px;
+    }
+    & :is(.parameter-choices, .drama-inline-options) {
+        border: 1px solid var(--post-control-edge);
+        border-radius: var(--post-radius-control);
+        background: var(--post-control-bg);
+        box-shadow: var(--film-recess-shadow);
+    }
+    & :is(.parameter-choice, .drama-inline-options > label) > span {
+        border-radius: var(--post-radius-item);
+    }
+    & :is(.parameter-choice, .drama-inline-options > label)[data-selected="true"] > span {
+        color: var(--pw-text);
+        background: var(--post-control-selected);
+        border-color: var(--film-selection-border);
+        box-shadow: var(--film-key-selected-shadow);
+    }
+    & .drama-select[data-presentation="ratio"] .drama-inline-options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        padding: 0;
+        gap: 8px;
+    }
+    & .drama-select[data-presentation="ratio"] .drama-inline-options > label > span {
+        border: 1px solid var(--post-control-edge);
+        background: var(--post-control-bg);
+        border-radius: var(--post-radius-control);
+    }
+    & .drama-select[data-presentation="ratio"] .drama-inline-options > label[data-selected="true"] > span {
+        border-color: var(--film-selection-border);
+        background: var(--post-control-selected);
+    }
+    & .drama-select-trigger {
+        box-shadow: var(--film-recess-shadow);
+    }
+    & :where(.drama-select:not([data-density="compact"])) > .drama-select-trigger {
+        padding-block: 9px;
+    }
+    & .drama-select-popup {
+        z-index: var(--post-z-picker);
+        border-color: var(--pw-line);
+        border-radius: var(--post-radius-card);
+        box-shadow: var(--post-shadow-popover);
+    }
+    & .drama-select-popup .ow-picker-panel > input {
+        border-radius: var(--post-radius-control);
+    }
+    & .drama-select-option[aria-selected="true"] {
+        border-color: var(--film-selection-border);
+    }
+    & :is(.media-parameters, .parameter-json, .parameter-number) {
+        border-color: var(--post-control-edge);
+        border-radius: var(--post-radius-control);
+    }
+    & .media-parameters {
+        padding: 20px;
+        gap: 20px;
+        border-radius: var(--post-radius-card);
+        background: var(--post-control-bg);
+        box-shadow: none;
+    }
+    & .parameter-number {
+        background: var(--pw-well);
+        box-shadow: var(--film-recess-shadow);
+    }
+    & .parameter-number:focus-within {
+        outline: var(--post-focus-width) solid var(--post-focus-ring);
+        outline-offset: var(--post-focus-offset);
+    }
+    & .parameter-number > button:focus-visible {
+        outline-offset: -3px;
+    }
+    & .parameter-number:has(input[aria-invalid="true"]) {
+        border-color: var(--film-error-border);
+    }
+    & .parameter-error {
+        color: var(--film-error-text);
+    }
+    & .video-generation-settings .video-duration-presets[data-presentation="segments"] {
+        width: auto;
+        max-width: none;
+        flex: none;
+    }
+
+    /* Keep the original Modal focus stack, close rules and width variants. */
+    & :is(.modal, .creation-dialog) {
+        border: 1px solid var(--film-dialog-border);
+        border-radius: var(--post-radius-dialog);
+        background: var(--pw-panel);
+        color: var(--pw-text);
+        box-shadow: var(--post-shadow-dialog);
+        animation: post-ui-enter var(--post-motion-enter) var(--pw-ease);
+    }
+    & :is(.modal-head, .creation-dialog > header) {
+        padding: 20px var(--post-space-section);
+        border-bottom: 1px solid var(--pw-soft-line);
+        background: none;
+    }
+    & .modal:not(.modal-framed) > .modal-head {
+        padding: 0 0 20px;
+    }
+    & :is(.modal-head h2, .creation-dialog h2) {
+        font-size: var(--post-type-dialog-size);
+        line-height: var(--post-type-dialog-line);
+        letter-spacing: -0.02em;
+        font-weight: var(--post-weight-heading);
+    }
+    & .modal-body {
+        padding: var(--post-space-section);
+        background: var(--pw-panel);
+    }
+    & :is(.modal-foot, .modal-footer, .creation-dialog > footer) {
+        padding: 16px var(--post-space-section);
+        border-top: 1px solid var(--pw-soft-line);
+        background: var(--post-control-bg);
+    }
+    & .modal-head .modal-close {
+        width: var(--post-key-size);
+        height: var(--post-key-size);
+        min-height: var(--post-key-size);
+        padding: 0;
+        border: 0;
+        border-radius: var(--post-radius-item);
+        background: transparent;
+        box-shadow: none;
+        color: var(--pw-muted);
+    }
+    & .modal-head .modal-close:hover {
+        color: var(--pw-text);
+        background: var(--post-control-selected);
+    }
+    & :is(.modal-backdrop, .modal-overlay) {
+        z-index: var(--post-z-modal);
+        background: var(--film-scrim);
+        backdrop-filter: none;
+    }
+    & dialog::backdrop {
+        background: var(--film-scrim);
+        backdrop-filter: none;
+    }
+    & :is(.creation-style-popover, .episode-menu-panel, .storyboard-prompt-question) {
+        background: var(--pw-raised);
+        border-color: var(--pw-line);
+        border-radius: var(--post-radius-card);
+        box-shadow: var(--post-shadow-popover);
+        animation: post-ui-enter var(--post-motion-normal) var(--pw-ease);
+    }
+
+    & :is(.notice, .error-banner, .success-banner, .post-ui-notice) {
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-control);
+        padding: 12px 14px;
+        font-size: 12px;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+        box-shadow: none;
+    }
+    & :is(.notice, .post-ui-notice) {
+        background: var(--post-control-bg);
+        color: var(--pw-muted);
+    }
+    & :is(.error-banner, .post-ui-notice[data-tone="error"]) {
+        background: var(--film-error-bg);
+        color: var(--film-error-text);
+        border-color: var(--film-error-border);
+        box-shadow: var(--film-error-shadow);
+    }
+    & :is(.error-banner, .post-ui-notice[data-tone="error"]) strong {
+        color: var(--film-error-title);
+    }
+    & :is(.success-banner, .post-ui-notice[data-tone="success"]) {
+        background: var(--post-success-bg);
+        color: var(--post-success-text);
+        border-color: var(--post-success-edge);
+    }
+    & .post-ui-notice[data-tone="warning"] {
+        background: var(--post-warning-bg);
+        color: var(--post-warning-text);
+        border-color: var(--post-warning-edge);
+    }
+    & .post-ui-notice {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    & .post-ui-notice > svg {
+        flex: none;
+        margin-top: 2px;
+    }
+    & .post-ui-notice-copy {
+        flex: 1;
+        min-width: 0;
+    }
+    & .post-ui-notice-copy > strong {
+        display: block;
+        font-weight: 500;
+        color: var(--pw-text);
+    }
+    & .post-ui-notice-copy > div {
+        margin-top: 3px;
+    }
+    & .post-ui-notice-action {
+        flex: none;
+        align-self: center;
+    }
+    & .post-ui-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 7px;
+        min-height: 23px;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-item);
+        background: var(--post-control-bg);
+        color: var(--pw-muted);
+        font-size: 10px;
+        line-height: 1.4;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    & .post-ui-badge[data-tone="success"] {
+        background: var(--post-success-bg);
+        border-color: var(--post-success-edge);
+        color: var(--post-success-text);
+    }
+    & .post-ui-badge[data-tone="warning"] {
+        background: var(--post-warning-bg);
+        border-color: var(--post-warning-edge);
+        color: var(--post-warning-text);
+    }
+    & .post-ui-badge[data-tone="error"] {
+        background: var(--film-error-bg);
+        border-color: var(--film-error-border);
+        color: var(--film-error-text);
+    }
+    & .post-ui-surface {
+        min-width: 0;
+        overflow: clip;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-card);
+        background: var(--pw-panel);
+    }
+    & .post-ui-surface-heading {
+        min-height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--pw-soft-line);
+    }
+    & .post-ui-surface-heading h2 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+    }
+    & .post-ui-surface-heading > div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    & .post-ui-surface-body {
+        padding: 20px;
+    }
+    & .post-ui-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    & .post-ui-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 180px;
+        padding: 24px;
+        gap: 10px;
+        text-align: center;
+        color: var(--pw-muted);
+        font-size: 12px;
+        line-height: 1.6;
+    }
+    & .post-ui-empty-icon {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-card);
+        background: var(--post-control-bg);
+    }
+    & .post-ui-empty > strong {
+        font-size: 13px;
+        color: var(--pw-text);
+        font-weight: 500;
+    }
+    & .post-ui-empty-copy {
+        max-width: 36em;
+    }
+    & .post-ui-empty-action {
+        margin-top: 4px;
+    }
+    & .post-ui-progress {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+    }
+    & .post-ui-progress-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        color: var(--pw-muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+    }
+    & .post-ui-progress-track {
+        height: 4px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: var(--pw-line);
+    }
+    & .post-ui-progress-fill {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--pw-accent);
+        transition: width var(--post-motion-normal);
+    }
+    & .post-ui-progress[data-indeterminate="true"] .post-ui-progress-fill {
+        width: 35%;
+        animation: post-ui-progress 1.6s ease-in-out infinite;
+    }
+    & .post-ui-skeleton {
+        display: block;
+        min-height: 14px;
+        border-radius: var(--post-radius-item);
+        background: var(--pw-line);
+        animation: post-ui-pulse 1.8s ease-in-out infinite;
+    }
+    & .post-ui-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    /* Canvas portals share the same roles. Explicit component surfaces keep
+     AntD's derived dark palette from changing Post geometry and shadows. */
+    & .ant-modal :is(.ant-modal-container, .ant-modal-content) {
+        border: 1px solid var(--film-dialog-border);
+        border-radius: var(--post-radius-dialog);
+        background: var(--film-dialog-body-bg);
+        box-shadow: var(--post-shadow-dialog);
+    }
+    & .ant-modal .ant-modal-header {
+        background: transparent;
+    }
+    & .ant-modal .ant-modal-title {
+        color: var(--pw-text);
+        font-size: var(--post-type-dialog-size);
+        line-height: var(--post-type-dialog-line);
+        font-weight: var(--post-weight-heading);
+    }
+    & .ant-modal .ant-modal-body {
+        color: var(--pw-text);
+    }
+    & .ant-modal .ant-btn {
+        height: var(--post-control-height);
+        border-radius: var(--post-radius-control);
+        font-family: var(--post-font-ui);
+        font-size: var(--post-type-button-size);
+        line-height: var(--post-type-button-line);
+    }
+    & .ant-modal .ant-btn:disabled {
+        opacity: var(--post-disabled-opacity);
+        box-shadow: none;
+    }
+}
+@keyframes post-ui-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@keyframes post-ui-enter {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes post-ui-progress {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(390%);
+    }
+}
+@keyframes post-ui-pulse {
+    0%,
+    100% {
+        opacity: 0.45;
+    }
+    50% {
+        opacity: 0.8;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-original-workspace :is(.post-ui-button-spinner, .post-ui-progress-fill, .post-ui-skeleton, .modal, .creation-dialog) {
+        animation: none;
+        transition: none;
+    }
+}
+@media (forced-colors: active) {
+    .drama-original-workspace {
+        & :is(.post-ui-button, .post-ui-badge, .post-ui-notice, .post-ui-surface) {
+            border: 1px solid CanvasText;
+            box-shadow: none;
+        }
+        & :is(.parameter-choice, .drama-inline-options > label)[data-selected="true"] > span {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+        & .post-ui-progress-fill {
+            background: Highlight;
+            forced-color-adjust: none;
+        }
+    }
+}
+
+/* Keep the original mobile input metrics and the Platform light form boundary. */
+@media (max-width: 680px) {
+    .drama-original-workspace :is(input.input, textarea.textarea, textarea.input, :where(.field > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]))) {
+        font-size: var(--ow-type-object-size);
+        line-height: var(--ow-type-object-line);
+    }
+}
+.drama-original-workspace .drama-login-panel {
+    --post-focus-ring: var(--post-auth-focus);
+    --ow-color-focus: var(--post-auth-focus);
+    & .btn {
+        background: var(--post-auth-bg);
+        color: var(--post-auth-text);
+        border-color: var(--post-auth-border);
+        box-shadow: none;
+    }
+    & .btn:hover:not(:disabled) {
+        background: var(--post-auth-hover);
+        color: var(--post-auth-text);
+        border-color: var(--post-auth-focus);
+    }
+    & .btn-primary {
+        background: var(--post-auth-text);
+        color: var(--post-auth-bg);
+        border-color: transparent;
+    }
+    & .btn-primary:hover:not(:disabled) {
+        background: var(--post-auth-focus);
+        color: var(--post-auth-bg);
+        border-color: transparent;
+    }
+}

@@ -24,6 +24,18 @@ let onWrite: (() => void) | undefined;
 let scope: string;
 let sequence = 0;
 
+test("ordinary persistence preserves edits when an unused chat list is absent", async () => {
+    const sparse = { ...remote, title: "manual edit" } as Partial<CanvasProject>;
+    delete sparse.chatSessions;
+    useCanvasStore.setState({ projects: [sparse as CanvasProject] });
+    await flushCanvasStorePersistence();
+    await useCanvasStore.persist.rehydrate();
+    const restored = useCanvasStore.getState().openProject("canvas")!;
+    expect(restored.title).toBe("manual edit");
+    expect(restored.nodes).toEqual(remote.nodes);
+    expect(restored.chatSessions).toEqual([]);
+});
+
 function node(id: string) {
     return {
         id,

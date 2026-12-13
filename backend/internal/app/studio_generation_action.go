@@ -102,6 +102,21 @@ func (s *Service) joinWinningStudioGeneration(a model.StudioMediaAction, manualC
 // The run checkpoint, losing command alias, canvas binding and original
 // authorization change in one transaction. Only its winner can send the POST.
 func (s *Service) decideStudioGenerationAction(ctx context.Context, run *model.CloudAgentExecution, state *cloudAgentRuntime, a model.StudioMediaAction, task *model.Task, command platformclient.MediaCommand, hash, reason, winner string, plan *cloudAgentMediaPlan, dependency string, policy RuntimePolicySetting, response *platformclient.Response, followUp bool) (*model.Task, error) {
+	parent, err := s.repo.StudioExecution(run.UserID, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.validateStudioAgentDramaBudget(run.UserID, state.Request.CanvasID, parent); err != nil {
+		return nil, err
+	}
+	if parent.DramaProjectID != "" {
+		command.ProductTaskID = parent.DramaProjectID
+		if command.Consumption != nil {
+			if command.Consumption.WalletMaxPoints != "" || command.Consumption.BillingPreference != "" {
+				return nil, BadAuthRequest("短剧精修沿原整剧总额，不接受另一付款方式或子额度")
+			}
+		}
+	}
 	stored, err := s.encryptStudioValue(command)
 	if err != nil {
 		return nil, err
@@ -115,119 +130,131 @@ func (s *Service) decideStudioGenerationAction(ctx context.Context, run *model.C
 	task.AgentRunID = run.ID
 	var auth platformclient.ExecutionContext
 	s.storageMu.Lock()
-	err = s.repo.MutateCloudAgent(a.UserID, a.RunID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
-		automatic := winner == "auto"
-		validStatus := current.Status == "waiting_approval"
-		if automatic {
-			validStatus = (current.Status == "running" || current.Status == "queued") && state.Request.PermissionMode == "auto" && state.StudioAutoMedia && state.Approval == nil
-		}
-		if !validStatus || current.CleanupPending {
-			return repository.ErrCreationConflict
-		}
-		if winner == "approve" && (state.Approval.StudioQuote == nil || !time.Now().Before(state.Approval.StudioQuote.ExpiresAt)) {
-			return creationConflict("报价已过期，请刷新")
-		}
-		root, err := repo.StudioExecution(a.UserID, a.RunID)
-		if err != nil {
-			return err
-		}
-		if root.State != "agent" || root.Released {
-			return creationConflict("原运行授权已结束")
-		}
-		auth.Authorization, err = s.decryptSettingSecret(root.AuthorizationEncrypted)
-		if err != nil {
-			return err
-		}
-		canvas, err := repo.CanvasProjectForUser(a.UserID, a.ProjectID)
-		if err != nil {
-			return err
-		}
-		doc, err := creationDocument(canvas.PayloadJSON)
-		if err != nil {
-			return err
-		}
-		var metadata map[string]any
-		for _, node := range creationMaps(doc["nodes"]) {
-			if stringValue(node["id"]) == a.NodeID {
-				metadata, _ = node["metadata"].(map[string]any)
-				break
+	write := func(repo *repository.Repository) error {
+		return repo.MutateCloudAgent(a.UserID, a.RunID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
+			if parent.DramaProjectID != "" {
+				if err := repo.LockStudioDramaCanvasAssociation(a.UserID, a.ProjectID, parent.DramaProjectID); err != nil {
+					return err
+				}
 			}
-		}
-		if !automatic && (metadata == nil || stringValue(metadata["agentDraftRunId"]) != run.ID) {
-			return creationConflict("原节点已删除或不再等待该动作")
-		}
-		if automatic {
-			if err = createCloudAgentMediaNode(repo, a.UserID, a.ProjectID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
-				return err
+			automatic := winner == "auto"
+			validStatus := current.Status == "waiting_approval"
+			if automatic {
+				validStatus = (current.Status == "running" || current.Status == "queued") && state.Request.PermissionMode == "auto" && state.StudioAutoMedia && state.Approval == nil
 			}
-			if err = repo.OpenStudioMediaAction(a); err != nil {
-				return err
+			if !validStatus || current.CleanupPending {
+				return repository.ErrCreationConflict
 			}
-		} else if plan != nil {
-			h, err := cloudAgentMediaDependencyHash(doc, plan.Args)
+			if winner == "approve" && (state.Approval.StudioQuote == nil || !time.Now().Before(state.Approval.StudioQuote.ExpiresAt)) {
+				return creationConflict("报价已过期，请刷新")
+			}
+			root, err := repo.StudioExecution(a.UserID, a.RunID)
 			if err != nil {
 				return err
 			}
-			if h != dependency {
-				return creationConflict("画布内容已变化，请重新申请审批")
+			if root.State != "agent" || root.Released {
+				return creationConflict("原运行授权已结束")
 			}
-			plan.Args.SnapshotHash = cloudAgentMediaContentHash(doc)
-			plan.Args.DraftRunID = run.ID
-			if err = createCloudAgentMediaNode(repo, a.UserID, a.ProjectID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+			auth.Authorization, err = s.decryptSettingSecret(root.AuthorizationEncrypted)
+			if err != nil {
 				return err
 			}
-		} else {
-			before := canvas.PayloadJSON
-			metadata["taskId"] = task.ID
-			metadata["taskStatus"] = "running"
-			metadata["status"] = "loading"
-			delete(metadata, "agentDraftRunId")
-			if err = saveCloudAgentDocument(repo, canvas, doc, policy); err != nil {
+			canvas, err := repo.CanvasProjectForUser(a.UserID, a.ProjectID)
+			if err != nil {
 				return err
 			}
-			if err = emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: a.UserID, CanvasID: a.ProjectID, BeforeJSON: before, Operation: "generate_media_submit"}); err != nil {
+			doc, err := creationDocument(canvas.PayloadJSON)
+			if err != nil {
 				return err
 			}
-		}
-		if err = repo.WinStudioMediaAction(a, winner, task.ID, command.RequestID); err != nil {
-			return err
-		}
-		ex := model.StudioExecution{TaskID: task.ID, CommandID: command.RequestID, UserID: a.UserID, IntentHash: hash, State: "generation_v1", EnvelopeEncrypted: stored, AuthorizationEncrypted: root.AuthorizationEncrypted, Released: true}
-		first, err := repo.RegisterStudioGeneration(ex, task)
-		if err != nil {
-			return err
-		}
-		if !first {
-			return repository.ErrCreationConflict
-		}
-		if winner == "manual" {
-			if err = repo.JoinStudioMediaAction(model.StudioMediaActionAlias{UserID: a.UserID, CommandID: command.RequestID, TaskID: task.ID, IntentHash: hash}); err != nil {
+			var metadata map[string]any
+			for _, node := range creationMaps(doc["nodes"]) {
+				if stringValue(node["id"]) == a.NodeID {
+					metadata, _ = node["metadata"].(map[string]any)
+					break
+				}
+			}
+			if !automatic && (metadata == nil || stringValue(metadata["agentDraftRunId"]) != run.ID) {
+				return creationConflict("原节点已删除或不再等待该动作")
+			}
+			if automatic {
+				if err = createCloudAgentMediaNode(repo, a.UserID, a.ProjectID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+					return err
+				}
+				if err = repo.OpenStudioMediaAction(a); err != nil {
+					return err
+				}
+			} else if plan != nil {
+				h, err := cloudAgentMediaDependencyHash(doc, plan.Args)
+				if err != nil {
+					return err
+				}
+				if h != dependency {
+					return creationConflict("画布内容已变化，请重新申请审批")
+				}
+				plan.Args.SnapshotHash = cloudAgentMediaContentHash(doc)
+				plan.Args.DraftRunID = run.ID
+				if err = createCloudAgentMediaNode(repo, a.UserID, a.ProjectID, plan, task, policy, cloudAgentCanvasEventRecorder(run.ID, state)); err != nil {
+					return err
+				}
+			} else {
+				before := canvas.PayloadJSON
+				metadata["taskId"] = task.ID
+				metadata["taskStatus"] = "running"
+				metadata["status"] = "loading"
+				delete(metadata, "agentDraftRunId")
+				if err = saveCloudAgentDocument(repo, canvas, doc, policy); err != nil {
+					return err
+				}
+				if err = emitCloudAgentCanvasChange(repo, run.ID, state, cloudAgentMutationInput{UserID: a.UserID, CanvasID: a.ProjectID, BeforeJSON: before, Operation: "generate_media_submit"}); err != nil {
+					return err
+				}
+			}
+			if err = repo.WinStudioMediaAction(a, winner, task.ID, command.RequestID); err != nil {
 				return err
 			}
-		}
-		if state.Decisions == nil {
-			state.Decisions = map[string]string{}
-		}
-		if state.DecisionPreparedHashes == nil {
-			state.DecisionPreparedHashes = map[string]string{}
-		}
-		state.Decisions[a.ApprovalID] = winner
-		state.DecisionPreparedHashes[a.ApprovalID] = hash
-		if !automatic {
-			state.Approval.Decision = winner
-			state.Approval.Reason = reason
-			state.event(a.RunID, "approval_decided", map[string]any{"approvalId": a.ApprovalID, "decision": winner, "requestId": command.RequestID})
-		}
-		state.MediaTaskID = task.ID
-		state.TaskIDs = append(state.TaskIDs, task.ID)
-		state.Generations++
-		if plan != nil {
-			state.VideoSeconds += plan.Args.Duration
-		}
-		current.Status = "running"
-		state.event(a.RunID, "generation_task_created", map[string]any{"toolName": "generate_media", "taskId": task.ID, "nodeId": a.NodeID, "requestId": command.RequestID, "canvasId": a.ProjectID})
-		return cloudAgentSave(current, state)
-	})
+			ex := model.StudioExecution{TaskID: task.ID, CommandID: command.RequestID, UserID: a.UserID, IntentHash: hash, State: "generation_v1", EnvelopeEncrypted: stored, AuthorizationEncrypted: root.AuthorizationEncrypted, Released: true, DramaProjectID: root.DramaProjectID}
+			first, err := repo.RegisterStudioGeneration(ex, task)
+			if err != nil {
+				return err
+			}
+			if !first {
+				return repository.ErrCreationConflict
+			}
+			if winner == "manual" {
+				if err = repo.JoinStudioMediaAction(model.StudioMediaActionAlias{UserID: a.UserID, CommandID: command.RequestID, TaskID: task.ID, IntentHash: hash}); err != nil {
+					return err
+				}
+			}
+			if state.Decisions == nil {
+				state.Decisions = map[string]string{}
+			}
+			if state.DecisionPreparedHashes == nil {
+				state.DecisionPreparedHashes = map[string]string{}
+			}
+			state.Decisions[a.ApprovalID] = winner
+			state.DecisionPreparedHashes[a.ApprovalID] = hash
+			if !automatic {
+				state.Approval.Decision = winner
+				state.Approval.Reason = reason
+				state.event(a.RunID, "approval_decided", map[string]any{"approvalId": a.ApprovalID, "decision": winner, "requestId": command.RequestID})
+			}
+			state.MediaTaskID = task.ID
+			state.TaskIDs = append(state.TaskIDs, task.ID)
+			state.Generations++
+			if plan != nil {
+				state.VideoSeconds += plan.Args.Duration
+			}
+			current.Status = "running"
+			state.event(a.RunID, "generation_task_created", map[string]any{"toolName": "generate_media", "taskId": task.ID, "nodeId": a.NodeID, "requestId": command.RequestID, "canvasId": a.ProjectID})
+			return cloudAgentSave(current, state)
+		})
+	}
+	if parent.DramaProjectID != "" {
+		err = s.repo.WithStudioDramaBudget(a.UserID, parent.DramaProjectID, write)
+	} else {
+		err = write(s.repo)
+	}
 	s.storageMu.Unlock()
 	if errors.Is(err, repository.ErrCreationConflict) {
 		fresh, e := s.repo.StudioMediaAction(a.UserID, a.RunID, a.ApprovalID)

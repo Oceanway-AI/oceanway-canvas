@@ -1,5 +1,8 @@
+import { DramaContentSkeleton } from "@/components/drama/drama-loading";
+import { useDramaApp } from "./feedback-center";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button } from "antd";
+import { dramaKeys } from "@/lib/drama/drama-query-keys";
+import { Button } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AlertCircle, CheckCircle2, Clock3, Copy, Crosshair, Loader2, XCircle } from "lucide-react";
 
@@ -7,15 +10,33 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { getDramaJob, type DramaJob, type DramaJobAttempt, type DramaJobTask } from "@/services/api/drama";
 
 import { MediaThumb, useResourceMediaUrl } from "../drama-shared";
+import { dramaFundsState, dramaSettledPoints } from "@/lib/drama/funds-display";
+
+const FAILURE_STAGE_LABEL: Record<string, string> = {
+    submission: "提交模型请求",
+    generation: "模型生成",
+    failed_after_dispatch: "模型请求发出后",
+    failed_before_dispatch: "模型请求发出前",
+    input_preparation: "准备参考素材",
+    input_preparation_failed: "准备参考素材",
+    admission: "请求检查",
+    dispatch: "派发请求",
+    result_capture: "获取生成结果",
+    archive: "保存生成结果",
+    unknown: "原回执未说明",
+};
 
 export const JOB_KIND_LABEL: Record<DramaJob["kind"], string> = {
     bible: "作品圣经",
     plan: "分集规划",
     cast_image: "参考图",
+    cast_extract: "补全新设定",
     script: "剧本与分镜",
     segment_prompt: "段视频提示词",
+    prompt_candidate: "提示词候选",
     segment_video: "段视频",
     render: "合成成片",
+    compose: "手动合成成片",
 };
 
 export const JOB_STATUS_LABEL: Record<string, string> = {
@@ -26,6 +47,7 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
     canceled: "已取消",
     cancelled: "已取消",
     rejected: "提交被拒绝",
+    auto_rewrite: "输出校验未通过，已排队重写",
 };
 
 export function JobStatusIcon({ status }: { status: string }) {
@@ -43,6 +65,42 @@ export function formatJobTime(value?: string) {
     const today = new Date();
     const sameDay = date.toDateString() === today.toDateString();
     return date.toLocaleString("zh-CN", sameDay ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+export function formatJobElapsed(start?: string, end?: string, now = Date.now()) {
+    if (!start) return "—";
+    const startedAt = new Date(start).getTime();
+    const finishedAt = end ? new Date(end).getTime() : now;
+    const ms = finishedAt - startedAt;
+    if (!Number.isFinite(ms) || ms < 0) return "—";
+    const seconds = Math.floor(ms / 1000);
+    return seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
+}
+
+function formatActivityStage(stage?: string) {
+    switch (stage) {
+        case "后端接管任务":
+            return "正在准备";
+        case "调用生成模型":
+            return "模型正在思考";
+        case "作品创作中":
+        case "上游生成中":
+            return "正在生成";
+        default:
+            return stage || "处理中";
+    }
+}
+
+function formatTextChars(chars?: number) {
+    return chars ? `已输出约 ${chars.toLocaleString("zh-CN")} 字` : "";
+}
+
+export function formatDramaJobActivity(job: DramaJob) {
+    return formatTextChars(job.textChars) || formatActivityStage(job.providerStage || job.taskStage);
+}
+
+export function formatDramaTaskActivity(task: DramaJobTask) {
+    return formatTextChars(task.textChars) || formatActivityStage(task.stage);
 }
 
 function elapsed(start?: string, end?: string) {
@@ -65,21 +123,22 @@ const PARAM_LABEL: Record<string, string> = {
 
 export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectId: string; job?: DramaJob; onClose: () => void; onLocate: (job: DramaJob) => void }) {
     const query = useQuery({
-        queryKey: ["drama", projectId, "job", job?.id],
+        queryKey: dramaKeys.resource(projectId, "job", job?.id),
         queryFn: ({ signal }) => getDramaJob(projectId, job!.id, signal),
         enabled: Boolean(job),
         refetchInterval: (state) => (state.state.data?.job.status === "running" || state.state.data?.job.status === "queued" ? 3_000 : false),
     });
     const detail = query.data;
     const current = detail?.job || job;
+    const status = current?.cancelable ? "queued" : current?.status;
     return (
         <AppModal open={Boolean(job)} onCancel={onClose} footer={null} width={760} flush title={null} centered>
-            {current ? (
+            {current && status ? (
                 <div className="drama-jobd">
                     <header className="drama-jobd-head">
-                        <span className={`drama-jobd-status is-${current.status}`}>
-                            <JobStatusIcon status={current.status} />
-                            {JOB_STATUS_LABEL[current.status]}
+                        <span className={`drama-jobd-status is-${status}`}>
+                            <JobStatusIcon status={status} />
+                            {JOB_STATUS_LABEL[status]}
                         </span>
                         <div className="min-w-0 flex-1">
                             <h3 title={current.label}>{current.label}</h3>
@@ -118,13 +177,25 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                             </dd>
                         </div>
                         <div>
-                            <dt>重试次数</dt>
-                            <dd>{current.attempt}</dd>
+                            <dt>尝试记录</dt>
+                            <dd>{detail ? detail.attempts.length : "—"}</dd>
+                        </div>
+                        <div>
+                            <dt>实际结算</dt>
+                            <dd>{dramaSettledPoints(current.settledPoints, current.fundsState)}</dd>
                         </div>
                     </dl>
                     <div className="drama-jobd-body thin-scrollbar">
-                        {query.isLoading ? <div className="drama-jobd-empty">正在读取请求记录…</div> : null}
-                        {detail && !detail.attempts.length ? <div className="drama-jobd-empty">还没有提交过请求，正在排队。</div> : null}
+                        {query.isError ? (
+                            <div className="drama-jobd-empty" role="alert">
+                                调用记录读取失败，已显示的内容可能不是最新。
+                                <Button size="small" onClick={() => void query.refetch()}>
+                                    重新读取
+                                </Button>
+                            </div>
+                        ) : null}
+                        {query.isLoading ? <DramaContentSkeleton kind="tasks" /> : null}
+                        {detail && !detail.attempts.length ? <div className="drama-jobd-empty">{status === "queued" ? "还没有提交过请求，正在排队。" : "没有请求记录。"}</div> : null}
                         {detail?.attempts.map((attempt, index) => (
                             <AttemptCard key={`${attempt.taskId || "rejected"}-${attempt.at}`} attempt={attempt} index={detail.attempts.length - index} latest={index === 0} />
                         ))}
@@ -136,7 +207,7 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
 }
 
 function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; index: number; latest: boolean }) {
-    const { message } = App.useApp();
+    const { message } = useDramaApp();
     const task = attempt.task;
     const copy = (text: string) =>
         void navigator.clipboard.writeText(text).then(
@@ -149,7 +220,7 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
                 <span className="drama-jobd-attempt-index">第 {index} 次</span>
                 <JobStatusIcon status={attempt.status} />
                 <strong>{JOB_STATUS_LABEL[attempt.status] || attempt.status}</strong>
-                {task?.stage && attempt.status !== "succeeded" ? <span className="drama-jobd-muted">{task.stage}</span> : null}
+                {task && attempt.status !== "succeeded" ? <span className="drama-jobd-muted">{formatDramaTaskActivity(task)}</span> : null}
                 <span className="ml-auto drama-jobd-muted">
                     {formatJobTime(task?.createdAt || attempt.at)}
                     {elapsed(task?.startedAt, task?.completedAt) ? ` · ${elapsed(task?.startedAt, task?.completedAt)}` : ""}
@@ -160,6 +231,27 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
                     <dt>模型</dt>
                     <dd title={task?.model}>{task?.modelLabel || "—"}</dd>
                 </div>
+                <div>
+                    <dt>结算状态</dt>
+                    <dd>{dramaFundsState(task?.fundsState)}</dd>
+                </div>
+                <div>
+                    <dt>实际积分</dt>
+                    <dd>{dramaSettledPoints(task?.settledPoints, task?.fundsState)}</dd>
+                </div>
+
+                {task?.failureStage ? (
+                    <div>
+                        <dt>失败环节</dt>
+                        <dd>{FAILURE_STAGE_LABEL[task.failureStage] || task.stage || "原回执未说明"}</dd>
+                    </div>
+                ) : null}
+                {task?.failureCode ? (
+                    <div>
+                        <dt>诊断码</dt>
+                        <dd>{task.failureCode}</dd>
+                    </div>
+                ) : null}
 
                 {task
                     ? Object.entries(task.params).map(([key, value]) => (

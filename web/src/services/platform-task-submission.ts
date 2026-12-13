@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { createClientUUID } from "@/lib/client-id";
+import { studioInstanceStorageKey } from "@/lib/studio-identity";
 import { ApiError } from "@/services/api/request";
 import type { CreateTaskInput, GenerationTask } from "@/services/api/task-center";
 import { validPlatformBudget, validPlatformPoints } from "./platform-budget-confirmation";
@@ -103,7 +104,7 @@ function stableIntent(input: CreateTaskInput) {
 }
 
 function commandKey(owner: string, workspace: string, commandId: string) {
-    return JSON.stringify(["studio-media-v1", owner, workspace, commandId]);
+    return JSON.stringify([studioInstanceStorageKey("studio-media-v1"), owner, workspace, commandId]);
 }
 
 export function studioGenerationCommandWasSent(owner: string, commandId: string, workspace = "") {

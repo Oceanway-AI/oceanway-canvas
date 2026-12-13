@@ -1,0 +1,54 @@
+.drama-product-root .drama-product-page {
+    width: 100%;
+    margin: 0 auto;
+    padding-bottom: 44px;
+    flex: 1;
+}
+.drama-product-breadcrumb {
+    display: inline-flex;
+    margin-top: 16px;
+    color: var(--pw-muted);
+    font-size: 12px;
+}
+.drama-product-empty {
+    min-height: 320px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    border-block: 1px solid var(--pw-soft-line);
+    text-align: center;
+    color: var(--pw-muted);
+}
+.drama-product-empty :is(h1, h2) {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--pw-text);
+}
+.drama-product-entry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--post-control-height);
+    padding: 8px 16px;
+    border: 1px solid var(--post-control-edge);
+    border-radius: var(--post-radius-control);
+    color: var(--post-action-primary-text);
+    background: var(--post-action-primary-bg);
+    font-size: var(--post-type-button-size);
+}
+.drama-product-entry:hover {
+    background: var(--post-action-primary-hover);
+}
+.drama-product-entry svg {
+    width: 16px;
+    height: 16px;
+}
+@media (max-width: 1000px) and (min-width: 761px) {
+    .drama-product-root .pw-tool-links {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

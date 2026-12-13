@@ -18,7 +18,11 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-func (s *Service) createStudioGeneration(ctx context.Context, userID string, session platformclient.SessionContext, req CreateTaskRequest, selected platformintegration.ModelSelection, id, hash string, response *platformclient.Response) (*model.Task, *platformclient.Response, error) {
+func (s *Service) createStudioGeneration(ctx context.Context, userID string, session platformclient.SessionContext, req CreateTaskRequest, selected platformintegration.ModelSelection, id, hash string, response *platformclient.Response, budgets ...*studioDramaCanvasBudget) (*model.Task, *platformclient.Response, error) {
+	var budget *studioDramaCanvasBudget
+	if len(budgets) == 1 {
+		budget = budgets[0]
+	}
 	// Studio projects and their Resource bindings are currently personal. A
 	// browser-supplied space must never select a different payer.
 	if req.Platform != nil && req.Platform.WorkspaceID != "" {
@@ -31,6 +35,9 @@ func (s *Service) createStudioGeneration(ctx context.Context, userID string, ses
 	if err := s.verifyStudioPreviewSelection(userID, req, selected, body); err != nil {
 		return nil, response, err
 	}
+	if err := s.verifyNativeMediaQuote(userID, req, selected, body); err != nil {
+		return nil, response, err
+	}
 	input, err := studioPublicTaskInput(selected.Kind, req)
 	if err != nil {
 		return nil, response, err
@@ -40,19 +47,39 @@ func (s *Service) createStudioGeneration(ctx context.Context, userID string, ses
 		command.WorkspaceID = o.WorkspaceID
 		command.Consumption = &platformclient.MediaGenerationConstraints{ExpectedCapabilityRevision: o.ExpectedCapabilityRevision, ExpectedConnectionRevision: o.ExpectedConnectionRevision, ExpectedPriceVersion: o.ExpectedPriceVersion, WalletMaxPoints: o.WalletMaxPoints, BillingPreference: o.BillingPreference}
 	}
+	if budget != nil {
+		command.ProductTaskID = budget.ProjectID
+		if command.Consumption != nil {
+			if command.Consumption.WalletMaxPoints != "" || command.Consumption.BillingPreference != "" {
+				return nil, response, BadAuthRequest("短剧精修沿原整剧总额，不接受另一付款方式或子额度")
+			}
+		}
+	}
 	encoded, err := s.encryptStudioValue(command)
 	if err != nil {
 		return nil, response, err
 	}
 	now := time.Now()
-	task := model.Task{ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: input, Status: model.TaskStatusRunning, Stage: "正在提交生成", StartedAt: &now, TraceID: req.TraceID, RequestID: req.RequestID, WorkbenchKind: workbenchKindFromTaskInput(req.Input, req.Type), PlatformGenerationRequest: command.RequestID, PlatformWorkspaceID: command.WorkspaceID}
+	task := model.Task{PlatformProduct: s.studioGateway(ctx).Product(), ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: input, Status: model.TaskStatusRunning, Stage: "正在提交生成", StartedAt: &now, TraceID: req.TraceID, RequestID: req.RequestID, WorkbenchKind: workbenchKindFromTaskInput(req.Input, req.Type), PlatformGenerationRequest: command.RequestID, PlatformWorkspaceID: command.WorkspaceID}
 	ex := model.StudioExecution{TaskID: id, UserID: userID, CommandID: req.CommandID, IntentHash: hash, State: "generation_v1", EnvelopeEncrypted: encoded}
+	if budget != nil {
+		ex.DramaProjectID, ex.AuthorizationEncrypted, ex.Released = budget.ProjectID, budget.Authority.grant, true
+	}
 	if task.ProjectID != "" {
 		if winner, found, e := s.joinStudioGenerationApproval(ctx, req, &task, command, hash, response); found || e != nil {
 			return winner, response, e
 		}
 	}
-	first, err := s.repo.RegisterStudioGeneration(ex, &task)
+	var first bool
+	if budget != nil {
+		err = s.registerStudioDramaCanvasChild(budget, userID, func(repo *repository.Repository) error {
+			var e error
+			first, e = repo.RegisterStudioGeneration(ex, &task)
+			return e
+		})
+	} else {
+		first, err = s.repo.RegisterStudioGeneration(ex, &task)
+	}
 	if errors.Is(err, repository.ErrTaskStateConflict) {
 		return nil, response, NewAppError(409, "此任务命令已用于不同的创作意图")
 	}
@@ -61,6 +88,13 @@ func (s *Service) createStudioGeneration(ctx context.Context, userID string, ses
 	}
 	if first {
 		auth := platformclient.MediaGenerationAuth{Session: &session, WorkspaceID: command.WorkspaceID}
+		if budget != nil {
+			grant, e := s.decryptSettingSecret(budget.Authority.grant)
+			if e != nil {
+				return nil, response, e
+			}
+			auth = platformclient.MediaGenerationAuth{Execution: &platformclient.ExecutionContext{Authorization: grant}}
+		}
 		if err = s.sendStudioGeneration(ctx, &task, auth, command, response); err != nil {
 			return nil, response, err
 		}
@@ -87,6 +121,10 @@ func studioGenerationAsset(o platformclient.MediaGenerationOutput) platformclien
 }
 
 func (s *Service) projectStudioGeneration(ctx context.Context, task *model.Task, auth platformclient.MediaGenerationAuth, g platformclient.MediaGeneration, response *platformclient.Response) error {
+	ctx, siteErr := s.taskSiteContext(ctx, task)
+	if siteErr != nil {
+		return siteErr
+	}
 	if g.RequestID != task.PlatformGenerationRequest || g.Revision < task.PlatformRevision || (g.Revision == task.PlatformRevision && !task.PlatformProjectionPending) {
 		return nil
 	}
@@ -99,9 +137,9 @@ func (s *Service) projectStudioGeneration(ctx context.Context, task *model.Task,
 	}
 	call := &studioMaterialCall{s: s, ctx: ctx, userID: task.UserID, response: response}
 	if auth.Execution != nil {
-		call.m = s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: auth.Execution.Authorization})
+		call.m = s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: auth.Execution.Authorization})
 	} else {
-		call.m = s.studioPlatform.Client.CurrentMaterials(*auth.Session)
+		call.m = s.studioGateway(ctx).Client.CurrentMaterials(*auth.Session)
 	}
 	settled := g.FundsState == "settled" || g.FundsState == "not_applicable"
 	outputs := make([]studioGenerationSlot, 0, len(g.Outputs))
@@ -263,7 +301,10 @@ func (s *Service) StudioAdoptGenerationOutputs(ctx context.Context, task *model.
 	if err != nil {
 		return nil, response, err
 	}
-	auth := platformclient.MediaGenerationAuth{Session: &session, WorkspaceID: task.PlatformWorkspaceID}
+	auth, err := s.studioGenerationAuth(task, session)
+	if err != nil {
+		return nil, response, err
+	}
 	if err = s.projectStudioGeneration(ctx, task, auth, g, response); err != nil {
 		return nil, response, err
 	}
@@ -291,7 +332,7 @@ func (s *Service) readStudioGenerationReceipt(ctx context.Context, task *model.T
 			}
 		}
 	}
-	return s.studioPlatform.Client.GetMediaGeneration(ctx, auth, task.PlatformGenerationRequest)
+	return s.queryStudioGenerationReceipt(ctx, task, auth)
 }
 
 func (s *Service) StudioReadGeneration(ctx context.Context, task *model.Task, session platformclient.SessionContext) (*model.Task, *platformclient.Response, error) {
@@ -299,7 +340,10 @@ func (s *Service) StudioReadGeneration(ctx context.Context, task *model.Task, se
 	if task.PlatformGenerationRequest == "" || task.Status == model.TaskStatusSucceeded || task.Status == model.TaskStatusFailed {
 		return task, response, nil
 	}
-	auth := platformclient.MediaGenerationAuth{Session: &session, WorkspaceID: task.PlatformWorkspaceID}
+	auth, err := s.studioGenerationAuth(task, session)
+	if err != nil {
+		return nil, response, err
+	}
 	g, err := s.readStudioGenerationReceipt(ctx, task, auth)
 	g.Response.AppendCookies(response.Header)
 	if err != nil {
@@ -319,7 +363,7 @@ func (s *Service) StudioReadGeneration(ctx context.Context, task *model.Task, se
 		return nil, response, err
 	}
 	out, err := s.Task(task.UserID, task.ID)
-	if err == nil && out.PlatformBilling != nil && out.PlatformRevision == g.Revision {
+	if err == nil && auth.Session != nil && out.PlatformBilling != nil && out.PlatformRevision == g.Revision {
 		out.PlatformBilling.FinalWalletConsent = studioFinalBill(out, g)
 		if bill := out.PlatformBilling.FinalWalletConsent; bill != nil {
 			out.PlatformBilling.Summary = "本次视频实际费用等待确认"
@@ -336,15 +380,22 @@ func (s *Service) StudioGenerationPreview(ctx context.Context, userID, id string
 	if err != nil || task.PlatformGenerationRequest == "" {
 		return "", nil, NotFound("任务预览不存在")
 	}
-	auth := platformclient.MediaGenerationAuth{Session: &session, WorkspaceID: task.PlatformWorkspaceID}
-	target, response, err := s.studioPlatform.Client.MediaGenerationPreview(ctx, auth, task.PlatformGenerationRequest, index)
+	ctx, err = s.taskSiteContext(ctx, task)
+	if err != nil {
+		return "", nil, err
+	}
+	auth, err := s.studioGenerationAuth(task, session)
+	if err != nil {
+		return "", nil, err
+	}
+	target, response, err := s.studioGateway(ctx).Client.MediaGenerationPreview(ctx, auth, task.PlatformGenerationRequest, index)
 	if err != nil {
 		return "", response, studioMaterialError(err)
 	}
 	// The SDK validates the redirect target. The public Platform origin can
 	// differ from its internal service origin.
-	if path, ok := strings.CutPrefix(target, s.studioPlatform.Origin()+"/"); ok {
-		target = s.studioPlatform.BrowserOrigin() + "/" + path
+	if path, ok := strings.CutPrefix(target, s.studioGateway(ctx).Origin()+"/"); ok {
+		target = s.studioGateway(ctx).BrowserOrigin() + "/" + path
 	}
 	return target, response, nil
 }
@@ -367,6 +418,10 @@ func studioGenerationPreviewSlots(task model.Task) []model.TaskPreviewOutput {
 }
 
 func (s *Service) sendStudioGeneration(ctx context.Context, task *model.Task, auth platformclient.MediaGenerationAuth, command platformclient.MediaCommand, response *platformclient.Response) error {
+	ctx, siteErr := s.taskSiteContext(ctx, task)
+	if siteErr != nil {
+		return siteErr
+	}
 	started := time.Now()
 	var written, firstByte atomic.Int64
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
@@ -377,7 +432,7 @@ func (s *Service) sendStudioGeneration(ctx context.Context, task *model.Task, au
 		},
 		GotFirstResponseByte: func() { firstByte.CompareAndSwap(0, time.Now().UnixMicro()) },
 	})
-	g, e := s.studioPlatform.Client.GenerateMedia(ctx, auth, command)
+	g, e := s.studioGateway(ctx).Client.GenerateMedia(ctx, auth, command)
 	// Record only the local correlation IDs and clocks. Missing transport events stay zero.
 	slog.InfoContext(ctx, "studio media admission", "request_id", task.RequestID, "task_id", task.ID, "start_us", started.UnixMicro(), "write_us", written.Load(), "first_byte_us", firstByte.Load(), "received_us", time.Now().UnixMicro())
 	g.Response.AppendCookies(response.Header)
@@ -396,6 +451,21 @@ func (s *Service) studioGenerationRejection(task *model.Task, e error) (bool, er
 		return false, nil
 	}
 	f := *failure.Failure
+	if f.Code == "run_budget_exhausted" && failure.RequestID == task.PlatformGenerationRequest {
+		ex, err := s.repo.StudioExecution(task.UserID, task.ID)
+		if err != nil {
+			return true, err
+		}
+		if ex.DramaProjectID != "" {
+			err = s.repo.Transaction(func(repo *repository.Repository) error {
+				if err := repo.UpdateDramaProduction(ex.DramaProjectID, map[string]any{"status": model.DramaStatusWaiting, "pause_reason": "run_budget_exhausted"}); err != nil {
+					return err
+				}
+				return repo.RejectStudioGeneration(task, "整剧预算不足，原任务与结果已保留", "")
+			})
+			return true, err
+		}
+	}
 	messages := map[string]string{"insufficient_quota": "可用额度不足，请核对余额或已批准的额度。", "active_task_limit": "同时生成的任务已达上限。", "archive_capacity_insufficient": "素材空间容量不足。", "price_changed": "模型价格已更新，请刷新目录后确认。", "capability_changed": "模型能力已更新，请刷新目录后确认。", "invalid_request": "生成参数无效，请核对所选模型和输入。"}
 	if message := messages[f.Code]; message != "" {
 		f.Message = message

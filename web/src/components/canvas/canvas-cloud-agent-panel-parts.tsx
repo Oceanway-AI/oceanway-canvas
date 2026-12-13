@@ -1,4 +1,5 @@
 import { appURL } from "@/lib/app-path";
+import { appProduct } from "@/lib/app-product";
 // 画布 Agent 面板的展示组件：悬浮入口、标题栏、上下文用量环、历史会话、对话区、
 // 输入区控件与审批卡片。
 //
@@ -6,8 +7,10 @@ import { appURL } from "@/lib/app-path";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { agentAvatarClipForState, agentAvatarStateForRunStatus, agentCopy, DEFAULT_CANVAS_APPEARANCE, isAgentAvatarBundleManifest, type AgentAvatarBundleManifest } from "@/lib/canvas/agent-appearance";
 import { type CSSProperties, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
 import { useAgentLauncherPosition } from "./use-agent-launcher-position";
 import { resolveAgentLauncherAvatarHeight } from "@/lib/canvas/agent-launcher-position";
@@ -52,7 +55,7 @@ export const AgentLauncher = memo(function AgentLauncher({
     approvalPending,
     reducedMotion,
     status,
-    hidden = false,
+    hidden: hiddenByPanel = false,
     onOpen,
 }: {
     theme: CanvasTheme;
@@ -63,6 +66,10 @@ export const AgentLauncher = memo(function AgentLauncher({
     hidden?: boolean;
     onOpen: () => void;
 }) {
+    const hiddenByPage = useGlobalAgentStore((state) => state.page?.hideLauncher);
+    const launcherHost = useGlobalAgentStore((state) => state.page?.launcherHost);
+    const dramaCanvas = useGlobalAgentStore((state) => state.canvas?.pageContext?.kind === "drama");
+    const hidden = hiddenByPanel || Boolean(hiddenByPage);
     const appearance = useAppearanceStore((state) => state.appearance.canvas) || DEFAULT_CANVAS_APPEARANCE;
     const appearanceResolved = useAppearanceStore((state) => state.resolved);
     const appearanceRevision = useAppearanceStore((state) => state.appearance.revision);
@@ -136,6 +143,15 @@ export const AgentLauncher = memo(function AgentLauncher({
     const bodyHitOnly = keepsAvatarSize;
     const hitInset = bodyHitOnly && (!avatarLoading || showBuiltinPoster) ? AGENT_LAUNCHER_HIT_INSET : null;
     const showToggle = !hidden && (largeAvatar || collapsed) && (!avatarLoading || showBuiltinPoster);
+    if (appProduct === "drama" && inCanvasEditor && dramaCanvas) return null;
+    if (launcherHost)
+        return createPortal(
+            <button type="button" className="btn icon-btn" aria-label="打开 Agent 助手" title={approvalPending ? "Agent 等待处理" : "打开 Agent 助手"} onClick={onOpen}>
+                <Brain size={17} />
+                {approvalPending && <span className="sr-only">待处理</span>}
+            </button>,
+            launcherHost,
+        );
     return (
         <>
             <motion.button

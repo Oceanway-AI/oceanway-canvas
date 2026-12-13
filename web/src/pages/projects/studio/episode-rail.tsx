@@ -2,11 +2,13 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Dropdown } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { ArrowDownToLine, ArrowUpToLine, BookOpenText, Grid3x3, List, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, BookOpenText, Clapperboard, FilePenLine, Grid3x3, List, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 
-import type { DramaEpisodeRow } from "@/services/api/drama";
+import type { DramaEpisodeRow, RewriteDramaEpisodeInput } from "@/services/api/drama";
 
-import { episodeStatusText, episodeTone, StagePips, STAGE_LABEL } from "../drama-shared";
+import { episodeStatusText, episodeTone, StagePips } from "../drama-shared";
+import { dramaProductionStep } from "@/lib/drama/production-step";
+import { useUserStore } from "@/stores/use-user-store";
 
 type Filter = "all" | "ready" | "attention" | "active" | "done";
 
@@ -27,16 +29,36 @@ function matchesFilter(episode: DramaEpisodeRow, filter: Filter) {
     return true;
 }
 
-/** 列表行右上角的更多操作：在本集前后插入新的一集、删除本集。悬停、聚焦或当前集时显示，触屏常显。 */
-function EpisodeMenu({ episode, onInsert, onDelete }: { episode: DramaEpisodeRow; onInsert?: (episode: DramaEpisodeRow, position: "before" | "after") => void; onDelete?: (episode: DramaEpisodeRow) => void }) {
+type EpisodeRewriteAction = (episode: DramaEpisodeRow, scope: RewriteDramaEpisodeInput["scope"]) => void;
+
+function EpisodeMenu({
+    episode,
+    onRename,
+    onRewrite,
+    onInsert,
+    onDelete,
+}: {
+    episode: DramaEpisodeRow;
+    onRename?: (episode: DramaEpisodeRow) => void;
+    onRewrite?: EpisodeRewriteAction;
+    onInsert?: (episode: DramaEpisodeRow, position: "before" | "after") => void;
+    onDelete?: (episode: DramaEpisodeRow) => void;
+}) {
     const items = [
+        ...(onRename ? [{ key: "rename", icon: <Pencil className="size-3.5" />, label: "修改名称", onClick: () => onRename(episode) }] : []),
+        ...(onRewrite
+            ? [
+                  { key: "rewrite-storyboard", icon: <Clapperboard className="size-3.5" />, label: "重做分镜及视频提示词", onClick: () => onRewrite(episode, "storyboard_and_prompts") },
+                  { key: "rewrite-prompts", icon: <FilePenLine className="size-3.5" />, label: "仅重写本集视频提示词", disabled: !episode.shotCount, onClick: () => onRewrite(episode, "prompts") },
+              ]
+            : []),
         ...(onInsert
             ? [
                   { key: "before", icon: <ArrowUpToLine className="size-3.5" />, label: "在前面插入一集", onClick: () => onInsert(episode, "before") },
                   { key: "after", icon: <ArrowDownToLine className="size-3.5" />, label: "在后面插入一集", onClick: () => onInsert(episode, "after") },
               ]
             : []),
-        ...(onInsert && onDelete ? [{ type: "divider" as const }] : []),
+        ...((onRename || onRewrite || onInsert) && onDelete ? [{ type: "divider" as const }] : []),
         ...(onDelete ? [{ key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "删除本集", onClick: () => onDelete(episode) }] : []),
     ];
     return (
@@ -55,6 +77,8 @@ export function EpisodeRail({
     reservedChapters = 0,
     onSelect,
     onAdd,
+    onRename,
+    onRewrite,
     onInsert,
     onDelete,
     onPickChapters,
@@ -66,15 +90,29 @@ export function EpisodeRail({
     reservedChapters?: number;
     onSelect: (id: string) => void;
     onAdd: () => void;
+    onRename?: (episode: DramaEpisodeRow) => void;
+    onRewrite?: EpisodeRewriteAction;
     /** 在某一集前或后插入新的一集；不传时列表行不显示插入入口。 */
     onInsert?: (episode: DramaEpisodeRow, position: "before" | "after") => void;
     onDelete?: (episode: DramaEpisodeRow) => void;
     onPickChapters?: () => void;
 }) {
     const nextNumber = (episodes[episodes.length - 1]?.number || 0) + 1;
+    const hasMenu = Boolean(onRename || onRewrite || onInsert || onDelete);
     const [filter, setFilter] = useState<Filter>("all");
     const [query, setQuery] = useState("");
-    const [matrix, setMatrix] = useState(() => localStorage.getItem("drama-rail-matrix") === "1");
+    const scope = useUserStore((state) => JSON.stringify([state.user?.id || "guest", state.workspaceContext?.workspaceId || ""]));
+    const preferenceKey = `drama-rail-matrix:${scope}`;
+    const [matrixState, setMatrixState] = useState({ key: "", value: false });
+    const matrix = matrixState.key === preferenceKey && matrixState.value;
+    const setMatrix = (value: boolean) => {
+        setMatrixState({ key: preferenceKey, value });
+        try {
+            localStorage.setItem(preferenceKey, value ? "1" : "0");
+        } catch {
+            /* Layout preferences do not block navigation. */
+        }
+    };
     const deferredQuery = useDeferredValue(query.trim());
     const listRef = useRef<HTMLDivElement>(null);
     const counts = useMemo(() => Object.fromEntries(FILTERS.map((item) => [item.key, episodes.filter((episode) => matchesFilter(episode, item.key)).length])) as Record<Filter, number>, [episodes]);
@@ -88,16 +126,21 @@ export function EpisodeRail({
         [deferredQuery, episodes, filter],
     );
     const virtualizer = useVirtualizer({ count: visible.length, getScrollElement: () => listRef.current, estimateSize: () => 62, overscan: 10 });
+    const currentIndex = visible.findIndex((episode) => episode.id === currentId);
 
     useEffect(() => {
-        localStorage.setItem("drama-rail-matrix", matrix ? "1" : "0");
-    }, [matrix]);
+        let value = false;
+        try {
+            value = localStorage.getItem(preferenceKey) === "1";
+        } catch {
+            /* Use a temporary default when storage is unavailable. */
+        }
+        setMatrixState({ key: preferenceKey, value });
+    }, [preferenceKey]);
     // 切换集时让当前集保持在可视范围内，长列表里不会“丢失”位置。
     useEffect(() => {
-        if (matrix) return;
-        const index = visible.findIndex((episode) => episode.id === currentId);
-        if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
-    }, [currentId, matrix, virtualizer, visible]);
+        if (!matrix && currentIndex >= 0) virtualizer.scrollToIndex(currentIndex, { align: "auto" });
+    }, [currentId, currentIndex, matrix, virtualizer]);
 
     return (
         <aside className="drama-rail" aria-label="分集">
@@ -133,7 +176,7 @@ export function EpisodeRail({
                         </Tooltip>
                     ) : null}
                     <Tooltip title={matrix ? "列表视图" : "矩阵视图：一屏看清全剧进度"}>
-                        <button type="button" className="drama-title-edit !h-8 !w-8" aria-pressed={matrix} aria-label="切换矩阵视图" onClick={() => setMatrix((value) => !value)}>
+                        <button type="button" className="drama-title-edit !h-8 !w-8" aria-pressed={matrix} aria-label="切换矩阵视图" onClick={() => setMatrix(!matrix)}>
                             {matrix ? <List className="size-4" /> : <Grid3x3 className="size-4" />}
                         </button>
                     </Tooltip>
@@ -165,7 +208,7 @@ export function EpisodeRail({
                             </span>
                             <span>
                                 <i style={{ background: "var(--status-warning)" }} />
-                                待审阅
+                                需要处理
                             </span>
                             <span>
                                 <i style={{ background: "var(--status-error)" }} />
@@ -179,7 +222,7 @@ export function EpisodeRail({
                                         type="button"
                                         className={`drama-cell is-${episodeTone(episode)}`}
                                         aria-current={episode.id === currentId}
-                                        aria-label={`第 ${episode.number} 集 ${STAGE_LABEL[episode.stage]}`}
+                                        aria-label={`第 ${episode.number} 集 ${dramaProductionStep(episode).label}`}
                                         onClick={() => onSelect(episode.id)}
                                     >
                                         {episode.number}
@@ -199,7 +242,7 @@ export function EpisodeRail({
                                 return (
                                     <div
                                         key={episode.id}
-                                        className={`absolute left-0 top-0 w-full pb-[2px] ${onInsert || onDelete ? "drama-ep-row" : ""} ${episode.id === currentId ? "is-current" : ""}`}
+                                        className={`absolute left-0 top-0 w-full pb-[2px] ${hasMenu ? "drama-ep-row" : ""} ${onRename ? "has-rename" : ""} ${episode.id === currentId ? "is-current" : ""}`}
                                         style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                                     >
                                         <button type="button" className={`drama-ep is-${tone}`} aria-current={episode.id === currentId} onClick={() => onSelect(episode.id)}>
@@ -214,7 +257,16 @@ export function EpisodeRail({
                                                 </span>
                                             </span>
                                         </button>
-                                        {onInsert || onDelete ? <EpisodeMenu episode={episode} onInsert={onInsert} onDelete={onDelete} /> : null}
+                                        {hasMenu ? (
+                                            <div className="drama-ep-actions">
+                                                {onRename ? (
+                                                    <button type="button" className="drama-ep-more" aria-label={`修改第 ${episode.number} 集名称`} title="修改名称" onClick={() => onRename(episode)}>
+                                                        <Pencil className="size-3.5" />
+                                                    </button>
+                                                ) : null}
+                                                <EpisodeMenu episode={episode} onRename={onRename} onRewrite={onRewrite} onInsert={onInsert} onDelete={onDelete} />
+                                            </div>
+                                        ) : null}
                                     </div>
                                 );
                             })}

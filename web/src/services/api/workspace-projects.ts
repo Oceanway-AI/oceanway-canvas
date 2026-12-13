@@ -1,0 +1,55 @@
+import type { AppProduct } from "@/lib/app-product";
+import type { CanvasUnitLink, ProjectAsset, ProjectUnit } from "@/services/api/projects";
+import { compactApiParams, http } from "@/services/api/request";
+
+export type WorkspaceProjectSummary = {
+    id: string;
+    name: string;
+    type: "general" | "short-drama" | "commerce";
+    homeSite: AppProduct;
+    status: string;
+    revision: number;
+    updatedAt: string;
+    coverResourceId?: string;
+    mainCanvasId?: string;
+};
+
+export type WorkspaceCanvasSummary = {
+    id: string;
+    projectId: string;
+    title: string;
+    role: "main" | "auxiliary";
+    revision: number;
+    updatedAt: string;
+};
+
+export type WorkspaceProjectDetail = {
+    project: WorkspaceProjectSummary;
+    canvases: WorkspaceCanvasSummary[];
+    content: Array<ProjectUnit & { parentId?: string; revision: number }>;
+    materials: ProjectAsset[];
+    canvasUnitLinks: CanvasUnitLink[];
+};
+
+export type WorkspaceProjectPage = { items: WorkspaceProjectSummary[]; nextCursor?: string };
+export type WorkspaceProjectSite = AppProduct | "all";
+
+export function listWorkspaceProjects(options: { site?: WorkspaceProjectSite; query?: string; cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
+    return http.get<WorkspaceProjectPage>("/workspace/projects", { params: compactApiParams(options), signal });
+}
+
+export function createWorkspaceProject(input: { name: string; type: "general" }, signal?: AbortSignal) {
+    return http.post<WorkspaceProjectSummary>("/workspace/projects", input, { signal });
+}
+
+export function getWorkspaceProject(projectId: string, signal?: AbortSignal) {
+    return http.get<WorkspaceProjectDetail>(`/workspace/projects/${encodeURIComponent(projectId)}`, { signal });
+}
+
+export function createWorkspaceProjectCanvas(projectId: string, input: { title?: string; role: WorkspaceCanvasSummary["role"] }, signal?: AbortSignal) {
+    return http.post<WorkspaceCanvasSummary>(`/workspace/projects/${encodeURIComponent(projectId)}/canvases`, input, { signal });
+}
+
+export function ensureWorkspaceProjectMainCanvas(projectId: string, signal?: AbortSignal) {
+    return createWorkspaceProjectCanvas(projectId, { role: "main" }, signal);
+}

@@ -115,7 +115,7 @@ func TestDramaAssetPromptsEnforceRatio(t *testing.T) {
 		if !strings.Contains(req.Prompt, "最终输出画幅必须为 16:9，横版，宽度大于高度") {
 			t.Fatalf("asset ratio missing from submission: %s", req.Prompt)
 		}
-		for kind, marker := range map[string]string{"character": "角色定妆照", "prop": "道具设定图", "scene": "场景概念设定图"} {
+		for kind, marker := range map[string]string{"character": "角色四格资产参考图", "prop": "道具设定图", "scene": "场景概念设定图"} {
 			if strings.Contains(req.Prompt, marker) {
 				seen[kind] = true
 			}
@@ -133,10 +133,11 @@ func TestDramaJobDetailKeepsEveryAttempt(t *testing.T) {
 	fake.fail = func(req CreateTaskRequest) bool { return req.Type == "canvas_video" }
 	projectID := createTestDrama(t, svc, DramaReviewAuto).Project.ID
 	runDramaTicks(t, svc, projectID, 14)
-	jobs, err := svc.DramaJobs("usr-drama", projectID, 200)
+	page, err := svc.DramaJobs("usr-drama", projectID, 200, "", "all")
 	if err != nil {
 		t.Fatal(err)
 	}
+	jobs := page.Jobs
 	var failed, succeeded *DramaJobView
 	for index := range jobs {
 		if jobs[index].Kind == model.DramaJobSegmentVideo && jobs[index].Status == model.DramaJobFailed && failed == nil {

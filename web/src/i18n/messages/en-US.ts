@@ -34,6 +34,7 @@ export const enUS: Messages = {
             manage: "Workspace",
         },
         sidebar: {
+            drama: "Drama workspace",
             home: "Create",
             projects: "Short dramas",
             ecommerce: "E-commerce Agent",
@@ -57,6 +58,7 @@ export const enUS: Messages = {
             tasks: "History",
         },
         pageTitles: {
+            drama: "Drama",
             home: "Create",
             projects: "Short dramas",
             canvas: "Canvas",

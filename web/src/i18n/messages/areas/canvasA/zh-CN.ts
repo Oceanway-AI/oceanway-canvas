@@ -675,6 +675,8 @@ export const zhCN = {
         noDescription: "暂无技能说明",
     },
     dramaAdopt: {
+        setImageTitle: "设为资产参考图",
+        setVideoTitle: "设为剧情段视频",
         look: "服装 / 妆造",
         chooseLook: "选择服装或妆造",
         baseLook: "基础造型（角色本体）",

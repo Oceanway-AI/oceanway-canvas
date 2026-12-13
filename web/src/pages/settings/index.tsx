@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { ArrowLeft, Boxes, Cloud, SlidersHorizontal, UserRound } from "lucide-react";
+import { ArrowLeft, Boxes, Cloud, Brain, Bug, MessageSquareText, SlidersHorizontal, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -13,9 +13,12 @@ import { useUserStore } from "@/stores/use-user-store";
 import { ModelDefaultGrid } from "./model-default-grid";
 import { ProfilePane } from "./profile-pane";
 import { PreferencesPane } from "./preferences-pane";
+import { PromptPreferencesPane } from "./prompt-preferences-pane";
+import AgentMemoryPane from "./agent-memory-pane";
+import DiagnosticsPanel from "./diagnostics-panel";
 import "./settings-page.css";
 
-type ConfigSectionKey = "profile" | "models" | "preferences" | "storage";
+type ConfigSectionKey = "profile" | "models" | "preferences" | "storage" | "prompts" | "agent-memory" | "diagnostics";
 type ConfigSectionGroup = "general" | "creation";
 const configSectionGroups: ConfigSectionGroup[] = ["general", "creation"];
 const configSections: Array<{ key: ConfigSectionKey; group: ConfigSectionGroup; icon: ReactNode }> = [
@@ -23,6 +26,9 @@ const configSections: Array<{ key: ConfigSectionKey; group: ConfigSectionGroup; 
     { key: "preferences", group: "general", icon: <SlidersHorizontal className="size-4" /> },
     { key: "models", group: "creation", icon: <Boxes className="size-4" /> },
     { key: "storage", group: "creation", icon: <Cloud className="size-4" /> },
+    { key: "prompts", group: "creation", icon: <MessageSquareText className="size-4" /> },
+    { key: "agent-memory", group: "creation", icon: <Brain className="size-4" /> },
+    { key: "diagnostics", group: "general", icon: <Bug className="size-4" /> },
 ];
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {
@@ -77,6 +83,21 @@ export default function SettingsPage() {
     };
 
     const panes: Record<ConfigSectionKey, ReactNode> = {
+        "agent-memory": (
+            <SettingsPane>
+                <AgentMemoryPane />
+            </SettingsPane>
+        ),
+        diagnostics: (
+            <SettingsPane>
+                <DiagnosticsPanel taskId={searchParams.get("taskId") || undefined} projectId={searchParams.get("projectId") || undefined} />
+            </SettingsPane>
+        ),
+        prompts: (
+            <SettingsPane>
+                <PromptPreferencesPane />
+            </SettingsPane>
+        ),
         profile: (
             <SettingsPane>
                 <ProfilePane key={userId} />

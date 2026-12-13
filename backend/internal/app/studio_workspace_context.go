@@ -35,7 +35,7 @@ func (s *Service) StudioWorkspaceContext(ctx context.Context, session platformcl
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	client := s.studioPlatform.Client
+	client := s.studioGateway(ctx).Client
 	personal := false
 	if canvasID != "" {
 		repo := s.repo.WithContext(ctx)
@@ -109,7 +109,7 @@ func (s *Service) StudioWorkspaceContext(ctx context.Context, session platformcl
 	entry := &StudioWorkspaceEntry{UserID: user.ID, WorkspaceID: w.ID, WorkspaceKind: w.Kind, WorkspaceName: w.Name, MembershipGeneration: w.MembershipGeneration, Supported: w.Kind == "personal", workspace: w}
 	entry.CompleteMediaPicker = entry.Supported
 	if user.PlatformSessionID != "" {
-		sum := sha256.Sum256([]byte("studio:picker:" + user.PlatformSessionID))
+		sum := sha256.Sum256([]byte(s.studioGateway(ctx).Product() + ":picker:" + user.PlatformSessionID))
 		entry.PickerSession = hex.EncodeToString(sum[:])
 	}
 	return entry, response, nil

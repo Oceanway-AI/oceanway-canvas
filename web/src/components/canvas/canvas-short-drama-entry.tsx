@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Popover } from "antd";
-import { Link } from "react-router";
 import { AlignLeft, ArrowUp, Check, ChevronUp, Clapperboard, FolderKanban, Images, LayoutGrid, Palette, Pencil, Plus, Type, Upload, Workflow, X } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -27,8 +26,22 @@ export function CanvasLinkedProjectEmptyState({ projectName, hasChapter, onAddFi
     );
 }
 
-/** 关联短剧的精修画布为空：从短剧投送内容开始精修，写回只经“采用到短剧”。 */
-export function CanvasDramaEmptyState({ dramaName, studioPath, episodeLabel, onProjectEpisode, onAddText }: { dramaName: string; studioPath: string; episodeLabel?: string; onProjectEpisode?: () => void; onAddText: () => void }) {
+/** 同一作品的画布视图，内容随作品准备进度出现。 */
+export function CanvasDramaEmptyState({
+    dramaName,
+    onOpenProject,
+    openingProject = false,
+    episodeLabel,
+    onProjectEpisode,
+    onAddText,
+}: {
+    dramaName: string;
+    onOpenProject: () => void;
+    openingProject?: boolean;
+    episodeLabel?: string;
+    onProjectEpisode?: () => void;
+    onAddText: () => void;
+}) {
     const theme = canvasThemes[useActiveTheme()];
     const actionStyle = { borderColor: theme.node.stroke, background: theme.node.fill, color: theme.node.text };
     return (
@@ -39,21 +52,35 @@ export function CanvasDramaEmptyState({ dramaName, studioPath, episodeLabel, onP
                         <Clapperboard className="size-4" />
                     </span>
                     <div className="min-w-0">
-                        <h2 className="truncate text-sm font-semibold">{dramaName} · 精修画布</h2>
+                        <h2 className="truncate text-sm font-semibold">{dramaName} · 画布视图</h2>
                         <p className="mt-0.5 text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
-                            从左侧短剧侧栏投送设定、剧情段或成片；精修后在节点工具栏点“采用到短剧”写回。
+                            剧本、资产和分集会在这里逐步出现。编辑作品内容会同步到制作视图，便签和布局可自由调整。
                         </p>
                     </div>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2">
-                    <button type="button" disabled={!onProjectEpisode} onClick={onProjectEpisode} className="flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-2 text-[var(--fs-label)] font-medium disabled:opacity-35" style={actionStyle} title={onProjectEpisode ? `把${episodeLabel || "第一集"}的剧情段投送到画布` : "还没有可投送的剧情段"}>
+                    <button
+                        type="button"
+                        disabled={!onProjectEpisode}
+                        onClick={onProjectEpisode}
+                        className="flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-2 text-[var(--fs-label)] font-medium disabled:opacity-35"
+                        style={actionStyle}
+                        title={onProjectEpisode ? `定位${episodeLabel || "第一集"}` : "正在整理分集"}
+                    >
                         <LayoutGrid className="size-3.5 shrink-0" />
-                        <span className="truncate">投送{episodeLabel || "第一集"}</span>
+                        <span className="truncate">定位{episodeLabel || "第一集"}</span>
                     </button>
-                    <Link to={studioPath} className="flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-2 text-[var(--fs-label)] font-medium" style={actionStyle}>
+                    <button
+                        type="button"
+                        onClick={onOpenProject}
+                        disabled={openingProject}
+                        aria-busy={openingProject}
+                        className="flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-2 text-[var(--fs-label)] font-medium disabled:opacity-50"
+                        style={actionStyle}
+                    >
                         <FolderKanban className="size-3.5 shrink-0" />
-                        <span className="truncate">打开制作台</span>
-                    </Link>
+                        <span className="truncate">制作视图</span>
+                    </button>
                     <button type="button" onClick={onAddText} className="flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border px-2 text-[var(--fs-label)] font-medium" style={actionStyle}>
                         <Type className="size-3.5 shrink-0" />
                         <span className="truncate">新建文本</span>

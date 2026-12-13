@@ -135,6 +135,7 @@ import { appendAgentError, appendUniqueMessage, applyAgentEvent, type ApprovalSt
 import { AgentContextRing, AgentConversation, AgentHeader, AgentHistory, AgentLauncher, ComposerControls } from "./canvas-cloud-agent-panel-parts";
 import { ModelPicker } from "@/components/model-picker";
 import { useGlobalAgentStore, type AgentInsertedNode, type AgentPrefillRequest } from "@/stores/use-global-agent-store";
+import { agentPageContextKey } from "@/lib/agent-page-context";
 
 type AgentPanelView = "chat" | "history" | "settings";
 // 素材库弹窗只在用户点「从素材库选择」时加载，不进面板首包。
@@ -173,16 +174,19 @@ const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 /**
  * 平台唯一的 Agent 面板，挂在用户布局上，所有页面共用同一份对话。
  * 画布编辑器通过 useGlobalAgentStore 发布当前画布；发送时有画布就绑定该画布，
- * 离开画布后下一轮不再携带画布 ID（后端只开放无画布工具）。
+ * 离开画布后下一轮使用当前页面上下文；作品工具不要求先打开画布。
  */
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
     // 选中节点只在发送时读取，审批目标节点状态只在有审批时订阅（见 approvalTargetGenerating）。
     const canvasId = useGlobalAgentStore((state) => state.canvas?.canvasId ?? "");
-    const domainProjectId = useGlobalAgentStore((state) => state.canvas?.domainProjectId);
+    const page = useGlobalAgentStore((state) => state.canvas?.pageContext || state.page?.context);
+    const pageContext = page?.kind === "drama" ? page : undefined;
+    const pageLabel = useGlobalAgentStore((state) => state.canvas?.pageLabel || state.page?.label);
+    const domainProjectId = useGlobalAgentStore((state) => state.canvas?.domainProjectId || (state.page?.context.kind === "drama" ? state.page.context.projectId : undefined));
     const nodeCount = useGlobalAgentStore((state) => state.canvas?.nodeCount ?? 0);
     const references = useGlobalAgentStore((state) => state.canvas?.references ?? EMPTY_REFERENCES);
-    const prefillRequest = useGlobalAgentStore((state) => state.canvas?.prefillRequest ?? null);
+    const prefillRequest = useGlobalAgentStore((state) => state.canvas?.prefillRequest ?? state.prefillRequest ?? null);
     const onFocusNode = useGlobalAgentStore((state) => state.canvas?.onFocusNode);
     const insertAgentMarkdown = useGlobalAgentStore((state) => state.canvas?.insertAgentMarkdown);
     const open = useGlobalAgentStore((state) => state.open);
@@ -191,11 +195,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const setDocked = useGlobalAgentStore((state) => state.setDocked);
     const dock = useAgentPanelDock();
     const userId = useUserStore((state) => state.user?.id);
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
     const accountScope = getActiveUserScope();
     const accountIsCurrent = () => getActiveUserScope() === accountScope && useUserStore.getState().user?.id === userId;
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
-    const platformIdentity = useUserStore((state) => state.platformIdentity);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const reducedMotion = useReducedMotion();
     const [view, setView] = useState<AgentPanelView>("chat");
@@ -432,9 +436,10 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const defaultTextModel = textModels.includes(config.textModel) ? config.textModel : "";
     const selectedModel = useMemo(() => {
         if (restoredModelResolution) return restoredModelResolution.model;
+        if (platformIdentity) return defaultTextModel;
         const preferred = config.textModel || config.model || "";
-        return textModels.includes(preferred) ? preferred : platformIdentity ? "" : textModels[0] || "";
-    }, [config, restoredModelResolution, textModels, platformIdentity]);
+        return textModels.includes(preferred) ? preferred : textModels[0] || "";
+    }, [config, defaultTextModel, platformIdentity, restoredModelResolution, textModels]);
     const installedSkills = useMemo(() => skills.filter((skill) => skill.isAdded), [skills]);
     // 消息和输入框共用的引用表：每次渲染都新建会让全部消息重新解析 Markdown。
     const conversationReferences = useMemo(() => [...references, ...buildSkillMentionReferences(installedSkills)], [references, installedSkills]);
@@ -1230,6 +1235,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             ...(presentation?.canvasReferenceNodeId ? { canvasReferenceNodeId: presentation.canvasReferenceNodeId } : {}),
             ...(presentation?.requiresVision ? { requiresVision: true } : {}),
             canvasId,
+            pageContext,
             ...liveFocusSnapshot(extras),
             settings: currentRunSettings(),
             status: "queued",
@@ -1377,6 +1383,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         }
         updateOutbox(conversationScope, (current) => {
             let next = rebindAgentOutboxItem(moveAgentOutboxItemToHead(current, item.id), item.id, canvasId);
+            next = updateAgentOutboxItem(next, item.id, { pageContext });
             if (item.status === "failed") next = updateAgentOutboxItem(next, item.id, { status: "queued", error: undefined });
             return next;
         });
@@ -1473,8 +1480,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         let bubbleId: string | undefined;
         const settings = outboxItem ? outboxItem.settings : currentRunSettings();
         try {
-            const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
-            if (options?.requiresVision && !effectiveModel) throw new Error(imageInspectionUnavailableReason(config, selectedModel));
+            const effectiveModel = options?.requiresVision && !platformIdentity ? selectImageInspectionModel(config, settings.model) : settings.model;
             const pending = pendingSubmission.current;
             // 目录已读到就以技能库为准，防止刷新与发送之间带出失效 ID。
             const usableSkillIds = skillCatalogReady ? reconcileSkillSelection(settings.skillIds, installedSkills).skillIds : settings.skillIds;
@@ -1483,16 +1489,22 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             if (pending?.request && pending.request.prompt !== value) throw new Error("上一条请求结果待确认，请先原样重试上一条消息，再发送新要求");
             if (!pending?.request) {
                 assertCatalogSubmission("text");
+                if (platformIdentity && (!effectiveModel || !textModels.includes(effectiveModel))) throw new Error("当前文本模型未设置或不可用，请选择本轮文本模型");
+                if (options?.requiresVision && (!effectiveModel || !modelSupportsImageInspection(config, effectiveModel))) throw new Error(imageInspectionUnavailableReason(config, effectiveModel));
                 if (profileError && !profileError.missingCanvas) throw new Error(profileError.message);
                 const targetIsCurrent = () => {
-                    const activeCanvas = useGlobalAgentStore.getState().canvas;
-                    return accountIsCurrent() && currentScope.current === scope && (activeCanvas?.canvasId ?? "") === canvasId && activeCanvas?.domainProjectId === domainProjectId;
+                    const active = useGlobalAgentStore.getState();
+                    const activePage = active.canvas?.pageContext || (active.page?.context.kind === "drama" ? active.page.context : undefined);
+                    return accountIsCurrent() && currentScope.current === scope && (active.canvas?.canvasId ?? "") === canvasId && agentPageContextKey(activePage) === agentPageContextKey(pageContext);
                 };
                 const capabilities = await getAgentCapabilities();
                 if (!targetIsCurrent()) return "skipped";
                 if (!capabilities.permissionModes.includes(settings.permissionMode)) throw new Error("当前后端不支持所选 Agent 权限，请更新后端");
                 if (settings.skillIds.length && !capabilities.skills) throw new Error("当前后端尚未接入技能库");
-                // 只有当前页面是画布时才绑定画布；其他页面发出的是平台级对话轮次。
+                const currentPage = useGlobalAgentStore.getState();
+                await (currentPage.canvas?.flushContent || currentPage.page?.flushContent)?.();
+                if (!targetIsCurrent()) return "skipped";
+                // 保存当前作品草稿后冻结本轮对象，画布布局仍沿原同步通道持久化。
                 if (canvasId) await prepareCanvasForCloudAction(canvasId);
                 if (!targetIsCurrent()) return "skipped";
                 // 新画布的首次预读可为 404；落库后必须拿到这个目标的有效 revision 才能提交。
@@ -1506,6 +1518,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 const focus = outboxItem ? outboxFocus(outboxItem) : liveFocusSnapshot(composerExtras);
                 const input = {
                     canvasId,
+                    pageContext: outboxItem ? outboxItem.pageContext : pageContext,
                     prompt: value,
                     reasoningMode: settings.reasoningMode,
                     profileRevision: profile.revision,
@@ -1706,6 +1719,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         canvasBusy: otherAgentRunning,
         canvasId,
         canvasReady: !canvasId || cloudHistoryReady,
+        pageContext,
         forceItemId: forceDispatchId,
     });
     useEffect(() => {
@@ -2751,6 +2765,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                             ) : null}
                                         </div>
                                     ) : null}
+                                    {pageContext && <div role="status" className="px-5 py-2 text-xs" style={{ color: theme.node.muted }}>当前作品：{pageLabel || "影视项目"}。已有任务保持原目标。</div>}
                                     <AgentChatComposer
                                         prompt={prompt}
                                         submitDisabled={composerSubmitDisabled}
@@ -2758,7 +2773,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         primaryDisabled={composerSubmitMode === "queue" && outboxIsFull}
                                         sending={busy}
                                         running={running}
-                                        placeholder={canvasId ? "说说要做什么，@ 引用节点，/ 或 、 引用技能，可粘贴图片" : "说说要做什么，/ 或 、 引用技能；进入画布后可引用节点和图片"}
+                                        placeholder={canvasId ? "说说要做什么，@ 引用节点，/ 或 、 引用技能，可粘贴图片" : pageContext ? "可直接询问或编辑当前作品，准备资产、分镜与提示词；/ 引用技能" : "说说要做什么，/ 或 、 引用技能；进入画布后可引用节点和图片"}
                                         theme={theme}
                                         onPromptChange={setPrompt}
                                         onSubmit={handleComposerSubmit}

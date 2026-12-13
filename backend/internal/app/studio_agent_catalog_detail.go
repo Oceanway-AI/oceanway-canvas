@@ -10,6 +10,14 @@ import (
 )
 
 func (s *Service) studioExecutionMediaSummaries(ctx context.Context, root *model.StudioExecution, mode, name string) ([]platformclient.ModelSummary, error) {
+	return s.studioReadExecutionMediaSummaries(ctx, root, mode, name, false)
+}
+
+func (s *Service) studioReadExecutionMediaSummaries(ctx context.Context, root *model.StudioExecution, mode, name string, defaultsOnly bool) ([]platformclient.ModelSummary, error) {
+	ctx, siteErr := s.executionSiteContext(ctx, root)
+	if siteErr != nil {
+		return nil, siteErr
+	}
 	if root.State != "agent" || root.Released {
 		return nil, NewAppError(409, "本轮执行授权已结束")
 	}
@@ -29,8 +37,8 @@ func (s *Service) studioExecutionMediaSummaries(ctx context.Context, root *model
 				return item.ModelName == name && item.InvocationStatus == "available"
 			}
 		}
-		page, _, err := studioReadCatalogSummaries(platformclient.ModelSummaryQuery{ModelType: kind, Query: name, Limit: 50}, func(q platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error) {
-			return s.studioPlatform.Client.ExecutionModelSummaries(ctx, platformclient.ExecutionContext{Authorization: auth}, q)
+		page, _, err := studioReadCatalogSummaries(platformclient.ModelSummaryQuery{ModelType: kind, Query: name, DefaultsOnly: defaultsOnly, Limit: 50}, func(q platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error) {
+			return s.studioGateway(ctx).Client.ExecutionModelSummaries(ctx, platformclient.ExecutionContext{Authorization: auth}, q)
 		}, match)
 		if err != nil {
 			return nil, studioCatalogError(err)
@@ -86,6 +94,10 @@ func (s *Service) studioAgentCatalogDetail(userID, runID, name, variant string) 
 		if err := s.decryptStudioValue(root.EnvelopeEncrypted, &envelope); err != nil {
 			return platformclient.ModelDetail{}, err
 		}
+		ctx, err = s.storedProductContext(ctx, envelope.Product)
+		if err != nil {
+			return platformclient.ModelDetail{}, err
+		}
 		if detail, ok := studioFrozenCatalogDetail(envelope, name, variant); ok {
 			return detail, nil
 		}
@@ -115,7 +127,7 @@ func (s *Service) studioAgentCatalogDetail(userID, runID, name, variant string) 
 			if err != nil {
 				return platformclient.ModelDetail{}, err
 			}
-			result, err := s.studioPlatform.Client.ExecutionModelDetail(ctx, platformclient.ExecutionContext{Authorization: authorization}, query)
+			result, err := s.studioGateway(ctx).Client.ExecutionModelDetail(ctx, platformclient.ExecutionContext{Authorization: authorization}, query)
 			if err != nil {
 				return platformclient.ModelDetail{}, studioCatalogError(err)
 			}

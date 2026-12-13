@@ -26,7 +26,9 @@ import (
 
 type Service struct {
 	studioPlatform           *platformintegration.Gateway
+	sites                    *platformintegration.Sites
 	studioMediaCatalog       studioMediaCatalogCache
+	studioDramaCatalog       studioDramaCatalogCache
 	repo                     *repository.Repository
 	dataDir                  string
 	cancelMu                 sync.Mutex
@@ -132,10 +134,11 @@ type CreateTaskRequest struct {
 }
 
 type TaskListOptions struct {
-	Limit         int
-	ProjectID     string
-	ActiveOnly    bool
-	WorkbenchKind string
+	excludedSuiteCanvases []string
+	Limit                 int
+	ProjectID             string
+	ActiveOnly            bool
+	WorkbenchKind         string
 }
 
 func newService(repo *repository.Repository, dataDir string, gateway *platformintegration.Gateway) *Service {
@@ -193,7 +196,7 @@ func (s *Service) Tasks(userID string, limit int) ([]TaskSummary, error) {
 }
 
 func (s *Service) TasksWithOptions(userID string, options TaskListOptions) ([]TaskSummary, error) {
-	tasks, err := s.repo.TasksWithWorkbenchKind(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind)
+	tasks, err := s.repo.TasksWithWorkbenchKind(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind, options.excludedSuiteCanvases...)
 	if err != nil {
 		return nil, err
 	}

@@ -23,6 +23,9 @@ func (s *Service) StartStudioWorker() {
 		return
 	}
 	s.taskWorker().start(ctx)
+	if s.StudioNativePaidEnabled() {
+		s.startDramaScheduler()
+	}
 	s.runWorkerLoop(func(ctx context.Context) {
 		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
@@ -33,6 +36,19 @@ func (s *Service) StartStudioWorker() {
 				}
 			}
 			s.recoverCloudAgentPiRunners()
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
+	s.runWorkerLoop(func(ctx context.Context) {
+		ticker := time.NewTicker(3 * time.Second)
+		defer ticker.Stop()
+		for {
+			s.recoverStudioDramaCanvasMedia(ctx)
+			s.recoverStudioDramaVideoResults(ctx)
 			select {
 			case <-ctx.Done():
 				return
@@ -55,6 +71,10 @@ func (s *Service) StartStudioWorker() {
 }
 
 func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error {
+	ctx, siteErr := s.taskSiteContext(ctx, task)
+	if siteErr != nil {
+		return siteErr
+	}
 	if task.Provider != "platform" {
 		return s.failStudioTask(task, "此任务尚未接通平台执行")
 	}
@@ -68,6 +88,9 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 	}
 	if envelope.Task.ID != task.ID || envelope.Task.UserID != task.UserID {
 		return errors.New("平台执行记录归属无效")
+	}
+	if envelope.Product != task.PlatformProduct {
+		return errors.New("平台执行产品归属无效")
 	}
 	if !strings.HasPrefix(execution.AuthorizationEncrypted, encryptedSettingPrefix) {
 		return errors.New("平台执行授权密文无效")
@@ -87,7 +110,35 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 		}
 	} else {
 		var first bool
-		if envelope.TextRetries > 0 && execution.State == "prepared" {
+		if execution.State == "prepared" && strings.HasPrefix(execution.CommandID, "drama-step:") &&
+			(envelope.DramaBudgetID == "" || !s.StudioDramaRunBudgetEnabled() || !strings.HasPrefix(authorization, "exb_")) {
+			return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "整剧预算未开放，尚未派发", 30*time.Second)
+		}
+		if execution.DramaProjectID != "" && execution.State == "prepared" {
+			if err = s.validateFrozenStudioDramaCanvasBudget(task.UserID, task.ProjectID, execution.DramaProjectID); err != nil {
+				return s.failStudioTask(task, err.Error())
+			}
+			err = s.repo.WithStudioDramaCanvasBudget(task.UserID, task.ProjectID, execution.DramaProjectID, func(repo *repository.Repository) error {
+				var e error
+				first, e = repo.SubmitStudioExecution(task)
+				return e
+			})
+		} else if envelope.DramaBudgetID != "" && execution.State == "prepared" {
+			err = s.repo.Transaction(func(repo *repository.Repository) error {
+				running, e := repo.RunningDramaForDispatch(task.ProjectID, task.ID)
+				if e != nil {
+					return e
+				}
+				if !running {
+					return repository.ErrDramaJobChanged
+				}
+				first, e = repo.SubmitStudioExecution(task)
+				return e
+			})
+			if errors.Is(err, repository.ErrDramaJobChanged) {
+				return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "制作已暂停，尚未派发", 10*time.Second)
+			}
+		} else if envelope.TextRetries > 0 && execution.State == "prepared" {
 			active, claimErr := s.repo.WithActiveStudioAgentStep(task, func(repo *repository.Repository) error {
 				var err error
 				first, err = repo.SubmitStudioExecution(task)
@@ -106,7 +157,20 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 			return err
 		}
 		if first {
-			response, err := s.studioPlatform.Client.SubmitText(ctx, exec, envelope.Selection.TextProtocol, envelope.RequestID, envelope.Body)
+			response, err := s.studioGateway(ctx).Client.SubmitText(ctx, exec, envelope.Selection.TextProtocol, envelope.RequestID, envelope.Body)
+			if err != nil && envelope.DramaBudgetID != "" && response != nil && response.StatusCode == 403 {
+				var deny struct {
+					Error struct {
+						Code string `json:"code"`
+					} `json:"error"`
+				}
+				if json.Unmarshal(response.Body, &deny) == nil && deny.Error.Code == "run_budget_exhausted" {
+					// Freeze new dispatch immediately. Only an original receipt can finish this child.
+					if e := s.repo.UpdateDramaProduction(firstNonEmpty(execution.DramaProjectID, task.ProjectID), map[string]any{"status": model.DramaStatusWaiting, "pause_reason": "run_budget_exhausted"}); e != nil {
+						return e
+					}
+				}
+			}
 			if response != nil {
 				if requestID := response.Header.Get("X-Oneapi-Request-Id"); studioMaterialID.MatchString(requestID) {
 					if saveErr := s.repo.SaveStudioTextRequestID(task, requestID); saveErr != nil {
@@ -122,7 +186,7 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 			}
 			raw = response.Body
 		} else {
-			recovery, err := s.studioPlatform.Client.RecoverText(ctx, exec, envelope.RequestID)
+			recovery, err := s.studioGateway(ctx).Client.RecoverText(ctx, exec, envelope.RequestID)
 			if err != nil {
 				return s.deferStudioTask(task)
 			}
@@ -137,12 +201,30 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 			if receipt.Protocol != envelope.Selection.Protocol || receipt.Fingerprint != fingerprint {
 				return s.deferStudioTask(task)
 			}
+			if envelope.DramaBudgetID != "" && receipt.Status == "failed" && receipt.Failure != nil && receipt.Failure.NoExecution && receipt.Failure.Code == "run_budget_exhausted" {
+				return s.repo.Transaction(func(repo *repository.Repository) error {
+					if e := repo.UpdateDramaProduction(firstNonEmpty(execution.DramaProjectID, task.ProjectID), map[string]any{"status": model.DramaStatusWaiting, "pause_reason": "run_budget_exhausted"}); e != nil {
+						return e
+					}
+					changed, e := repo.UpdateTaskTerminalState(task.ID, task.LeaseOwner, model.TaskStatusRunning, model.TaskStatusFailed, "预算不足，未派发", "run_budget_exhausted", time.Now())
+					if e != nil {
+						return e
+					}
+					if !changed {
+						return repository.ErrTaskStateConflict
+					}
+					return repo.CompleteStudioExecution(task.ID)
+				})
+			}
 			if studioMaterialID.MatchString(receipt.PlatformRequestID) && receipt.PlatformRequestID != task.ProviderRequestID {
 				if err := s.repo.SaveStudioTextRequestID(task, receipt.PlatformRequestID); err != nil {
 					return err
 				}
 			}
 			failed := receipt.Status == "FAILURE" || receipt.Status == "failed"
+			if studioTextTimeoutReleased(receipt) {
+				return s.failStudioReleasedTextTimeout(task)
+			}
 			if failed && receipt.Failure != nil && !receipt.Failure.NoExecution {
 				return s.deferStudioTextRecovery(task, receipt)
 			}
@@ -174,6 +256,13 @@ func (s *Service) processStudioTask(ctx context.Context, task *model.Task) error
 	if usage := studioTextUsage(raw, envelope.Selection.TextProtocol); usage != nil {
 		result["usage"] = usage
 	}
+	if envelope.CommerceResultMetadata != nil {
+		input := canvasGenerationInput{Metadata: envelope.CommerceResultMetadata}
+		input.Config.Model = task.Model
+		if err := s.validateEcommerceWorkbenchResult(task.UserID, input, result); err != nil {
+			return s.failStudioTextResult(task, err.Error())
+		}
+	}
 	return s.completeStudioTask(ctx, task, result)
 }
 
@@ -194,6 +283,9 @@ func (s *Service) completeStudioTask(ctx context.Context, task *model.Task, resu
 }
 
 func (s *Service) deferStudioTask(task *model.Task) error {
+	if diagnostic := taskExecutionDiagnostic(task); diagnostic != nil && diagnostic.Phase == "recovery" && diagnostic.RetryClass == "recover_original" && diagnostic.SafeMessage != "" {
+		return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, diagnostic.SafeMessage, 30*time.Second)
+	}
 	return s.repo.DeferRunningTaskForProviderPoll(task.ID, task.LeaseOwner, "正在查询平台原请求，请勿重复生成", 5*time.Second)
 }
 
@@ -220,6 +312,11 @@ func (s *Service) failStudioTaskWithState(task *model.Task, stage, message, diag
 }
 
 func (s *Service) releaseCompletedStudioExecutions(ctx context.Context) {
+	if s.StudioNativePaidEnabled() {
+		if err := s.repo.CompleteInactiveStudioDramas(); err != nil {
+			return
+		}
+	}
 	if err := s.repo.CompleteStudioAgentExecutions(); err != nil {
 		return
 	}
@@ -231,6 +328,10 @@ func (s *Service) releaseCompletedStudioExecutions(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if row.DramaProjectID != "" {
+			_ = s.repo.ReleaseStudioExecution(row.TaskID)
+			continue
+		}
 		if !strings.HasPrefix(row.AuthorizationEncrypted, encryptedSettingPrefix) {
 			continue
 		}
@@ -238,8 +339,12 @@ func (s *Service) releaseCompletedStudioExecutions(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		call, cancel := context.WithTimeout(ctx, 10*time.Second)
-		_, err = s.studioPlatform.Client.ReleaseExecution(call, auth)
+		ownerContext, err := s.executionSiteContext(ctx, &row)
+		if err != nil {
+			continue
+		}
+		call, cancel := context.WithTimeout(ownerContext, 10*time.Second)
+		_, err = s.studioGateway(call).Client.ReleaseExecution(call, auth)
 		cancel()
 		if err == nil {
 			_ = s.repo.ReleaseStudioExecution(row.TaskID)

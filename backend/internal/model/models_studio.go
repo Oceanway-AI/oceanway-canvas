@@ -5,6 +5,7 @@ import "time"
 // SessionHash is a one-way digest of the current session context. Neither the
 // cookie nor the delegated materials credential is exposed through public JSON.
 type StudioMaterialAuthority struct {
+	Product                string    `gorm:"size:16;not null;default:''"`
 	SessionHash            string    `gorm:"primaryKey;size:64"`
 	UserID                 string    `gorm:"index;size:36"`
 	AuthorizationEncrypted string    `gorm:"type:text;not null"`
@@ -15,6 +16,7 @@ type StudioMaterialAuthority struct {
 // StudioExecution is server-only. Envelope includes the frozen native bytes;
 // authorization and native responses must never enter Task.InputJSON or logs.
 type StudioExecution struct {
+	DramaProjectID         string `gorm:"size:36;not null;default:'';index"`
 	TaskID                 string `gorm:"primaryKey;size:36"`
 	UserID                 string `gorm:"size:36;uniqueIndex:idx_studio_execution_command,priority:1"`
 	CommandID              string `gorm:"size:128;uniqueIndex:idx_studio_execution_command,priority:2"`
@@ -31,6 +33,7 @@ type StudioExecution struct {
 // StudioMaterialUpload is an upload intent, never an object store ticket or file.
 // Its ID and the Platform command are stable across ambiguous HTTP responses.
 type StudioMaterialUpload struct {
+	Product    string `gorm:"size:16;not null;default:''"`
 	ID         string `gorm:"primaryKey;size:36"`
 	UserID     string `gorm:"index;size:36"`
 	CommandID  string `gorm:"uniqueIndex;size:80"`
@@ -43,6 +46,7 @@ type StudioMaterialUpload struct {
 // A Resource pins one immutable version. CurrentVersionID and signed URLs are
 // deliberately absent: a newer asset version cannot replace an existing canvas.
 type StudioMaterialReference struct {
+	Product          string `gorm:"size:16;not null;default:''"`
 	ResourceID       string `gorm:"primaryKey;size:36"`
 	UserID           string `gorm:"index;size:36;uniqueIndex:idx_studio_material_version,priority:1"`
 	AssetID          string `gorm:"size:128;uniqueIndex:idx_studio_material_version,priority:2"`

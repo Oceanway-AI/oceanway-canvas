@@ -1,5 +1,8 @@
-import { modelCapabilityConfigFor, normalizeImageValue, type ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { commerceImageParameters, commerceImageSelectionValid, type CommerceImageParameters } from "./image-settings";
+export { commerceImageParameters, type CommerceImageParameters } from "./image-settings";
 import { platformModelDetailPending, publishedImageReferenceLimit } from "@/lib/platform-native-media";
+import { platformAgentImagePolicy } from "@/lib/platform-models";
 import { createGenerationTask, queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { parseBackendGenerationResult, prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { resourceStorageKey } from "@/services/api/resources";
@@ -9,7 +12,7 @@ import { logicalModelIDForConfig, modelOptionName, resolveModelChannel, type AiC
 import { plannerPrompt, parsePlannerOutput, assertCommercePlanCurrent, groundCommerceClaims, assertCommerceDetailRhythm } from "./planner";
 import { commerceDisplayDirective } from "./display-slots";
 import { selectedCreationRequirements, typeValidation } from "./type-config";
-import { labelOf, languages, resolveAutoImageSize, styles } from "./catalog";
+import { imageSizeLabel, labelOf, languages, resolveAutoImageSize, styles } from "./catalog";
 import { activeCommerceReferences, commerceModelInstruction, commercePlanningReferenceCount } from "./model-context";
 import { commerceAllowsText, commerceCreativeBrief, normalizeCreativeOptions } from "./creative-controls";
 import { commerceLayoutReferences, commerceReferenceImageInstruction, normalizeReferenceDraft, validateCommerceReferencePlan } from "./reference-plan";
@@ -78,21 +81,12 @@ export function commerceProductReshoot(imageType: string) {
 
 const commerceArtifactGuard = "避免 AI 痕迹：扭曲或乱码文字、变形 Logo、多余或融化的部件、错误的手指、重复图案、无来源的光斑粒子和漂浮杂物。没有内部结构资料时，不绘制写实爆炸图、剖面或内部零件。";
 
-/** Exactly the image parameters accepted by POST /workbench/tasks; any extra key is rejected by the backend. */
-export type CommerceImageParameters = { size: string; quality?: string; imageResolution?: string; count: 1 };
-
-export function commerceImageParameters(profile: ImageCapabilityConfig, ratio: string, resolution: string): CommerceImageParameters {
-    const normalized = normalizeImageValue(profile, { size: ratio, imageResolution: resolution, quality: profile.quality.default, count: "1" });
-    // Submit the selected ratio itself; never substitute a wider generation canvas.
-    return { size: String(normalized.size || ratio), quality: normalized.quality, imageResolution: normalized.imageResolution, count: 1 };
-}
-
 export function commerceImagePrompt(draft: EcommerceDraft, image: EcommercePlan["images"][number], productSummary = "", visualStrategy = "", parameters?: Pick<CommerceImageParameters, "size">) {
     if (!image.manualPrompt && commerceAllowsText(draft, image.imageType)) assertCommerceConsumerCopy(image.copy || "");
     const prompt = baseCommerceImagePrompt(draft, image, productSummary, visualStrategy);
     const reference = commerceReferenceImageInstruction(draft, image);
-    const extended = Boolean(parameters?.size && parameters.size !== image.ratio);
-    const fullBleed = `【画幅】按 ${extended ? "本次生成尺寸" : image.ratio} 原生构图，full bleed edge-to-edge artwork，场景与背景连续延伸到四条边。禁止上下黑条、白条、letterbox、pillarbox、相框、胶片边框；不能把横向海报缩进竖向画幅。商品参考图即使是多视角拼贴说明板，也只提取商品身份，不复制原板的分格、边框、文字布局。`;
+    const extended = Boolean(parameters?.size && imageSizeLabel(parameters.size) !== imageSizeLabel(image.ratio));
+    const fullBleed = `【画幅】按 ${extended ? "本次生成尺寸" : imageSizeLabel(image.ratio)} 原生构图，full bleed edge-to-edge artwork，场景与背景连续延伸到四条边。禁止上下黑条、白条、letterbox、pillarbox、相框、胶片边框；不能把横向海报缩进竖向画幅。商品参考图即使是多视角拼贴说明板，也只提取商品身份，不复制原板的分格、边框、文字布局。`;
     const frame = extended ? commerceExtendedCanvasNote(image.ratio) : commerceTallCanvasSafeArea(image.ratio);
     const typography = commerceAllowsText(draft, image.imageType) && (image.copy || "").trim() ? `\n\n${commerceTypographyInstruction}` : "";
     return `${prompt}${reference ? `\n\n【参考执行】（优先于默认的构图变化建议，用户本张编辑及真实商品约束仍优先）${reference}` : ""}\n\n${fullBleed}${frame}${typography}`;
@@ -198,8 +192,12 @@ function baseCommerceImagePrompt(draft: EcommerceDraft, image: EcommercePlan["im
 type Config = AiConfig;
 
 export function commercePlanningModels(config: Config, textModels: string[], referenceCount: number) {
-    const required = referenceCount;
-    return textModels.filter((model) => (modelCapabilityConfigFor(config, model).text?.references.maxImages || 0) >= required);
+    return textModels.filter((model) => commerceTextReferenceLimit(config, model) >= referenceCount);
+}
+
+export function commerceTextReferenceLimit(config: Config, model: string) {
+    const row = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model))?.platform;
+    return row ? (platformAgentImagePolicy(row)?.max_images_per_inspection ?? 0) : (modelCapabilityConfigFor(config, model).text?.references.maxImages ?? 0);
 }
 
 export function commercePlanningPayload(draft: EcommerceDraft, maxImages: number, skillPrompt = "") {
@@ -344,7 +342,7 @@ export async function submitCommerceImages(config: Config, draft: EcommerceDraft
         if (!profile) throw new Error(`第 ${index + 1} 张图片模型不可用`);
         const refs = commerceImageReferences(draft, planned, index, clone);
         assertCommerceImageReferenceCapacity(refs.length, commerceImageReferenceLimit(config, planned.imageModel));
-        if (!profile.size.values.includes(planned.ratio) || (profile.resolution.supported && !profile.resolution.values.includes(planned.resolution))) throw new Error(`第 ${index + 1} 张的比例或分辨率不受支持`);
+        if (!commerceImageSelectionValid(profile, planned.ratio, planned.resolution)) throw new Error(`第 ${index + 1} 张的比例或分辨率不受支持`);
         const image = { ...planned, ratio: commerceGenerationRatio(config, draft, planned) };
         const parameters = commerceImageParameters(profile, image.ratio, image.resolution);
         return [{ image, index, refs, parameters, receiptKey: `ecommerce-task:${project.id}:${image.id}` }];

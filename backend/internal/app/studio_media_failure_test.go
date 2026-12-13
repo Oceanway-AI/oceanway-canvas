@@ -26,6 +26,9 @@ func TestStudioMediaFailurePreservesAttribution(t *testing.T) {
 		if strings.Contains(message, "退还") || strings.Contains(message, "重新生成") {
 			t.Fatal("invented funds or retry authority")
 		}
+		if d.RetryClass != "terminal_failure" {
+			t.Fatalf("nonrecoverable provider failure mislabeled as recovery: %+v", d)
+		}
 	}
 }
 

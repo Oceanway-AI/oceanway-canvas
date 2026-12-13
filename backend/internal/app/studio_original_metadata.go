@@ -84,7 +84,11 @@ func (s *Service) StudioResourceWithMetadata(ctx context.Context, userID, id str
 	if ref.BindingID == "" {
 		return resource, nil, nil
 	}
-	result, err := s.studioPlatform.Client.CurrentMaterials(session).Asset(ctx, ref.AssetID, ref.VersionID)
+	ctx, err = s.storedProductContext(ctx, ref.Product)
+	if err != nil {
+		return nil, nil, err
+	}
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).Asset(ctx, ref.AssetID, ref.VersionID)
 	if err != nil {
 		// Removed library entries can still have an active, locally owned resource.
 		var upstream *platformclient.Error

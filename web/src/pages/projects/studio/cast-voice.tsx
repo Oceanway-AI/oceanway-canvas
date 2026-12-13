@@ -1,10 +1,12 @@
+import { useDramaApp } from "./feedback-center";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Select } from "antd";
+import { Button, Select } from "antd";
 import { Mic, MicOff, Pause, Play, Square, Upload, X } from "lucide-react";
 
 import { useVoiceRecording } from "@/hooks/use-voice-recording";
-import { clearDramaCastVoice, setDramaCastVoice, type DramaCast } from "@/services/api/drama";
+import { type DramaCast } from "@/services/api/drama";
+import { clearDramaCastVoice, setDramaCastVoice } from "@/services/drama-asset-edit";
 import { listVoiceProfiles } from "@/services/api/projects";
 import { getResourceAccess, resolveResourceAccessURL, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 
@@ -15,7 +17,7 @@ const AUDIO_ACCEPT = "audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio
 
 /** 试听服务端的声音样本；换样本或卸载时停止播放。 */
 function useSamplePlayer(resourceId: string) {
-    const { message } = App.useApp();
+    const { message } = useDramaApp();
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const requestRef = useRef(0);
     const [playing, setPlaying] = useState(false);
@@ -23,7 +25,14 @@ function useSamplePlayer(resourceId: string) {
         setPlaying(false);
         return () => {
             requestRef.current++;
-            audioRef.current?.pause();
+            const audio = audioRef.current;
+            if (audio) {
+                audio.onended = null;
+                audio.onerror = null;
+                audio.pause();
+                audio.removeAttribute("src");
+                audio.load();
+            }
             audioRef.current = null;
         };
     }, [resourceId]);
@@ -82,7 +91,7 @@ export function CastVoicePreview({ resourceId, name }: { resourceId?: string; na
  * 该角色开口的剧情段会带上这段样本；不支持时按声线描述生成。造型沿用所属角色的声音。
  */
 export function CastVoiceField({ projectId, cast, restyle, onChanged }: { projectId: string; cast: DramaCast; restyle: boolean; onChanged: () => void }) {
-    const { message } = App.useApp();
+    const { message } = useDramaApp();
     const queryClient = useQueryClient();
     const fileRef = useRef<HTMLInputElement>(null);
     const profilesQuery = useQuery({ queryKey: VOICE_PROFILES_KEY, queryFn: listVoiceProfiles, staleTime: 60_000 });
@@ -94,26 +103,27 @@ export function CastVoiceField({ projectId, cast, restyle, onChanged }: { projec
     // 录音 Hook 到达上限时只停止录制、不交出音频，所以上限由这里在录音仍在进行时主动结束（见下方 effect）。
     const recorder = useVoiceRecording({ maxDuration: MAX_RECORD_SECONDS * 20 });
     const finishingRef = useRef(false);
-    const done = (result: { affectedSegments: number }, text: string) => {
+    const done = (result: { affectedSegments?: number }, text: string) => {
         message.success(result.affectedSegments ? `${text}；${result.affectedSegments} 个剧情段的视频需重新生成` : text);
         void queryClient.invalidateQueries({ queryKey: VOICE_PROFILES_KEY });
         onChanged();
     };
     const bind = useMutation({
-        mutationFn: (input: { voiceProfileId?: string; sampleResourceId?: string; voiceName?: string }) => setDramaCastVoice(projectId, cast.id, { ...input, restyleSegments: restyle }),
+        mutationFn: (input: { voiceProfileId?: string; sampleResourceId?: string; voiceName?: string }) => setDramaCastVoice(projectId, cast.id, { ...input, restyleSegments: restyle, expectedRevision: cast.revision }),
         onSuccess: (result) => done(result, "已指定角色声音"),
         onError: (error) => message.error(error instanceof Error ? error.message : "指定声音失败"),
     });
     const upload = useMutation({
         mutationFn: async ({ file, name }: { file: Blob; name: string }) => {
+            const expectedRevision = cast.revision;
             const resource = await uploadResourceFile(file, "audio", { fileName: name });
-            return setDramaCastVoice(projectId, cast.id, { sampleResourceId: resource.id, voiceName: name.replace(/\.[^.]+$/, "").slice(0, 60), restyleSegments: restyle });
+            return setDramaCastVoice(projectId, cast.id, { sampleResourceId: resource.id, voiceName: name.replace(/\.[^.]+$/, "").slice(0, 60), restyleSegments: restyle, expectedRevision });
         },
         onSuccess: (result) => done(result, "已上传并指定角色声音"),
         onError: (error) => message.error(error instanceof Error ? error.message : "上传失败"),
     });
     const clear = useMutation({
-        mutationFn: () => clearDramaCastVoice(projectId, cast.id, restyle),
+        mutationFn: () => clearDramaCastVoice(projectId, cast.id, restyle, { expectedRevision: cast.revision }),
         onSuccess: (result) => done(result, "已清除角色声音，按声线描述生成"),
         onError: (error) => message.error(error instanceof Error ? error.message : "清除失败"),
     });

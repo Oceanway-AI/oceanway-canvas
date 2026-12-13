@@ -15,6 +15,12 @@ type EstimateReference = { kind: string; storageKey?: string; role?: string };
 type Estimate = { state: "available" | "unavailable"; points?: string; priceVersion: string; variantId: string };
 type PriceDisplay = { key: string; label: string };
 
+export async function estimateStudioMediaPoints(request: CreateTaskInput, signal: AbortSignal) {
+    if (!request.platform) return null;
+    const estimate = await http.post<Estimate>("/tasks/estimate", request, { signal });
+    return estimate.state === "available" && validPlatformPoints(estimate.points) && estimate.priceVersion === request.platform.expectedPriceVersion && estimate.variantId === request.platform.variantId ? estimate.points! : null;
+}
+
 export function studioMediaPriceRequest(config: AiConfig, mode: string, prompt: string, references: EstimateReference[], owner: string, projectId?: string): CreateTaskInput | null {
     if (!owner || !prompt.trim() || (mode !== "image" && mode !== "video")) return null;
     const selected = resolveModelChannel(config, config.model).modelDetails?.find((item) => item.model === modelOptionName(config.model))?.platform;

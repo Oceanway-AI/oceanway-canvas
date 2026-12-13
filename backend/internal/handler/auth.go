@@ -35,6 +35,15 @@ func currentUser(c *gin.Context, svc *service.Service) (*model.User, error) {
 				return nil, err
 			}
 		}
+		if err == nil {
+			gateResponse, gateErr := authorizeSuiteRoute(c.Request.Context(), c, svc, user)
+			if gateResponse != nil && !c.Writer.Written() {
+				gateResponse.AppendCookies(c.Writer.Header())
+			}
+			if gateErr != nil {
+				return nil, gateErr
+			}
+		}
 		return user, err
 	}
 	return nil, service.Unauthorized("请登录 OceanWay 账号")

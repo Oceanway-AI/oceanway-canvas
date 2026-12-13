@@ -21,7 +21,7 @@ func TestStudioTextExecutionRecoversOriginalWithoutResubmission(t *testing.T) {
 	} {
 		t.Run(wire.path, func(t *testing.T) {
 			f := newStudioFixture(t)
-			f.catalog = `{"success":true,"data":{"items":[{"model_name":"exact-model","model_type":"text","invocation_status":"published_text","supported_protocols":["` + wire.published + `"],"price":{"status":"available","version":"p1"}}]}}`
+			f.catalog = `{"success":true,"data":{"items":[{"model_name":"exact-model","model_type":"text","invocation_status":"published_text","content":{"text_capability":{"context_window_tokens":128000,"max_output_tokens":16384,"max_images":0,"max_image_bytes":0}},"supported_protocols":["` + wire.published + `"],"price":{"status":"available","version":"p1"}}]}}`
 			issues, submits, recovers := 0, 0, 0
 			requestID := ""
 			fingerprint := ""
@@ -123,7 +123,7 @@ func TestStudioTextExecutionRecoversOriginalWithoutResubmission(t *testing.T) {
 
 func TestStudioUnknownOriginalIsNeverResentAndAuthorizationCanResume(t *testing.T) {
 	f := newStudioFixture(t)
-	f.catalog = `{"success":true,"data":{"items":[{"model_name":"m","model_type":"text","invocation_status":"published_text","supported_protocols":["openai-chat"],"price":{"status":"available","version":"p1"}}]}}`
+	f.catalog = `{"success":true,"data":{"items":[{"model_name":"m","model_type":"text","invocation_status":"published_text","content":{"text_capability":{"context_window_tokens":128000,"max_output_tokens":16384,"max_images":0,"max_image_bytes":0}},"supported_protocols":["openai-chat"],"price":{"status":"available","version":"p1"}}]}}`
 	issues, submits, reads := 0, 0, 0
 	taskReference := ""
 	f.execution = func(w http.ResponseWriter, r *http.Request) {
@@ -170,14 +170,15 @@ func TestStudioUnknownOriginalIsNeverResentAndAuthorizationCanResume(t *testing.
 
 func TestStudioTextFailureWaitsForMatchingOriginalAndKeepsSafeReason(t *testing.T) {
 	for _, tc := range []struct{ name, rejection, wantCode, wantMessage, wantOutcome string }{
-		{"model", `{"success":false,"code":"PLATFORM_MODEL_UNAVAILABLE","message":"private-fixture"}`, "PLATFORM_MODEL_UNAVAILABLE", "所选模型当前不可用", "rejected"},
-		{"load", `{"error":{"code":"system_memory_overloaded","message":"private-fixture"}}`, "system_memory_overloaded", "平台当前繁忙", "rejected"},
-		{"unclassified", `{"error":{"code":"private-fixture","message":"private-fixture"}}`, "text_submit_http_503", "平台服务暂时不可用", "rejected"},
+		{"model", `{"success":false,"code":"PLATFORM_MODEL_UNAVAILABLE","message":"private-fixture"}`, "PLATFORM_MODEL_UNAVAILABLE", "所选模型当前不可用", "unknown"},
+		{"load", `{"error":{"code":"system_memory_overloaded","message":"private-fixture"}}`, "system_memory_overloaded", "平台当前繁忙", "unknown"},
+		{"unclassified", `{"error":{"code":"private-fixture","message":"private-fixture"}}`, "text_submit_http_503", "平台服务暂时不可用", "unknown"},
+		{"confirmed-no-execution", `{"success":false,"code":"PLATFORM_MODEL_UNAVAILABLE","message":"private-fixture"}`, "PLATFORM_MODEL_UNAVAILABLE", "所选模型当前不可用", "rejected"},
 		{"invalid-result", `{"error":{"code":"system_memory_overloaded"}}`, "text_response_invalid", "平台原响应没有可用内容", "submitted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newStudioFixture(t)
-			f.catalog = `{"success":true,"data":{"items":[{"model_name":"m","model_type":"text","invocation_status":"published_text","supported_protocols":["anthropic-messages"],"price":{"status":"available","version":"p1"}}]}}`
+			f.catalog = `{"success":true,"data":{"items":[{"model_name":"m","model_type":"text","invocation_status":"published_text","content":{"text_capability":{"context_window_tokens":128000,"max_output_tokens":16384,"max_images":0,"max_image_bytes":0}},"supported_protocols":["anthropic-messages"],"price":{"status":"available","version":"p1"}}]}}`
 			var requestID, fingerprint string
 			submits, reads := 0, 0
 			f.execution = func(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +210,9 @@ func TestStudioTextFailureWaitsForMatchingOriginalAndKeepsSafeReason(t *testing.
 					case 4:
 						receipt["version"] = "unrecognized.text.v2"
 					case 5:
+						if tc.wantOutcome == "rejected" {
+							receipt["failure"] = map[string]any{"code": tc.wantCode, "no_execution": true, "retry_allowed": false}
+						}
 						if tc.wantOutcome == "submitted" {
 							receipt["status"], receipt["ready"], receipt["response"] = "ready", true, json.RawMessage(`{"content":[]}`)
 						}

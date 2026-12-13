@@ -54,15 +54,15 @@ describe("workspace route loading", () => {
         expect((Page({}) as { type: unknown }).type).toBe(Loaded);
     });
 
-    test("keeps the creation page at root and preserves the create compatibility route", () => {
+    test("keeps Studio creation within the fixed product home and preserves the create route", () => {
         const router = source("../src/router.tsx");
         const navigation = source("../src/components/layout/workspace-sidebar-nav.tsx");
 
-        expect(router).toContain('{ path: "/", element: deferred(<CreatePage />) }');
+        expect(router).toContain('{ path: "/", element: <ProductHome product={appProduct}>{deferred(<CreatePage />)}</ProductHome> }');
         expect(router).toContain('{ path: "/create", element: deferred(<CreatePage />) }');
         expect(router).toContain("<RequireAuth allowAnonymous={isGuestWorkspacePath(pathname)}>");
         expect(router).toContain('{ path: "/assets", element: <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> }');
-        expect(router).toMatch(/path: "\/canvas\/:id",\s+element: \(\s+<RequireAuth>\s+<CanvasProjectPage \/>\s+<\/RequireAuth>\s+\),/);
+        expect(router).toMatch(/path: "\/canvas\/:id",\s+element: \(\s+<RequireAuth>\s+<SuiteCanvasGuard>\s+<CanvasProjectPage \/>\s+<\/SuiteCanvasGuard>\s+<\/RequireAuth>\s+\),/);
         expect(router).not.toContain('path: "/home"');
         expect(router).not.toContain("HomePage");
         expect(navigation).toContain('{ ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") }');
@@ -85,17 +85,22 @@ describe("workspace route loading", () => {
         expect(canvasCard).toContain("正在打开");
     });
 
-    test("keeps the drama studio views in-page and canvas-only state out of the global layout", () => {
+    test("keeps drama assets in-page, advanced panels in the workspace drawer, and canvas state isolated", () => {
         const detail = source("../src/pages/projects/detail.tsx");
         const layout = source("../src/layouts/user-layout.tsx");
         const canvas = source("../src/pages/canvas/index.tsx");
 
-        // 角色、待处理、设置都是制作台内的整页视图，不再用抽屉遮挡分镜。
+        // 已确认的短剧工作区保留资产主页面，高级设置与问题共用原工作区抽屉。
         for (const panel of ["CastPanel", "InboxPanel", "SettingsPanel"]) expect(detail).toContain(`<${panel}`);
-        expect(detail).not.toContain("AppDrawer");
+        expect(detail).toContain('view === "cast"');
+        expect(detail).toContain("<AppDrawer\n");
+        expect(detail).toContain('open={panel === "settings" || panel === "inbox"}');
+        expect(detail).toContain('title={panel === "settings" ? "全剧高级设置" : "待处理"}');
+        expect(detail).toContain("destroyOnHidden={false}");
+        expect(layout).not.toContain("AppDrawer");
         expect(layout).not.toContain("useCanvasUiStore");
         expect(layout).not.toContain("CanvasDeleteProjectsDialog");
-        expect(canvas).toContain("deleteDialogOpen ? <Suspense");
+        expect(canvas).toMatch(/deleteDialogOpen\s*\?\s*\(?\s*<Suspense/);
     });
 
     test("does not poll wallet balance from permanent workspace chrome", () => {

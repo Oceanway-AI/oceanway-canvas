@@ -11,7 +11,7 @@ import (
 )
 
 // The Studio baseline never replays the retired account and commercial migrations.
-const CurrentStudioSchemaVersion int64 = 102
+const CurrentStudioSchemaVersion int64 = 114
 
 var studioMigrations = []migration{
 	{version: 98, name: "studio_platform_identity", checksum: "sha256:studio-platform-identity-v98-20261118"},
@@ -19,6 +19,18 @@ var studioMigrations = []migration{
 	{version: 100, name: "studio_platform_commercial_fields", checksum: "sha256:studio-platform-commercial-fields-v100-20261118"},
 	{version: 101, name: "studio_material_binding_command", checksum: "sha256:studio-material-binding-command-v101-20261118"},
 	{version: 102, name: "studio_team_canvas_scope", checksum: "sha256:studio-team-canvas-scope-v102-20261123"},
+	{version: 103, name: "studio_native_workspaces", checksum: "sha256:studio-native-workspaces-v103-20261201"},
+	{version: 104, name: "studio_native_drama_features", checksum: "sha256:studio-native-drama-features-v104-20261202"},
+	{version: 105, name: "studio_drama_editor_commands", checksum: "sha256:studio-drama-editor-commands-v105-20261203"},
+	{version: 106, name: "studio_drama_duplicate_names", checksum: "sha256:studio-drama-duplicate-names-v106-20261204"},
+	{version: 107, name: "studio_suite_source_slots", checksum: "sha256:studio-suite-source-slots-v107-20261206"},
+	{version: 108, name: "studio_suite_main_canvas_handoff", checksum: "sha256:studio-suite-main-canvas-handoff-v108-20261206"},
+	{version: 109, name: "studio_suite_candidate_delivery", checksum: "sha256:studio-suite-candidate-delivery-v109-20261206"},
+	{version: 110, name: "shared_workspace_projects", checksum: "sha256:shared-workspace-projects-v110-20261207"},
+	{version: 111, name: "drama_episode_asset_preparation", checksum: "sha256:drama-episode-asset-preparation-v111-20261209"},
+	{version: 112, name: "drama_media_retry_policy", checksum: "sha256:drama-media-retry-policy-v112-20261209"},
+	{version: 113, name: "drama_step_execution", checksum: "sha256:drama-step-execution-v113-20261210"},
+	{version: 114, name: "drama_native_assets", checksum: "sha256:drama-native-assets-v114-20261211"},
 }
 
 var retiredStudioCommercialColumns = map[string][]string{
@@ -32,6 +44,10 @@ var retiredStudioCommercialColumns = map[string][]string{
 
 func StudioModels() []any {
 	return []any{
+		&model.SuiteAdoption{},
+		&model.SuiteCandidate{}, &model.SuiteOutbox{}, &model.SuiteInbox{},
+		&model.SuiteCanvasBinding{}, &model.SuiteHandoff{}, &model.SuiteEntryTicket{},
+		&model.DramaCommand{},
 		&model.CloudAgentExecution{},
 		&model.UploadReservation{},
 		&model.CloudAgentPiSession{},
@@ -73,6 +89,7 @@ func StudioModels() []any {
 		&model.CharacterVoiceBinding{},
 		&model.Project{},
 		&model.EcommerceProject{},
+		&model.EcommerceRound{},
 		&model.EcommerceKnowledgeSource{},
 		&model.EcommerceKnowledgeEntry{},
 		&model.EcommerceCreativeRecommendation{},
@@ -118,6 +135,7 @@ func StudioModels() []any {
 		&model.DramaTake{},
 		&model.DramaSegment{},
 		&model.DramaJob{},
+		&model.DramaSettingsPreset{},
 		&model.SkillCurationSetting{},
 		&model.SkillCurationCategory{},
 		&model.SkillCurationAssignment{},
@@ -205,6 +223,107 @@ func MigrateStudioSchema(db *gorm.DB) error {
 						return err
 					}
 				}
+				if status.Current < 103 {
+					if err := tx.AutoMigrate(&model.EcommerceProject{}, &model.EcommerceRound{}, &model.DramaEpisode{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[5]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 104 {
+					if err := tx.AutoMigrate(&model.DramaProduction{}, &model.DramaCast{}, &model.DramaEpisode{}, &model.DramaSegment{}, &model.DramaTake{}, &model.DramaJob{}, &model.DramaSettingsPreset{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[6]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 105 {
+					if err := tx.AutoMigrate(&model.DramaCommand{}, &model.DramaJob{}, &model.StudioExecution{}); err != nil {
+						return err
+					}
+					if !tx.Migrator().HasColumn(&model.ProjectUnit{}, "Revision") {
+						if err := tx.Migrator().AddColumn(&model.ProjectUnit{}, "Revision"); err != nil {
+							return err
+						}
+					}
+					if err := recordStudioMigration(tx, studioMigrations[7]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 106 {
+					if err := migrateStudioDramaDuplicateNames(tx); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[8]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 107 {
+					if err := tx.AutoMigrate(&model.DramaShot{}, &model.EcommerceProject{}, &model.SuiteAdoption{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[9]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 108 {
+					if err := tx.AutoMigrate(&model.SuiteCanvasBinding{}, &model.SuiteHandoff{}, &model.SuiteEntryTicket{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[10]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 109 {
+					if err := tx.AutoMigrate(&model.SuiteCandidate{}, &model.SuiteOutbox{}, &model.SuiteInbox{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[11]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 110 {
+					if err := migrateSharedWorkspaceProjects(tx); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[12]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 111 {
+					if err := tx.AutoMigrate(&model.DramaEpisode{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[13]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 112 {
+					if err := tx.AutoMigrate(&model.DramaJob{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[14]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 113 {
+					if err := migrateDramaStepExecution(tx); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[15]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 114 {
+					if err := migrateDramaNativeAssets(tx); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[16]); err != nil {
+						return err
+					}
+				}
 				return RequireStudioSchemaVersion(tx)
 			}
 		}
@@ -237,6 +356,60 @@ func MigrateStudioSchema(db *gorm.DB) error {
 		}
 		return nil
 	})
+}
+
+// Shared projects replace transport bindings. No test-only peer identities or
+// copied databases are backfilled: development fixtures are recreated explicitly.
+func migrateSharedWorkspaceProjects(db *gorm.DB) error {
+	for _, column := range []struct {
+		model any
+		field string
+	}{
+		{&model.Project{}, "PlatformWorkspaceID"},
+		{&model.Project{}, "HomeSite"},
+		{&model.Project{}, "MainCanvasID"},
+		{&model.Asset{}, "HomeSite"},
+		{&model.StudioMaterialAuthority{}, "Product"},
+		{&model.StudioMaterialReference{}, "Product"},
+		{&model.StudioMaterialUpload{}, "Product"},
+		{&model.Task{}, "PlatformProduct"},
+	} {
+		if !db.Migrator().HasColumn(column.model, column.field) {
+			if err := db.Migrator().AddColumn(column.model, column.field); err != nil {
+				return err
+			}
+		}
+	}
+	if db.Migrator().HasIndex(&model.Project{}, "idx_projects_unique_name") {
+		if err := db.Migrator().DropIndex(&model.Project{}, "idx_projects_unique_name"); err != nil {
+			return err
+		}
+	}
+	if err := db.AutoMigrate(&model.Project{}, &model.Asset{}); err != nil {
+		return err
+	}
+	// Ecommerce's shared header now lives only in projects. No duplicate values
+	// remain writable; test datasets are reset rather than copied into headers.
+	for _, column := range []string{"name", "status", "created_at", "updated_at"} {
+		if db.Migrator().HasColumn("ecommerce_projects", column) {
+			if err := db.Exec("ALTER TABLE ecommerce_projects DROP COLUMN " + column).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func migrateStudioDramaDuplicateNames(db *gorm.DB) error {
+	if !db.Migrator().HasIndex(&model.Project{}, "idx_projects_unique_name") {
+		if err := db.Migrator().CreateIndex(&model.Project{}, "idx_projects_unique_name"); err != nil {
+			return err
+		}
+	}
+	if db.Migrator().HasIndex(&model.Project{}, "idx_projects_user_name") {
+		return db.Exec("DROP INDEX idx_projects_user_name").Error
+	}
+	return nil
 }
 
 func recordStudioMigration(tx *gorm.DB, applied migration) error {

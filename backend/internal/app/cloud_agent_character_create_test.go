@@ -6,10 +6,22 @@ import (
 	"testing"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/platformintegration"
+	"yingce/backend/internal/repository"
 )
 
 func TestCloudAgentCreatesCharacterCardFromCanvasMedia(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
+	env := map[string]string{
+		"STUDIO_PLATFORM_PRODUCT": "drama", "STUDIO_PLATFORM_PRODUCT_KEY": "fixture",
+		"STUDIO_PLATFORM_ORIGIN": "https://platform.example", "STUDIO_PUBLIC_ORIGIN": "https://test.example",
+		"STUDIO_PLATFORM_SESSION_HOSTS": "test.example", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://test.example",
+	}
+	gateway, err := platformintegration.NewGatewayFromEnv(func(key string) string { return env[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := platformintegration.WithGateway(t.Context(), gateway)
 	doc := map[string]any{"nodes": []any{
 		map[string]any{"id": "portrait", "type": "image", "title": "李莫愁·定妆", "position": map[string]any{"x": 0.0, "y": 0.0}, "width": 300.0, "height": 400.0, "metadata": map[string]any{"storageKey": "resource:portrait-res"}},
 		map[string]any{"id": "voice", "type": "audio", "title": "李莫愁·音色", "position": map[string]any{"x": 0.0, "y": 500.0}, "width": 340.0, "height": 120.0, "metadata": map[string]any{"storageKey": "resource:voice-res"}},
@@ -46,7 +58,12 @@ func TestCloudAgentCreatesCharacterCardFromCanvasMedia(t *testing.T) {
 	}
 
 	recorder, recordedPreview := cloudAgentCaptureMutationPreview()
-	result, err := applyCloudAgentCharacterCreate(s.repo, "user", "agent-canvas", cloudAgentStoryboardCall(t, "canvas_create_character", "apply", args), policy, recorder)
+	var result any
+	err = s.repo.WithContext(ctx).Transaction(func(repo *repository.Repository) error {
+		var err error
+		result, err = applyCloudAgentCharacterCreate(repo, "user", "agent-canvas", cloudAgentStoryboardCall(t, "canvas_create_character", "apply", args), policy, recorder)
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,5 +115,22 @@ func TestCloudAgentCreatesCharacterCardFromCanvasMedia(t *testing.T) {
 	}
 	if !cloudAgentWrite("canvas_create_character") {
 		t.Fatal("character creation must go through the write approval path")
+	}
+	// All three creation entries must be visible through the site's default library.
+	if _, err := s.CreateCharacter(ctx, "user", CreateCharacterRequest{Name: "本站角色"}); err != nil {
+		t.Fatal(err)
+	}
+	project := model.Project{ID: "character-project", UserID: "user", HomeSite: "commerce", Name: "商品角色", Status: model.ProjectStatusActive}
+	if err := db.Create(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateProjectCharacter("user", project.ID, CreateProjectCharacterRequest{Name: "项目角色"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, total, err := s.repo.UserAssetsPage("user", 1, 20, repository.UserAssetPageFilter{HomeSite: "drama"}); err != nil || total != 2 {
+		t.Fatalf("Drama library must include direct and Agent characters: total=%d err=%v", total, err)
+	}
+	if _, total, err := s.repo.UserAssetsPage("user", 1, 20, repository.UserAssetPageFilter{HomeSite: "commerce"}); err != nil || total != 1 {
+		t.Fatalf("project character must retain its project's site: total=%d err=%v", total, err)
 	}
 }

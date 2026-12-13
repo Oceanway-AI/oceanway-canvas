@@ -48,6 +48,9 @@ func cloudAgentResolveCharacter(repo *repository.Repository, userID, projectID s
 		return nil, BadAuthRequest("角色卡版本不存在或不属于当前角色")
 	}
 	card, err := (&Service{repo: repo}).characterCardVersion(userID, version)
+	if policy == "current" {
+		card, err = (&Service{repo: repo}).characterCard(userID, asset)
+	}
 	if err != nil {
 		return nil, err
 	}

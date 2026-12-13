@@ -1,0 +1,228 @@
+/* Migrated from oceanway-drama 4bb1645/apps/web/components/asset-library-page.css. Only the CSS root scope is adapted. */
+.drama-original-workspace .pw-production[data-production-step="2"] {
+    background: #0b0b0f;
+    color: #ddd;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .production-main {
+    padding: 0 0 68px;
+    overflow-y: auto;
+    background: #0b0b0f;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .production-header {
+    background: #0b0b0f;
+    border-bottom: 0;
+    min-height: 64px;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .drama-preparation {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .drama-preparation:has(.preparation-progress) {
+    padding: 24px;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .asset-step-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    background: #191919;
+    padding: 0 40px;
+    border: 0;
+    font:
+        12px/1.5 Arial,
+        "PingFang SC",
+        sans-serif;
+    color: #888;
+}
+.drama-original-workspace .asset-step-footer > span {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.drama-original-workspace .asset-step-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+.drama-original-workspace .asset-step-actions > button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 22px;
+    border: 1px solid #ffffff0a;
+    background: #ffffff05;
+    color: #999;
+    padding: 0 16px;
+    height: 36px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.drama-original-workspace .asset-step-actions > button.asset-next-step {
+    background: #eee;
+    color: #222;
+    border-color: #eee;
+}
+.drama-original-workspace .asset-step-actions > button.asset-parse-entry {
+    background: #803dd0;
+    color: #fff;
+}
+.drama-original-workspace .asset-step-actions > button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.drama-original-workspace .asset-preparation-menu {
+    position: relative;
+}
+.drama-original-workspace .asset-preparation-menu > summary {
+    list-style: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 32px;
+    cursor: pointer;
+    color: #777;
+}
+.drama-original-workspace .asset-preparation-menu > summary::-webkit-details-marker {
+    display: none;
+}
+.drama-original-workspace .asset-preparation-menu > div {
+    position: absolute;
+    bottom: 42px;
+    right: 0;
+    min-width: 160px;
+    padding: 6px;
+    background: #29292d;
+    border: 1px solid #ffffff15;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px #0006;
+}
+.drama-original-workspace .asset-preparation-menu button {
+    display: block;
+    text-align: left;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #ccc;
+    font-size: 12px;
+    cursor: pointer;
+}
+.drama-original-workspace .asset-preparation-menu button:hover {
+    background: #ffffff0a;
+}
+.drama-original-workspace .asset-preparation-menu button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+@media (max-width: 800px) {
+    .drama-original-workspace .pw-production[data-production-step="2"] .asset-step-footer {
+        padding-inline: 16px;
+        gap: 12px;
+    }
+    .drama-original-workspace .asset-step-footer > span {
+        font-size: 10px;
+        line-height: 1.6;
+    }
+    .drama-original-workspace .asset-step-footer > span svg {
+        display: none;
+    }
+    .drama-original-workspace .asset-step-actions {
+        gap: 7px;
+    }
+    .drama-original-workspace .asset-step-actions > button {
+        padding-inline: 10px;
+    }
+    .drama-original-workspace .asset-step-actions > button svg {
+        display: none;
+    }
+}
+@media (max-width: 450px) {
+    .drama-original-workspace .asset-step-footer > span {
+        max-width: 150px;
+    }
+    .drama-original-workspace .asset-step-actions {
+        gap: 4px;
+    }
+}
+/* Override the Post host only inside the source-matched asset list. */
+.drama-original-workspace .pw-production[data-production-step="2"] .project-assets.is-asset-list {
+    padding: 20px 40px 28px;
+    animation: none;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .asset-type-tabs {
+    gap: 24px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    width: auto;
+    box-shadow: none;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .asset-type-tabs > button {
+    height: 40px;
+    padding: 8px 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #999;
+    font-size: 13px;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .asset-type-tabs > button.active {
+    background: transparent;
+    color: #eee;
+    border-color: #eee;
+    box-shadow: none;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .project-assets label:has(> input[aria-label="搜索资产"]) {
+    border-radius: 18px;
+    background: #ffffff05;
+    border-color: #ffffff0d;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .project-assets .drama-select.select {
+    height: 32px;
+    min-height: 32px;
+    border-radius: 18px;
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .project-assets .drama-select-trigger {
+    height: 32px;
+    min-height: 32px;
+    border-radius: 18px;
+    background: #ffffff08;
+    border: 1px solid #ffffff0a;
+    padding: 0 11px;
+    font-size: 12px;
+    gap: 5px;
+    color: #bbb;
+}
+@media (max-width: 1250px) {
+    .drama-original-workspace .pw-production[data-production-step="2"] .project-assets.is-asset-list {
+        padding-inline: 24px;
+    }
+}
+@media (max-width: 800px) {
+    .drama-original-workspace .pw-production[data-production-step="2"] .project-assets.is-asset-list {
+        padding: 16px;
+    }
+}
+@media (max-width: 430px) {
+    .drama-original-workspace .pw-production[data-production-step="2"] .project-assets {
+        padding: 12px;
+    }
+}
+.drama-original-workspace .pw-production[data-production-step="2"] .production-header {
+    height: 64px;
+    min-height: 64px;
+}

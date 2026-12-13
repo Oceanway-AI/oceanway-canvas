@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,17 +20,23 @@ import (
 // Login preparation never carries a product key or browser cookies.
 type Gateway struct {
 	Client         *platformclient.Client
+	product        string
 	origin         string
 	browserOrigin  string
 	publicOrigin   string
 	publicBasePath string
+	previewPort    string
 	hosts          []string
 	origins        []string
 	http           *http.Client
 }
 
 func NewGatewayFromEnv(getenv func(string) string) (*Gateway, error) {
-	client, err := NewFromEnv(getenv)
+	config, err := clientConfigFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	client, err := platformclient.NewClient(config)
 	if err != nil {
 		return nil, err
 	}
@@ -41,6 +49,13 @@ func NewGatewayFromEnv(getenv func(string) string) (*Gateway, error) {
 	origins := splitList(getenv("STUDIO_PLATFORM_ALLOWED_ORIGINS"))
 	if !contains(hosts, u.Host) || !contains(origins, publicOrigin) {
 		return nil, errors.New("Studio public origin must match its registered session host and origin")
+	}
+	previewPort := strings.TrimSpace(getenv("STUDIO_LOCAL_PREVIEW_PORT"))
+	if previewPort != "" {
+		n, err := strconv.ParseUint(previewPort, 10, 16)
+		if err != nil || n == 0 || strconv.FormatUint(n, 10) != previewPort {
+			return nil, errors.New("STUDIO_LOCAL_PREVIEW_PORT must be a TCP port number")
+		}
 	}
 	publicBasePath := strings.TrimSuffix(strings.TrimSpace(getenv("STUDIO_PUBLIC_BASE_PATH")), "/")
 	if publicBasePath != "" && !regexp.MustCompile(`^(/[A-Za-z0-9_-]+)+$`).MatchString(publicBasePath) {
@@ -56,16 +71,40 @@ func NewGatewayFromEnv(getenv func(string) string) (*Gateway, error) {
 			return nil, errors.New("STUDIO_PLATFORM_BROWSER_ORIGIN must be an exact HTTPS origin")
 		}
 	}
-	return &Gateway{Client: client, origin: origin, browserOrigin: browserOrigin, publicOrigin: publicOrigin, publicBasePath: publicBasePath,
+	return &Gateway{Client: client, product: config.Product, origin: origin, browserOrigin: browserOrigin, publicOrigin: publicOrigin, publicBasePath: publicBasePath, previewPort: previewPort,
 		hosts: hosts, origins: origins, http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 func (g *Gateway) PublicBasePath() string { return g.publicBasePath }
+func (g *Gateway) PublicURL() string      { return g.publicOrigin + g.publicBasePath }
+
+// Product is fixed with the SDK client at startup. Legacy in-process fixtures
+// that construct Gateway directly use the original Studio identity.
+func (g *Gateway) Product() string {
+	if g.product == "" {
+		return "studio"
+	}
+	return g.product
+}
 
 func (g *Gateway) Origin() string        { return g.origin }
 func (g *Gateway) BrowserOrigin() string { return g.browserOrigin }
 
+var ErrLocalPreviewLoginRequired = errors.New("authenticated sessions require the registered HTTPS preview")
+
 func (g *Gateway) ValidateInbound(r *http.Request) error {
+	// The loopback UI is anonymous. Its public reads never call the authenticated SDK.
+	if g.previewPort != "" && (r.Host == "127.0.0.1:"+g.previewPort || r.Host == "localhost:"+g.previewPort) {
+		peer, _, err := net.SplitHostPort(r.RemoteAddr)
+		origin := r.Header.Get("Origin")
+		if err != nil || !net.ParseIP(peer).IsLoopback() || (origin != "" && origin != "http://"+r.Host) {
+			return errors.New("invalid loopback preview request")
+		}
+		if r.Method == http.MethodGet && (r.URL.Path == "/api/public/appearance" || r.URL.Path == "/api/public/welcome") {
+			return nil
+		}
+		return ErrLocalPreviewLoginRequired
+	}
 	if !contains(g.hosts, r.Host) {
 		return errors.New("unregistered Studio host")
 	}

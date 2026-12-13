@@ -25,7 +25,7 @@ func (s *Service) StudioConsoleNavigation(ctx context.Context, session platformc
 	if s.studioPlatform == nil {
 		return "", nil, NewAppError(503, "Platform 尚未配置")
 	}
-	base := s.studioPlatform.PublicBasePath()
+	base := s.studioGateway(ctx).PublicBasePath()
 	local := strings.TrimPrefix(returnPath, base)
 	if base != "" && returnPath != base && !strings.HasPrefix(returnPath, base+"/") {
 		return "", nil, BadAuthRequest("返回页面无效")
@@ -61,7 +61,7 @@ func (s *Service) StudioConsoleNavigation(ctx context.Context, session platformc
 	if destination == "models" {
 		destination, section = "account", "&section=models"
 	}
-	result, err := s.studioPlatform.Client.ConsoleNavigation(ctx, session, account.Workspace, destination, returnPath)
+	result, err := s.studioGateway(ctx).Client.ConsoleNavigation(ctx, session, account.Workspace, destination, returnPath)
 	if response == nil {
 		response = &platformclient.Response{Header: make(http.Header)}
 	}

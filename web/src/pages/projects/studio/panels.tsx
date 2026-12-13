@@ -1,260 +1,520 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { App, Button, Checkbox, Input, InputNumber, Select, Switch } from "antd";
-import { AlertCircle, ArrowRight, Brush, CheckCheck, Clapperboard, Film, FolderOpen, Gem, Inbox, Lock, MapPinned, Maximize2, PauseCircle, RefreshCw, RotateCcw, ScrollText, Upload, UserRound, UsersRound, Cpu, PackageCheck, Play } from "lucide-react";
+import { useDramaApp } from "./feedback-center";
+import { DramaNativeAssetEditor } from "./native-asset-editor";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Checkbox, Input, InputNumber, Select, Switch } from "antd";
+import { BookCopy, Clapperboard, Film, Inbox, Lock, RefreshCw, Search, ScrollText, UserRound, UsersRound, Cpu, Play, Plus, Link2, Trash2 } from "lucide-react";
+import { dramaSettingsImpact } from "@/lib/drama/settings-impact";
+import { SettingsImpactObjects, useSavedSettingsImpact, type SettingsImpactLocation } from "./settings-impact";
 
-import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
-import { dramaChoiceKey, dramaVideoRatioIssue } from "@/lib/drama/model-choice";
+import { useDramaEditParticipant, useDramaLocalTransition } from "./edit-guard";
+import { useDramaLocalEdit } from "./local-edit-draft";
+import { useDramaActionPreview } from "./action-preview";
+import { readSavedDramaCastGeneration, savedDramaGenerationGuard } from "@/services/drama-generation-input";
+import { CastBatchGenerate } from "./cast-batch-generate";
+import { CastImpactList } from "./cast-impact-list";
+import type { DramaCastImpact } from "@/services/api/drama";
+import { useUserStore } from "@/stores/use-user-store";
+import { setDramaCastImage, updateDramaCast, updateDramaCastLook, updateDramaSettings, deleteDramaCastLook } from "@/services/drama-asset-edit";
+import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoRatioIssue, dramaVideoResolutionIssue } from "@/lib/drama/model-choice";
+import { groupDramaCasts, indexDramaCastGroups } from "@/lib/drama/cast-groups";
+import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
+import type { ThinkingRequest } from "@/lib/text-thinking";
 import {
     getDramaCastImpact,
+    listDramaCast,
     regenerateDramaCast,
-    regenerateDramaCasts,
-    setDramaCastImage,
-    updateDramaCast,
-    updateDramaSettings,
+    rebuildDramaCastImagePrompt,
+    type DramaAssetSettings,
     type DramaCapability,
     type DramaCast,
     type DramaCastKind,
     type DramaEpisodeMode,
     type DramaSettings,
-    type DramaInboxItem,
-    type DramaMediaMode,
-    type DramaReviewMode,
     type DramaSummary,
+    type DramaMediaMode,
+    type DramaModelChoice,
+    type DramaProductionView,
+    type DramaReviewMode,
+    type DramaSkillRef,
     type DramaTextThinking,
     type DramaVideoContinuity,
 } from "@/services/api/drama";
 
-import { aspectRatioValue, CAST_KIND_LABEL, EpisodeGroupField, MEDIA_MODE_LABEL, mediaBusy, MediaThumb, parseList, VIDEO_CONTINUITY_LABEL } from "../drama-shared";
+import { CAST_KIND_LABEL, EpisodeGroupField, formatCredits, MEDIA_MODE_LABEL, MediaThumb, mediaBusy, NovelDialogueField, parseList, REVIEW_LABEL, VIDEO_CONTINUITY_LABEL } from "../drama-shared";
 import { AssetSchemePicker } from "../asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "../drama-model-picker";
-import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "../step-settings";
+import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField, type DramaAssetResolutionField, type DramaStepSkills } from "../step-settings";
+import type { DramaSkillStep } from "../prompt-skill";
+import { DramaSoundField, WorldNotesField } from "../drama-shared";
 import { StoryboardRules } from "../storyboard-rules";
+import { progressFillStyle } from "@/lib/progress-fill";
 import { uploadResourceFile } from "@/services/api/resources";
-import { DramaTakeList } from "./take-list";
+import { AssetWorkspaceDetail, AssetWorkspaceGrid } from "./asset-workspace";
+import { CastAppearanceComposer, type CastMetadataRequest, type CastMetadataSection } from "./cast-appearance-composer";
+import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
 import { CastLibraryPicker } from "./cast-library-picker";
-import { CastVoiceField, CastVoicePreview } from "./cast-voice";
-import { CastLooks } from "./cast-looks";
-
-// 制作台的三个整页视图：设定（角色 / 道具 / 场景）、待处理、制作设置。都在主区域内展示，不使用抽屉遮挡。
+import { CastVoiceField } from "./cast-voice";
+import { CastLooks, CastLookCreateDialog } from "./cast-looks";
+import { CastImageFields, type CastImageFieldsValue } from "./cast-image-fields";
+import { CastCreateDialog } from "./cast-create-dialog";
+import { castCategories, CastCategoryInput } from "./cast-category";
+import { CastProjectImport } from "./cast-project-import";
+import { useDramaRunBudget } from "./run-budget";
+import { DramaSettingsSchemes } from "./settings-schemes";
+import type { DramaSettingsSnapshot } from "@/services/api/drama-settings-presets";
 
 // ===== 设定 =====
 
-const CAST_KIND_ICON: Record<DramaCastKind, ReactNode> = { character: <UserRound className="size-6 opacity-30" />, prop: <Gem className="size-6 opacity-30" />, scene: <MapPinned className="size-6 opacity-30" /> };
 const CAST_KINDS: DramaCastKind[] = ["character", "prop", "scene"];
-
 type CastFilter = "all" | "failed" | "busy" | "locked";
-
-/** 资产参考图统一横版 16:9；角色按参考图方案的画幅（内置方案均为 16:9）。图片完整显示不裁切，占位与成图同尺寸。 */
-const ASSET_IMAGE_RATIO = "16:9";
-
-function castRatio(kind: DramaCastKind, ratios: CastRatios) {
-    const ratio = (kind === "character" && ratios.character) || ASSET_IMAGE_RATIO;
-    const [width, height] = ratio.split(":").map(Number);
-    const orientation = width && height ? (width > height ? "is-wide" : width < height ? "is-tall" : "is-square") : "is-tall";
-    return { style: { "--drama-cast-ratio": aspectRatioValue(ratio) } as CSSProperties, orientation };
-}
-
 export type CastRatios = { character: string };
-
-const castImageLoading = <span className="drama-cast-media-state is-loading" role="status" aria-label="参考图加载中" />;
-const castImageFailed = (
-    <span className="drama-cast-media-state">
-        <AlertCircle className="size-3.5" />
-        图片加载失败
-    </span>
-);
 
 export function CastPanel({
     projectId,
+    productionRevision,
     cast,
     ratios,
     focusId,
-    retrying,
     assetsPending,
     releasing,
     onFocus,
-    onRetry,
+    onOpenAffected,
+    onOpenInbox,
     onChanged,
     onReleaseAssets,
     onOpenCanvas,
     canvasOpening,
+    detailTools,
+    onOpenModelSettings,
 }: {
     projectId: string;
+    productionRevision?: number;
     cast: DramaCast[];
     ratios: CastRatios;
     focusId: string;
-    retrying: boolean;
     assetsPending: boolean;
     releasing: boolean;
     onFocus: (id: string) => void;
-    onRetry: () => void;
+    onOpenAffected?: (item: DramaCastImpact["items"][number]) => void;
+    onOpenInbox: () => void;
     onChanged: () => void;
     onReleaseAssets: () => void;
     /** 把设定投送到精修画布（已投送则定位）。 */
     onOpenCanvas: (castId: string) => void;
     /** 正在打开画布的设定 ID。 */
     canvasOpening?: string;
+    detailTools?: ReactNode;
+    onOpenModelSettings?: () => void;
 }) {
+    const { message } = useDramaApp();
+    const transition = useDramaLocalTransition();
     const [kind, setKind] = useState<DramaCastKind>("character");
+    const [category, setCategory] = useState<string>();
     const [filter, setFilter] = useState<CastFilter>("all");
+    const [search, setSearch] = useState("");
+    const [showLooks, setShowLooks] = useState(true);
+    const [creating, setCreating] = useState(false);
+    const [importing, setImporting] = useState(false);
+    const [creatingLook, setCreatingLook] = useState<DramaCast>();
+    const [editorActions, setEditorActions] = useState<CastEditorActions>();
+    const [metadataRequest, setMetadataRequest] = useState<CastMetadataRequest>();
+    const [batchSelection, setBatchSelection] = useState<DramaCast[]>();
+    const groups = useMemo(() => groupDramaCasts(cast), [cast]);
+    const groupsByMember = useMemo(() => indexDramaCastGroups(groups), [groups]);
     const focused = cast.find((item) => item.id === focusId);
+    const activeKind = focused?.kind;
     useEffect(() => {
-        if (focused) setKind(focused.kind);
-    }, [focused]);
-    // 造型行（parentId 非空）不在顶层设定列表里单独成卡，而是归到所属角色的详情里。
-    const bases = cast.filter((item) => !item.parentId);
-    const ofKind = bases.filter((item) => item.kind === kind);
-    const failed = bases.filter((item) => item.imageStatus === "failed").length;
-    const count = (predicate: (item: DramaCast) => boolean) => ofKind.filter(predicate).length;
+        if (activeKind) setKind(activeKind);
+    }, [focusId, activeKind]);
+    const bases = groups.map((group) => group.primary);
+    const categories = castCategories(kind, bases);
+    const failed = cast.filter((item) => item.imageStatus === "failed").length;
+    const ofKind = bases.filter((item) => item.kind === kind && (category === undefined || (item.category || "") === category));
+    const group = (item: DramaCast) => groupsByMember.get(item.id)?.members || [item];
+    const matchesStatus = (item: DramaCast, state: CastFilter) => (state === "failed" ? item.imageStatus === "failed" : state === "busy" ? mediaBusy(item.imageStatus) : state === "locked" ? item.locked : true);
     const filters: Array<[CastFilter, string, number]> = [
         ["all", "全部", ofKind.length],
-        ["failed", "失败", count((item) => item.imageStatus === "failed")],
-        ["busy", "生成中", count((item) => mediaBusy(item.imageStatus))],
-        ["locked", "已锁定", count((item) => item.locked)],
+        ["failed", "失败", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "failed"))).length],
+        ["busy", "生成中", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "busy"))).length],
+        ["locked", "已锁定", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "locked"))).length],
     ];
-    const list = ofKind.filter((item) => {
-        if (filter === "failed") return item.imageStatus === "failed";
-        if (filter === "busy") return mediaBusy(item.imageStatus);
-        if (filter === "locked") return item.locked;
-        return true;
-    });
-    const active = focused && focused.kind === kind ? focused : list[0];
-    const kindRatio = castRatio(kind, ratios);
+    const query = search.trim().toLocaleLowerCase();
+    const list = ofKind.filter((item) => group(item).some((row) => matchesStatus(row, filter)) && (!query || group(item).some((row) => [row.name, row.lookName, ...parseList(row.aliasesJson)].some((value) => value?.toLocaleLowerCase().includes(query)))));
+    const focusedGroup = focused ? groupsByMember.get(focused.id) : undefined;
+    const currentLocation = useRef("");
+    currentLocation.current = JSON.stringify([projectId, focusedGroup?.id, focusId]);
+    const addLookRequest = useRef(0);
+    useEffect(
+        () => () => {
+            addLookRequest.current++;
+        },
+        [],
+    );
+    const select = (id: string) =>
+        void transition(() => {
+            setMetadataRequest(undefined);
+            onFocus(id);
+        });
+    const editMetadata = (item: DramaCast, section: CastMetadataSection) => {
+        const open = () => {
+            onFocus(item.id);
+            setMetadataRequest({ castId: item.id, section, sequence: Date.now() });
+        };
+        if (item.id === focusId) open();
+        else void transition(open);
+    };
+    const selectKind = (next: DramaCastKind) =>
+        void transition(() => {
+            setMetadataRequest(undefined);
+            setKind(next);
+            setCategory(undefined);
+            setFilter("all");
+            setSearch("");
+            onFocus(groups.find((item) => item.primary.kind === next)?.primary.id || "");
+        });
+    const addLook = () => {
+        const parentId = focusedGroup?.primary.id;
+        if (!parentId) return;
+        const location = currentLocation.current;
+        const request = ++addLookRequest.current;
+        void transition(() => {
+            void listDramaCast(projectId)
+                .then(({ cast: latest }) => {
+                    if (request !== addLookRequest.current || currentLocation.current !== location) return;
+                    const parent = latest.find((item) => item.id === parentId && item.kind === "character" && !item.parentId);
+                    if (!parent) throw new Error("当前角色已变化，请刷新资产");
+                    setCreatingLook(parent);
+                })
+                .catch((error) => message.error(error instanceof Error ? error.message : "读取角色失败"));
+        });
+    };
+    const generateSelection = (items: DramaCast[]) => {
+        const ids = new Set(items.map((item) => item.id));
+        const location = currentLocation.current;
+        const request = ++addLookRequest.current;
+        void transition(() => {
+            void listDramaCast(projectId)
+                .then(({ cast: latest }) => {
+                    if (request !== addLookRequest.current || currentLocation.current !== location) return;
+                    const selected = latest.filter((item) => ids.has(item.id));
+                    if (selected.length !== ids.size) throw new Error("所选形象已变化，请重新选择");
+                    setBatchSelection(selected);
+                })
+                .catch((error) => message.error(error instanceof Error ? error.message : "读取形象失败"));
+        });
+    };
     return (
-        <div className="drama-view drama-cast-layout">
-            <section className="drama-view-main">
-                <div className="drama-view-head">
-                    <div className="drama-tabs" role="tablist" aria-label="设定类型">
-                        {CAST_KINDS.map((value) => (
-                            <button key={value} type="button" role="tab" className="drama-tab" aria-selected={kind === value} onClick={() => setKind(value)}>
-                                {CAST_KIND_LABEL[value]}
-                                <span className="drama-tab-count">{bases.filter((item) => item.kind === value).length}</span>
-                            </button>
-                        ))}
-                    </div>
-                    <div className="drama-filters" role="group" aria-label="筛选">
-                        {filters.map(([key, label, value]) => (
-                            <button key={key} type="button" className={`drama-filter ${key === "failed" && value ? "is-alert" : ""}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                                {label}
-                                <b>{value}</b>
-                            </button>
-                        ))}
-                    </div>
-                    {failed ? (
-                        <Button className="!ml-auto" icon={<RotateCcw className="size-4" />} loading={retrying} onClick={onRetry}>
-                            重试失败的 {failed} 个
-                        </Button>
-                    ) : null}
-                </div>
-                <div className="drama-view-scroll thin-scrollbar">
-                    {assetsPending && cast.some((item) => item.imageStatus === "") ? (
-                        <div className="drama-banner is-ready is-flush">
-                            <Clapperboard className="size-5 shrink-0 text-[var(--workspace-accent)]" />
-                            <div className="drama-banner-text">
-                                <strong>参考图还没有生成</strong>
-                                <span>先核对角色、道具与场景的名称和外观描述，满意后再生成参考图；也可以在右侧单独生成某一个。参考图会随剧情段视频请求一起发送，保持人物和道具一致。</span>
-                            </div>
-                            <Button type="primary" icon={<Play className="size-4" />} loading={releasing} onClick={onReleaseAssets}>
-                                生成全部参考图
-                            </Button>
-                        </div>
-                    ) : null}
-                    <div className={`drama-cast-grid ${kindRatio.orientation}`}>
-                        {list.map((item) => (
-                            <div key={item.id} className="drama-cast-card" aria-current={item.id === active?.id}>
-                                <button type="button" className="block w-full text-left" aria-label={`编辑${item.name}`} onClick={() => onFocus(item.id)}>
-                                    <div className="drama-cast-card-media" style={kindRatio.style}>
-                                        {item.imageResourceId ? <MediaThumb resourceId={item.imageResourceId} alt={item.name} loading={castImageLoading} failed={castImageFailed} /> : null}
-                                        {!item.imageResourceId || mediaBusy(item.imageStatus) || item.imageStatus === "failed" || item.imageStatus === "" ? (
-                                            <div className={`drama-shot-placeholder ${mediaBusy(item.imageStatus) ? "is-busy" : ""}`}>
-                                                {item.imageStatus === "failed" ? (
-                                                    <span className="drama-cast-card-failed">
-                                                        <AlertCircle className="size-3.5" />
-                                                        生成失败
-                                                    </span>
-                                                ) : item.imageResourceId ? (
-                                                    "更新中…"
-                                                ) : (
-                                                    CAST_KIND_ICON[item.kind]
-                                                )}
-                                            </div>
-                                        ) : null}
-                                        {item.locked ? (
-                                            <span className="drama-shot-flags">
-                                                <span className="drama-flag is-lock">
-                                                    <Lock className="size-3" />
-                                                </span>
-                                            </span>
-                                        ) : null}
-                                    </div>
-                                    <div className="drama-cast-card-body">
-                                        <strong>{item.name}</strong>
-                                        <span>{item.role || parseList(item.aliasesJson).join("、") || item.description || "—"}</span>
-                                    </div>
+        <div className={`drama-asset-workspace project-assets${focused && focusedGroup ? "" : " is-asset-list"}`}>
+            {batchSelection && productionRevision !== undefined ? (
+                <CastBatchGenerate projectId={projectId} productionRevision={productionRevision} cast={batchSelection} restyleSegments title="生成所选形象" onClose={() => setBatchSelection(undefined)} onChanged={onChanged} />
+            ) : null}
+            {focused && focusedGroup ? (
+                <AssetWorkspaceDetail
+                    key={focusedGroup.id}
+                    projectId={projectId}
+                    cast={focused}
+                    group={focusedGroup}
+                    groups={groups}
+                    onSelect={select}
+                    onKind={selectKind}
+                    onAddLook={focusedGroup.primary.kind === "character" && !focusedGroup.primary.parentId && cast.filter((item) => item.parentId === focusedGroup.primary.id).length < 6 ? addLook : undefined}
+                    tools={detailTools}
+                    busy={editorActions?.castId === focused.id && editorActions.busy}
+                    actions={{
+                        ...(editorActions?.castId === focused.id ? { replaceImage: editorActions.replaceImage, pickImage: editorActions.pickImage } : {}),
+                        editAsset: () => editMetadata(focusedGroup.primary, "name"),
+                        editAppearance: editMetadata,
+                        openCanvas: (item) => onOpenCanvas(item.id),
+                        generateAppearances: productionRevision !== undefined ? generateSelection : undefined,
+                    }}
+                    ratio={focused.kind === "character" ? ratios.character : "16:9"}
+                    editor={
+                        <CastEditor
+                            key={focused.id}
+                            projectId={projectId}
+                            productionRevision={productionRevision}
+                            onOpenAffected={onOpenAffected}
+                            cast={focused}
+                            categories={castCategories(focused.kind, bases)}
+                            parent={focused.parentId ? cast.find((item) => item.id === focused.parentId) : undefined}
+                            looks={cast.filter((item) => item.parentId === focused.id)}
+                            onChanged={onChanged}
+                            onOpenCanvas={() => onOpenCanvas(focused.id)}
+                            canvasOpening={canvasOpening === focused.id}
+                            metadataRequest={metadataRequest}
+                            onRegisterActions={setEditorActions}
+                            onOpenModelSettings={onOpenModelSettings ? () => void transition(onOpenModelSettings) : undefined}
+                        />
+                    }
+                />
+            ) : (
+                <>
+                    <header className="drama-asset-library-head">
+                        <div className="asset-type-tabs" role="tablist" aria-label="设定类型">
+                            {(["character", "scene", "prop"] as const).map((value) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    role="tab"
+                                    className={kind === value ? "active" : ""}
+                                    aria-selected={kind === value}
+                                    onClick={() => {
+                                        setKind(value);
+                                        setCategory(undefined);
+                                        setFilter("all");
+                                        setSearch("");
+                                    }}
+                                >
+                                    {CAST_KIND_LABEL[value]}
+                                    <span className="drama-tab-count">{bases.filter((item) => item.kind === value).length}</span>
                                 </button>
-                                {item.kind === "character" ? (
-                                    <div className="px-2 pb-2">
-                                        <CastVoicePreview resourceId={item.voiceSampleResourceId} name={item.name} />
-                                    </div>
-                                ) : null}
-                            </div>
-                        ))}
-                    </div>
-                    {!list.length ? (
-                        <div className="drama-empty">
-                            <UserRound className="size-7" />
-                            <span>{ofKind.length ? "没有符合筛选的设定" : `作品圣经建立后，${CAST_KIND_LABEL[kind]}会出现在这里`}</span>
+                            ))}
                         </div>
-                    ) : null}
-                </div>
-            </section>
-            <aside className="drama-view-side thin-scrollbar">
-                {active ? (
-                    <CastEditor
-                        key={active.id}
-                        projectId={projectId}
-                        cast={active}
-                        looks={cast.filter((item) => item.parentId === active.id)}
-                        ratios={ratios}
-                        onChanged={onChanged}
-                        onOpenCanvas={() => onOpenCanvas(active.id)}
-                        canvasOpening={canvasOpening === active.id}
-                    />
-                ) : (
-                    <div className="drama-empty is-compact">
-                        <span>选择一个设定查看详情</span>
+                        <Input className="drama-asset-search" aria-label="搜索资产名称" placeholder="搜索资产名称" prefix={<Search className="size-4" />} value={search} onChange={(event) => setSearch(event.target.value)} allowClear />
+                        <div className="drama-asset-library-actions">
+                            <Button icon={<Link2 className="size-4" />} onClick={() => setImporting(true)}>
+                                关联素材
+                            </Button>
+                            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+                                新增{CAST_KIND_LABEL[kind]}
+                            </Button>
+                            {assetsPending && cast.some((item) => item.imageStatus === "" || item.imageStatus === "draft") ? (
+                                <Button type="primary" icon={<Play className="size-4" />} loading={releasing} onClick={onReleaseAssets}>
+                                    生成全部参考图
+                                </Button>
+                            ) : null}
+                        </div>
+                    </header>
+                    <div className="drama-asset-library-filters">
+                        <Select
+                            aria-label="筛选创作分类"
+                            showSearch
+                            optionFilterProp="label"
+                            className="drama-category-filter"
+                            allowClear
+                            placeholder="全部创作分类"
+                            value={category}
+                            onChange={setCategory}
+                            options={[{ value: "", label: "未分类" }, ...categories.map((name) => ({ value: name, label: name }))]}
+                        />
+                        <div className="drama-filters" role="group" aria-label="筛选">
+                            {filters.map(([key, label, count]) => (
+                                <button key={key} type="button" className={`drama-filter ${key === "failed" && count ? "is-alert" : ""}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                                    {label}
+                                    <b>{count}</b>
+                                </button>
+                            ))}
+                        </div>
+                        {kind === "character" ? (
+                            <label>
+                                <Switch size="small" checked={showLooks} onChange={setShowLooks} aria-label="展开全部造型" />
+                                展开造型
+                            </label>
+                        ) : null}
+                        {failed ? (
+                            <Button type="text" icon={<Inbox className="size-4" />} onClick={onOpenInbox}>
+                                失败原因 · {failed}
+                            </Button>
+                        ) : null}
                     </div>
-                )}
-            </aside>
+                    <div className="drama-asset-library-scroll thin-scrollbar">
+                        {list.length ? (
+                            <AssetWorkspaceGrid groups={list.map((item) => groupsByMember.get(item.id)!)} showLooks={showLooks} onSelect={select} />
+                        ) : (
+                            <div className="drama-empty">
+                                <UserRound className="size-7" />
+                                <span>{query || category !== undefined || filter !== "all" ? "没有符合筛选的设定" : `暂无${CAST_KIND_LABEL[kind]}`}</span>
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
+            {creating ? (
+                <CastCreateDialog
+                    projectId={projectId}
+                    initialKind={kind}
+                    initialCategory={category}
+                    cast={cast}
+                    onClose={() => setCreating(false)}
+                    onCreated={(item) => {
+                        setKind(item.kind);
+                        setCategory(undefined);
+                        setFilter("all");
+                        setSearch("");
+                        onFocus(item.id);
+                        onChanged();
+                    }}
+                />
+            ) : null}
+            {importing ? <CastProjectImport projectId={projectId} productionRevision={productionRevision} currentCast={cast} onClose={() => setImporting(false)} onImported={onChanged} /> : null}
+            {creatingLook ? (
+                <CastLookCreateDialog
+                    projectId={projectId}
+                    character={creatingLook}
+                    onClose={() => setCreatingLook(undefined)}
+                    onCreated={(look) => {
+                        setCreatingLook(undefined);
+                        onChanged();
+                        onFocus(look.id);
+                    }}
+                />
+            ) : null}
         </div>
     );
 }
 
-function CastEditor({ projectId, cast, looks, ratios, onChanged, onOpenCanvas, canvasOpening }: { projectId: string; cast: DramaCast; looks: DramaCast[]; ratios: CastRatios; onChanged: () => void; onOpenCanvas: () => void; canvasOpening: boolean }) {
-    const { message } = App.useApp();
-    const [previewing, setPreviewing] = useState(false);
-    const [name, setName] = useState(cast.name);
+export type CastEditorActions = { castId: string; busy: boolean; replaceImage: () => void; pickImage: () => void };
+
+export function CastEditor({
+    projectId,
+    productionRevision,
+    onOpenAffected,
+    cast,
+    categories,
+    parent,
+    looks,
+    onChanged,
+    onOpenCanvas,
+    canvasOpening,
+    metadataRequest,
+    onRegisterActions,
+    onOpenModelSettings,
+}: {
+    projectId: string;
+    productionRevision?: number;
+    onOpenAffected?: (item: DramaCastImpact["items"][number]) => void;
+    cast: DramaCast;
+    categories: string[];
+    parent?: DramaCast;
+    looks: DramaCast[];
+    onChanged: () => void;
+    onOpenCanvas: () => void;
+    canvasOpening: boolean;
+    metadataRequest?: CastMetadataRequest;
+    onRegisterActions: (actions: CastEditorActions | undefined) => void;
+    onOpenModelSettings?: () => void;
+}) {
+    const { message, modal } = useDramaApp();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const [baseline, setBaseline] = useState(cast);
+    const [nativeEditorOpen, setNativeEditorOpen] = useState(false);
+    const nativeTransition = useDramaLocalTransition();
+    const summary = useQuery({ ...dramaSummaryQuery(projectId), enabled: false }).data;
+    const [name, setName] = useState(cast.lookName || cast.name);
+    const [category, setCategory] = useState(cast.category || "");
     const [aliases, setAliases] = useState(parseList(cast.aliasesJson));
     const [appearance, setAppearance] = useState(cast.appearance);
+    const [description, setDescription] = useState(cast.description);
     const [voiceInstructions, setVoiceInstructions] = useState(cast.voiceInstructions);
+    const [imageFields, setImageFields] = useState<CastImageFieldsValue>({ imagePrompt: cast.imagePrompt || "", imageStyleId: cast.imageStyleId || "", imageStyleName: cast.imageStyleName || "", imageStylePrompt: cast.imageStylePrompt || "" });
+    const [promptTouched, setPromptTouched] = useState(false);
+    const [from, setFrom] = useState<number | null>(cast.lookFromChapter || null);
+    const [to, setTo] = useState<number | null>(cast.lookToChapter || null);
     const [restyle, setRestyle] = useState(true);
+    const isLook = Boolean(cast.parentId);
     const impactQuery = useQuery({ queryKey: dramaKeys.castImpact(projectId, cast.id), queryFn: ({ signal }) => getDramaCastImpact(projectId, cast.id, signal) });
-    const dirty = name !== cast.name || appearance !== cast.appearance || voiceInstructions !== cast.voiceInstructions || aliases.join("|") !== parseList(cast.aliasesJson).join("|");
-    const fields = { name, aliases, appearance, voiceInstructions };
+    const imageDirty = (["imagePrompt", "imageStyleId", "imageStyleName", "imageStylePrompt"] as const).some((key) => (imageFields[key] || "") !== (baseline[key] || ""));
+    const contentDirty =
+        imageDirty ||
+        name !== (baseline.lookName || baseline.name) ||
+        appearance !== baseline.appearance ||
+        (!isLook && description !== baseline.description) ||
+        voiceInstructions !== baseline.voiceInstructions ||
+        aliases.join("|") !== parseList(baseline.aliasesJson).join("|") ||
+        (isLook && ((from || 0) !== (baseline.lookFromChapter || 0) || (to || 0) !== (baseline.lookToChapter || 0)));
+    const categoryDirty = !isLook && category.trim() !== (baseline.category || "");
+    const dirty = contentDirty || categoryDirty;
+    const stale = dirty && cast.revision > baseline.revision;
+    const editKey = JSON.stringify({ projectId, castId: cast.id, name, category, aliases, appearance, description, voiceInstructions, imageFields, from, to, restyle });
+    const currentEditKey = useRef(editKey);
+    currentEditKey.current = editKey;
+    const localDraft = useDramaLocalEdit(
+        projectId,
+        `cast:${cast.id}`,
+        baseline,
+        { ...baseline, ...(isLook ? { lookName: name } : { name, category, description }), appearance, aliasesJson: JSON.stringify(aliases), voiceInstructions, ...imageFields, lookFromChapter: from || 0, lookToChapter: to || 0 },
+        dirty,
+        (saved) => {
+            if (saved.value.id !== cast.id || saved.baseline.id !== cast.id || typeof saved.value.appearance !== "string" || typeof saved.value.name !== "string" || typeof saved.baseline.revision !== "number") throw new Error("invalid draft");
+            adoptFields(saved.value);
+            setBaseline(saved.baseline);
+        },
+        { autoRestore: true },
+    );
+    const adoptFields = (value: DramaCast) => {
+        setBaseline(value);
+        setName(value.lookName || value.name);
+        setCategory(value.category || "");
+        setAliases(parseList(value.aliasesJson));
+        setAppearance(value.appearance);
+        setDescription(value.description);
+        setVoiceInstructions(value.voiceInstructions);
+        setImageFields({ imagePrompt: value.imagePrompt || "", imageStyleId: value.imageStyleId || "", imageStyleName: value.imageStyleName || "", imageStylePrompt: value.imageStylePrompt || "" });
+        setPromptTouched(false);
+        setFrom(value.lookFromChapter || null);
+        setTo(value.lookToChapter || null);
+    };
+    const pendingFieldsSave = useRef<Promise<DramaCast> | null>(null);
+    useEffect(() => {
+        if (!dirty && !pendingFieldsSave.current && cast.revision >= baseline.revision) adoptFields(cast);
+    }, [cast]);
+    const fields = {
+        ...(name !== (baseline.lookName || baseline.name) ? { name } : {}),
+        ...(aliases.join("|") !== parseList(baseline.aliasesJson).join("|") ? { aliases } : {}),
+        ...(appearance !== baseline.appearance ? { appearance } : {}),
+        ...(!isLook && description !== baseline.description ? { description } : {}),
+        ...(voiceInstructions !== baseline.voiceInstructions ? { voiceInstructions } : {}),
+        ...Object.fromEntries((["imagePrompt", "imageStyleId", "imageStyleName", "imageStylePrompt"] as const).filter((key) => (imageFields[key] || "") !== (baseline[key] || "")).map((key) => [key, imageFields[key] || ""])),
+        ...(categoryDirty ? { category: category.trim() } : {}),
+    };
+    const saveFields = () => {
+        if (pendingFieldsSave.current) return pendingFieldsSave.current;
+        if (stale) return Promise.reject(new Error("该设定已有新版本，已保留你的修改，请先核对"));
+        if (!name.trim() || (appearance !== baseline.appearance && !appearance.trim())) return Promise.reject(new Error("名称和外观描述不能为空"));
+        const savedKey = currentEditKey.current;
+        const request = isLook
+            ? updateDramaCastLook(projectId, cast.id, { lookName: name, appearance, ...imageFields, fromChapter: from || 0, toChapter: to || 0, restyleSegments: restyle, expectedRevision: baseline.revision }).then((result) => result.look)
+            : updateDramaCast(projectId, cast.id, { ...fields, expectedRevision: baseline.revision }).then((result) => result.cast);
+        const operation = request
+            .then((value) => {
+                if (currentEditKey.current !== savedKey) throw new Error("编辑内容已变化，本次未提交生成，当前修改仍保留");
+                adoptFields(value);
+                void localDraft.clear().catch(() => {});
+                return value;
+            })
+            .finally(() => {
+                pendingFieldsSave.current = null;
+            });
+        pendingFieldsSave.current = operation;
+        return operation;
+    };
     const save = useMutation({
-        mutationFn: () => updateDramaCast(projectId, cast.id, fields),
+        mutationFn: async () => {
+            await saveFields();
+        },
         onSuccess: () => {
             message.success("设定已保存");
             onChanged();
         },
         onError: (error) => message.error(error instanceof Error ? error.message : "保存失败"),
     });
-    const lock = useMutation({ mutationFn: (locked: boolean) => updateDramaCast(projectId, cast.id, { locked }), onSuccess: onChanged });
+    useDramaEditParticipant(`cast:${projectId}:${cast.id}`, {
+        changed: () => dirty || Boolean(pendingFieldsSave.current),
+        save: async () => {
+            await saveFields();
+        },
+        discard: () => {
+            adoptFields(cast);
+            void localDraft.clear().catch(() => {});
+        },
+        preserve: localDraft.preserve,
+    });
+    const lock = useMutation({ mutationFn: (locked: boolean) => updateDramaCast(projectId, cast.id, { locked, expectedRevision: cast.revision }), onSuccess: onChanged });
     const regenerate = useMutation({
         mutationFn: async () => {
-            if (dirty) await updateDramaCast(projectId, cast.id, fields);
+            if (dirty) await saveFields();
             return regenerateDramaCast(projectId, cast.id, restyle);
         },
         onSuccess: (result) => {
@@ -266,6 +526,7 @@ function CastEditor({ projectId, cast, looks, ratios, onChanged, onOpenCanvas, c
     // 上传或从素材库选的形象图直接成为参考图并锁定：不会被重新生成覆盖，剧情段视频按这张图生成。
     const fileRef = useRef<HTMLInputElement>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
+    const libraryRevision = useRef(cast.revision);
     const imageAdopted = (result: Awaited<ReturnType<typeof setDramaCastImage>>) => {
         if (result.unchanged) message.info("已在使用这张图");
         else message.success(result.affectedSegments ? `已替换并锁定形象；${result.affectedSegments} 个剧情段的视频需重新生成` : "已替换并锁定形象，之后的剧情段视频按这张图生成");
@@ -273,353 +534,270 @@ function CastEditor({ projectId, cast, looks, ratios, onChanged, onOpenCanvas, c
     };
     const upload = useMutation({
         mutationFn: async (file: File) => {
+            const expectedRevision = cast.revision;
             const resource = await uploadResourceFile(file, "image", { fileName: file.name });
-            return setDramaCastImage(projectId, cast.id, resource.id, restyle);
+            return setDramaCastImage(projectId, cast.id, resource.id, restyle, undefined, { expectedRevision });
         },
         onSuccess: imageAdopted,
         onError: (error) => message.error(error instanceof Error ? error.message : "上传失败"),
     });
     // 素材库选图的失败由选择弹窗内联显示，这里只处理成功。
-    const adoptLibraryImage = async (resourceId: string) => imageAdopted(await setDramaCastImage(projectId, cast.id, resourceId, restyle));
+    const adoptLibraryImage = async (resourceId: string) => imageAdopted(await setDramaCastImage(projectId, cast.id, resourceId, restyle, undefined, { expectedRevision: libraryRevision.current }));
     const impact = impactQuery.data;
-    const isCharacter = cast.kind === "character";
-    const kindLabel = CAST_KIND_LABEL[cast.kind];
+    const isCharacter = cast.kind === "character" && !isLook;
+    const kindLabel = isLook ? "造型" : CAST_KIND_LABEL[cast.kind];
+    const busy = save.isPending || regenerate.isPending || upload.isPending || mediaBusy(cast.imageStatus);
+    const changingAsset = save.isPending || regenerate.isPending || upload.isPending;
+    useEffect(() => {
+        onRegisterActions({
+            castId: cast.id,
+            busy: changingAsset,
+            replaceImage: () => fileRef.current?.click(),
+            pickImage: () => {
+                libraryRevision.current = cast.revision;
+                setLibraryOpen(true);
+            },
+        });
+        return () => onRegisterActions(undefined);
+    }, [cast.id, cast.revision, changingAsset, onRegisterActions]);
+    const promptPreview = useQuery({
+        queryKey: ["drama-cast-image-prompt", projectId, cast.id, cast.revision, appearance, imageFields.imageStyleId, imageFields.imageStyleName, imageFields.imageStylePrompt],
+        queryFn: () =>
+            rebuildDramaCastImagePrompt(projectId, cast.id, {
+                ...(appearance.trim() && appearance !== cast.appearance ? { appearance } : {}),
+                imageStyleId: imageFields.imageStyleId || "",
+                imageStyleName: imageFields.imageStyleName || "",
+                imageStylePrompt: imageFields.imageStylePrompt || "",
+            }),
+        enabled: !imageFields.imagePrompt?.trim(),
+        staleTime: Infinity,
+        retry: false,
+    });
+    const visiblePrompt = imageFields.imagePrompt || (!promptTouched ? promptPreview.data?.imagePrompt : "") || "";
+    const modelOverride = summary?.production.settings.models[cast.kind === "character" ? "characterImage" : cast.kind === "scene" ? "sceneImage" : "propImage"];
+    const imageModel = dramaChoiceKey(modelOverride) ? modelOverride : summary?.production.settings.models.image;
+    const imageRatio = cast.kind === "character" ? summary?.production.settings.assets?.characterRatio || "16:9" : "16:9";
+    const imageResolution = summary?.production.settings.assets?.[cast.kind === "character" ? "resolution" : cast.kind === "scene" ? "sceneResolution" : "propResolution"];
+    const parentReady = !isLook || (parent?.imageStatus === "ready" && Boolean(parent.imageResourceId));
+    const action = useDramaActionPreview(
+        projectId,
+        `cast:${cast.id}`,
+        platformIdentity && productionRevision !== undefined && !dirty && !cast.locked && parentReady
+            ? { operation: "cast.regenerate", target: { castId: cast.id }, input: { onlySelected: true, restyleSegments: restyle }, expectedProductionRevision: productionRevision, expectedRevision: cast.revision, dispatchPolicy: "selected_only" }
+            : null,
+        onChanged,
+    );
+    const generate = async () => {
+        try {
+            if (platformIdentity) {
+                if (dirty || pendingFieldsSave.current) {
+                    const { assertCurrent, acceptSaved } = savedDramaGenerationGuard(() => currentEditKey.current);
+                    await action.execute({
+                        assertCurrent,
+                        prepare: async () => {
+                            const saved = await saveFields();
+                            acceptSaved(
+                                JSON.stringify({
+                                    projectId,
+                                    castId: cast.id,
+                                    name: saved.lookName || saved.name,
+                                    category: saved.category || "",
+                                    aliases: parseList(saved.aliasesJson),
+                                    appearance: saved.appearance,
+                                    description: saved.description,
+                                    voiceInstructions: saved.voiceInstructions,
+                                    imageFields: { imagePrompt: saved.imagePrompt || "", imageStyleId: saved.imageStyleId || "", imageStyleName: saved.imageStyleName || "", imageStylePrompt: saved.imageStylePrompt || "" },
+                                    from: saved.lookFromChapter || null,
+                                    to: saved.lookToChapter || null,
+                                    restyle,
+                                }),
+                            );
+                            onChanged();
+                            return readSavedDramaCastGeneration(projectId, saved.id, saved.revision, restyle, assertCurrent);
+                        },
+                    });
+                } else await action.execute();
+                message.success("本资产参考图已受理");
+            } else regenerate.mutate();
+        } catch (reason) {
+            message.error(reason instanceof Error ? reason.message : "提交失败");
+        }
+    };
     return (
-        <div className="drama-editor">
-            <div className="drama-cast-hero" style={castRatio(cast.kind, ratios).style}>
-                {cast.imageResourceId ? <MediaThumb resourceId={cast.imageResourceId} alt={cast.name} loading={castImageLoading} failed={castImageFailed} /> : null}
-                {cast.imageResourceId ? (
-                    <button type="button" className="drama-cast-hero-zoom" aria-label={`放大查看${cast.name}的参考图`} title="点击放大查看" onClick={() => setPreviewing(true)}>
-                        <span className="drama-cast-hero-zoom-hint" aria-hidden="true">
-                            <Maximize2 className="size-3.5" />
+        <>
+            <CastAppearanceComposer
+                castId={cast.id}
+                prompt={visiblePrompt}
+                onPromptChange={(value) => {
+                    setPromptTouched(true);
+                    setImageFields((current) => ({ ...current, imagePrompt: value }));
+                }}
+                disabled={busy}
+                metadataRequest={metadataRequest}
+                reference={
+                    parent?.imageResourceId ? (
+                        <span className="drama-composer-reference">
+                            <span>主形象</span>
+                            <MediaThumb resourceId={parent.imageResourceId} alt={parent.name} />
                         </span>
-                    </button>
-                ) : null}
-                {!cast.imageResourceId || mediaBusy(cast.imageStatus) || cast.imageStatus === "failed" ? (
-                    <div className={`drama-shot-placeholder ${mediaBusy(cast.imageStatus) ? "is-busy" : ""}`}>
-                        {cast.imageStatus === "failed" ? (
-                            <span className="drama-cast-card-failed">
-                                <AlertCircle className="size-4" />
-                                参考图生成失败
-                            </span>
-                        ) : mediaBusy(cast.imageStatus) ? (
-                            "参考图生成中…"
-                        ) : (
-                            "尚未生成参考图：确认描述后点下方生成，或上传已有的形象图"
-                        )}
-                    </div>
-                ) : null}
-            </div>
-            <div className="drama-editor-row">
-                <span className="drama-eyebrow">{kindLabel}设定</span>
-                <label className="drama-switch-label">
-                    <Lock className="size-3.5" />
-                    锁定形象
-                    <Switch size="small" checked={cast.locked} loading={lock.isPending} onChange={(checked) => lock.mutate(checked)} />
-                </label>
-            </div>
-            <Field label="名称">
-                <Input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} aria-label="名称" />
-            </Field>
-            {isCharacter ? (
-                <Field label="别名与称呼" hint="剧本里这些称呼都会归到此角色">
-                    <Select mode="tags" className="w-full" value={aliases} onChange={setAliases} tokenSeparators={[",", "，", "、"]} placeholder="输入后回车" open={false} suffixIcon={null} aria-label="别名与称呼" />
-                </Field>
-            ) : null}
-            <Field label={APPEARANCE_LABEL[cast.kind]} hint="用于参考图与剧情段视频提示词">
-                <Input.TextArea value={appearance} autoSize={{ minRows: 4, maxRows: 10 }} onChange={(event) => setAppearance(event.target.value)} aria-label={APPEARANCE_LABEL[cast.kind]} />
-            </Field>
-            {isCharacter ? (
-                <Field label="声线" hint="写进视频提示词，由视频模型生成对白">
-                    <Input value={voiceInstructions} placeholder="少年音，坚毅，语速偏快" onChange={(event) => setVoiceInstructions(event.target.value)} aria-label="声线" />
-                </Field>
-            ) : null}
-            {isCharacter ? (
-                <Field label="声音样本" hint="支持参考音频的视频模型会在该角色开口的剧情段带上这段声音">
-                    <CastVoiceField projectId={projectId} cast={cast} restyle={restyle} onChanged={onChanged} />
-                </Field>
-            ) : null}
-            {isCharacter ? <CastLooks projectId={projectId} character={cast} looks={looks} restyle={restyle} onChanged={onChanged} /> : null}
-            <div className="drama-editor-impact">
-                <Checkbox checked={restyle} onChange={(event) => setRestyle(event.target.checked)}>
-                    让引用它的剧情段视频重新生成
-                </Checkbox>
-                {impact ? (
-                    <span>
-                        {impact.episodes} 集 · {impact.segments} 段
-                    </span>
-                ) : null}
-            </div>
-            <div className="drama-editor-actions">
-                <Button disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
-                    保存设定
-                </Button>
-                <Button icon={<Upload className="size-4" />} loading={upload.isPending} onClick={() => fileRef.current?.click()}>
-                    上传形象图
-                </Button>
-                <Button className="drama-editor-wide" icon={<FolderOpen className="size-4" />} onClick={() => setLibraryOpen(true)}>
-                    从素材库选择
-                </Button>
-                {libraryOpen ? <CastLibraryPicker open={libraryOpen} cast={cast} onClose={() => setLibraryOpen(false)} onPick={adoptLibraryImage} /> : null}
-                <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    aria-label={`上传${cast.name}的形象图`}
-                    onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (!file) return;
-                        if (!file.type.startsWith("image/")) {
-                            message.warning("请选择 PNG、JPG 或 WebP 图片");
-                            return;
-                        }
-                        if (file.size > 20 * 1024 * 1024) {
-                            message.warning("图片不超过 20MB");
-                            return;
-                        }
-                        upload.mutate(file);
-                    }}
-                />
-                <Button type="primary" className="drama-editor-wide" icon={<RefreshCw className="size-4" />} disabled={cast.locked || mediaBusy(cast.imageStatus)} loading={regenerate.isPending} onClick={() => regenerate.mutate()}>
-                    {cast.imageResourceId ? (dirty ? "保存并重新生成" : "重新生成") : dirty ? "保存并生成参考图" : "生成参考图"}
-                </Button>
-                <Button className="drama-editor-wide" icon={<Brush className="size-4" />} loading={canvasOpening} onClick={onOpenCanvas}>
-                    在画布中精修
-                </Button>
-            </div>
-            <p className="drama-editor-note">旧版本保留在版本记录中；锁定后参考图不会被重新生成。上传或从画布采用的形象图会自动锁定，生成剧情段视频时随请求发送，并要求外貌、发型与服装以它为准。</p>
-            <DramaTakeList projectId={projectId} ownerId={cast.id} kind="cast" />
-            {previewing && cast.imageResourceId ? <CanvasImagePreview storageKey={`resource:${cast.imageResourceId}`} alt={`${cast.name} · ${kindLabel}参考图`} onClose={() => setPreviewing(false)} /> : null}
-        </div>
+                    ) : undefined
+                }
+                modelLabel={imageModel?.label || imageModel?.modelKey || imageModel?.logicalModelId || "图片模型"}
+                ratio={imageRatio}
+                resolution={imageResolution}
+                onModelSettings={onOpenModelSettings}
+                onSave={() => save.mutate()}
+                canSave={dirty && !stale && !busy && Boolean(name.trim()) && (appearance === baseline.appearance || Boolean(appearance.trim()))}
+                saving={save.isPending}
+                onGenerate={() => void generate()}
+                canGenerate={!cast.locked && !stale && !busy && parentReady && Boolean(name.trim()) && Boolean(visiblePrompt.trim() || appearance.trim() || cast.description.trim()) && (!platformIdentity || (dirty ? action.canPrepare : action.canExecute))}
+                generating={regenerate.isPending || action.busy}
+                generateLabel={cast.imageResourceId ? "重新生成" : "生成参考图"}
+                generateReason={!parentReady ? "请先生成或上传角色本体图" : cast.locked ? "形象已锁定，可在形象资料中解除" : undefined}
+                onOpenCanvas={onOpenCanvas}
+                canvasOpening={canvasOpening}
+                notice={
+                    <>
+                        {localDraft.notice}
+                        {stale ? (
+                            <div role="alert" className="drama-sg-note is-error">
+                                <p>该设定已有新版本，当前输入尚未覆盖。</p>
+                                <Button size="small" onClick={() => setBaseline(cast)}>
+                                    保留修改，基于当前版本核对
+                                </Button>
+                                <Button size="small" onClick={() => adoptFields(cast)}>
+                                    载入当前版本
+                                </Button>
+                            </div>
+                        ) : null}
+                        {platformIdentity ? action.notice : null}
+                    </>
+                }
+                metadata={
+                    <>
+                        <div className="drama-editor-row">
+                            <span className="drama-eyebrow">{kindLabel}设定</span>
+                            <label className="drama-switch-label">
+                                <Lock className="size-3.5" />
+                                锁定形象
+                                <Switch size="small" checked={cast.locked} loading={lock.isPending} onChange={(checked) => lock.mutate(checked)} />
+                            </label>
+                        </div>
+                        {isLook ? <p className="drama-editor-note">所属角色：{parent?.name || cast.name}</p> : null}
+                        <Button onClick={() => void nativeTransition(() => setNativeEditorOpen(true))}>编辑资产资料与素材</Button>
+                        <details className="drama-asset-advanced">
+                            <summary>当前资产高级设置{imageDirty || voiceInstructions !== baseline.voiceInstructions ? " · 有修改" : ""}</summary>
+                            <div className="drama-asset-advanced-fields">
+                                {isLook ? (
+                                    parent?.category && <p className="drama-editor-note">创作分类 · {parent.category}（随角色）</p>
+                                ) : (
+                                    <Field label="创作分类">
+                                        <CastCategoryInput values={categories} value={category} disabled={busy} onChange={setCategory} />
+                                    </Field>
+                                )}
+                                {isCharacter ? (
+                                    <Field label="别名与称呼" hint="剧本里这些称呼都会归到此角色">
+                                        <Select mode="tags" className="w-full" value={aliases} onChange={setAliases} tokenSeparators={[",", "，", "、"]} placeholder="输入后回车" open={false} suffixIcon={null} aria-label="别名与称呼" />
+                                    </Field>
+                                ) : null}
+                                <div className="drama-editor-impact">
+                                    <Checkbox checked={restyle} onChange={(event) => setRestyle(event.target.checked)}>
+                                        将引用它的已有视频标记为待更新
+                                    </Checkbox>
+                                    {impact ? (
+                                        <span>
+                                            {impact.episodes} 集 · {impact.segments} 段
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <CastImpactList projectId={projectId} castId={cast.id} onOpen={onOpenAffected} />
+
+                                <CastImageFields hidePrompt projectId={projectId} castId={cast.id} appearance={appearance} value={imageFields} disabled={busy} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
+                                {isLook ? (
+                                    <Field label="默认适用章节" hint="留空表示不限，按本季原著章节设置">
+                                        <div className="drama-look-form-range">
+                                            <InputNumber aria-label="造型起始章" min={0} precision={0} value={from} placeholder="起始章" disabled={busy} onChange={setFrom} />
+                                            <span>至</span>
+                                            <InputNumber aria-label="造型结束章" min={0} precision={0} value={to} placeholder="结束章" disabled={busy} onChange={setTo} />
+                                        </div>
+                                    </Field>
+                                ) : null}
+                                {isCharacter ? (
+                                    <Field label="声线" hint="写进视频提示词，由视频模型生成对白">
+                                        <Input value={voiceInstructions} placeholder="少年音，坚毅，语速偏快" onChange={(event) => setVoiceInstructions(event.target.value)} aria-label="声线" />
+                                    </Field>
+                                ) : null}
+                                {isCharacter ? (
+                                    <Field label="声音样本" hint="支持参考音频的视频模型会在该角色开口的剧情段带上这段声音">
+                                        <CastVoiceField projectId={projectId} cast={cast} restyle={restyle} onChanged={onChanged} />
+                                    </Field>
+                                ) : null}
+                                {isCharacter ? <CastLooks projectId={projectId} productionRevision={productionRevision} character={cast} looks={looks} restyle={restyle} onChanged={onChanged} /> : null}
+                            </div>
+                        </details>
+                        {isLook ? (
+                            <Button
+                                danger
+                                className="drama-editor-wide"
+                                icon={<Trash2 className="size-4" />}
+                                disabled={busy}
+                                onClick={() =>
+                                    modal.confirm({
+                                        title: `删除造型「${cast.lookName}」？`,
+                                        content: "引用这套造型的镜头将回到角色基础造型。",
+                                        okText: "删除造型",
+                                        cancelText: "取消",
+                                        onOk: async () => {
+                                            await deleteDramaCastLook(projectId, cast.id, restyle, { expectedRevision: cast.revision, parentRevision: parent?.revision });
+                                            onChanged();
+                                        },
+                                    })
+                                }
+                            >
+                                删除造型
+                            </Button>
+                        ) : null}
+                    </>
+                }
+            />
+            {nativeEditorOpen ? <DramaNativeAssetEditor cast={cast} allCast={[...(parent ? [parent] : []), cast, ...looks]} onClose={() => setNativeEditorOpen(false)} onChanged={onChanged} /> : null}
+            {libraryOpen ? <CastLibraryPicker open={libraryOpen} cast={cast} onClose={() => setLibraryOpen(false)} onPick={adoptLibraryImage} /> : null}
+            <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                aria-label={`上传${cast.name}的形象图`}
+                onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    if (!file.type.startsWith("image/")) {
+                        message.warning("请选择 PNG、JPG 或 WebP 图片");
+                        return;
+                    }
+                    if (file.size > 20 * 1024 * 1024) {
+                        message.warning("图片不超过 20MB");
+                        return;
+                    }
+                    upload.mutate(file);
+                }}
+            />
+        </>
     );
 }
 
 const APPEARANCE_LABEL: Record<DramaCastKind, string> = { character: "外貌描述", prop: "外形描述", scene: "环境描述" };
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({ label, hint, children, className = "" }: { label: string; hint?: string; children: ReactNode; className?: string }) {
     return (
-        <div className="drama-field">
+        <div className={`drama-field ${className}`}>
             <div className="drama-field-label">
                 <span>{label}</span>
                 {hint ? <small>{hint}</small> : null}
             </div>
             {children}
         </div>
-    );
-}
-
-// ===== 待处理 =====
-
-type InboxGroup = {
-    key: string;
-    kind: DramaInboxItem["kind"];
-    severity: DramaInboxItem["severity"];
-    title: string;
-    reason: string;
-    items: DramaInboxItem[];
-};
-
-const KIND_ORDER: DramaInboxItem["kind"][] = ["paused", "media_ready", "review", "episode_error", "cast_failed", "segment_failed"];
-const MEDIA_LABEL: Record<NonNullable<DramaInboxItem["media"]>, string> = { prompt: "提示词", video: "视频" };
-
-/** 同类、同原因的问题折叠成一组：12 个角色同样的失败只占一张卡。 */
-function groupInbox(items: DramaInboxItem[]): InboxGroup[] {
-    const groups = new Map<string, InboxGroup>();
-    for (const item of items) {
-        const reason = item.kind === "review" ? "" : item.detail;
-        const key = [item.kind, item.castKind || "", item.media || "", reason].join("|");
-        const group = groups.get(key);
-        if (group) group.items.push(item);
-        else groups.set(key, { key, kind: item.kind, severity: item.severity, title: "", reason, items: [item] });
-    }
-    for (const group of groups.values()) {
-        const count = group.items.length;
-        const first = group.items[0];
-        if (group.kind === "paused") group.title = "制作已暂停";
-        else if (group.kind === "media_ready") group.title = first.title;
-        else if (group.kind === "review") group.title = count > 1 ? `${count} 集视频提示词等待审阅` : first.title;
-        else if (group.kind === "episode_error") group.title = count > 1 ? `${count} 集改编遇到问题` : first.title;
-        else if (group.kind === "cast_failed") group.title = `${count} 个${CAST_KIND_LABEL[first.castKind || "character"]}参考图生成失败`;
-        else group.title = `${count} 个剧情段${MEDIA_LABEL[first.media || "video"]}生成失败`;
-    }
-    return [...groups.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.items.length - a.items.length);
-}
-
-const GROUP_ICON: Record<DramaInboxItem["kind"], ReactNode> = {
-    paused: <PauseCircle className="size-[18px]" />,
-    media_ready: <PackageCheck className="size-[18px]" />,
-    review: <CheckCheck className="size-[18px]" />,
-    episode_error: <ScrollText className="size-[18px]" />,
-    cast_failed: <UserRound className="size-[18px]" />,
-    segment_failed: <Film className="size-[18px]" />,
-};
-
-const MEDIA_ICON: Record<NonNullable<DramaInboxItem["media"]>, ReactNode> = {
-    prompt: <ScrollText className="size-3" />,
-    video: <Film className="size-3" />,
-};
-
-const CHIP_LIMIT = 24;
-
-export function InboxPanel({
-    items,
-    castById,
-    retrying,
-    retryingGroup,
-    releasing,
-    onRetryAll,
-    onRetryGroup,
-    onOpen,
-    onOpenSettings,
-    onReleaseAll,
-}: {
-    items: DramaInboxItem[];
-    castById: Map<string, DramaCast>;
-    retrying: boolean;
-    retryingGroup: string;
-    onRetryAll: () => void;
-    onRetryGroup: (key: string, items: DramaInboxItem[]) => void;
-    onOpen: (item: DramaInboxItem) => void;
-    onOpenSettings: () => void;
-    releasing: boolean;
-    onReleaseAll: () => void;
-}) {
-    const groups = useMemo(() => groupInbox(items), [items]);
-    const failures = items.filter((item) => item.severity === "error").length;
-    const reviews = items.filter((item) => item.kind === "review").length;
-    return (
-        <div className="drama-view">
-            <section className="drama-view-main">
-                <div className="drama-view-head">
-                    <h2 className="drama-view-title">待处理</h2>
-                    {items.length ? (
-                        <div className="drama-inbox-summary">
-                            {failures ? (
-                                <span className="is-err">
-                                    <AlertCircle className="size-3.5" />
-                                    {failures} 项失败
-                                </span>
-                            ) : null}
-                            {reviews ? (
-                                <span className="is-info">
-                                    <CheckCheck className="size-3.5" />
-                                    {reviews} 集待审阅
-                                </span>
-                            ) : null}
-                            <span>共 {groups.length} 类</span>
-                        </div>
-                    ) : null}
-                    {failures ? (
-                        <Button className="!ml-auto" icon={<RotateCcw className="size-4" />} loading={retrying} onClick={onRetryAll}>
-                            全部重试
-                        </Button>
-                    ) : null}
-                </div>
-                <div className="drama-view-scroll thin-scrollbar">
-                    {groups.length ? (
-                        <div className="drama-inbox">
-                            {groups.map((group) => {
-                                const retryable = group.kind === "cast_failed" || group.kind === "segment_failed";
-                                return (
-                                    <article key={group.key} className={`drama-inbox-card is-${group.severity}`}>
-                                        <header className="drama-inbox-card-head">
-                                            <span className={`drama-inbox-icon is-${group.severity}`}>{GROUP_ICON[group.kind]}</span>
-                                            <div className="min-w-0 flex-1">
-                                                <h3>{group.title}</h3>
-                                                {group.kind === "review" ? (
-                                                    <p>核对各段视频提示词与参考图后继续生成视频</p>
-                                                ) : group.kind === "cast_failed" ? (
-                                                    <p>可修改外观描述后重新生成，或直接重试</p>
-                                                ) : group.kind === "media_ready" ? (
-                                                    <p>{group.items[0].detail}</p>
-                                                ) : null}
-                                            </div>
-                                            <div className="drama-inbox-card-actions">
-                                                {group.kind === "paused" ? (
-                                                    <Button size="small" onClick={onOpenSettings}>
-                                                        去设置
-                                                    </Button>
-                                                ) : null}
-                                                {group.kind === "media_ready" ? (
-                                                    <Button size="small" type="primary" icon={<Play className="size-3.5" />} loading={releasing} onClick={onReleaseAll}>
-                                                        全部开始生成
-                                                    </Button>
-                                                ) : null}
-                                                {retryable ? (
-                                                    <Button size="small" icon={<RotateCcw className="size-3.5" />} loading={retryingGroup === group.key} onClick={() => onRetryGroup(group.key, group.items)}>
-                                                        重试{group.items.length > 1 ? ` ${group.items.length} 项` : ""}
-                                                    </Button>
-                                                ) : null}
-                                                {group.items.length === 1 && group.kind !== "paused" && group.kind !== "media_ready" ? (
-                                                    <Button size="small" type={group.kind === "review" ? "primary" : "default"} onClick={() => onOpen(group.items[0])}>
-                                                        {group.kind === "review" ? "去审阅" : "查看"}
-                                                        <ArrowRight className="size-3.5" />
-                                                    </Button>
-                                                ) : null}
-                                            </div>
-                                        </header>
-                                        {group.reason && group.kind !== "media_ready" ? (
-                                            <div className="drama-inbox-reason" title={group.reason}>
-                                                <span>原因</span>
-                                                <code>{group.reason}</code>
-                                            </div>
-                                        ) : null}
-                                        {group.items.length > 1 || group.kind === "cast_failed" ? (
-                                            <div className="drama-inbox-chips">
-                                                {group.items.slice(0, CHIP_LIMIT).map((item) => (
-                                                    <InboxChip key={item.id} item={item} cast={item.castId ? castById.get(item.castId) : undefined} onOpen={onOpen} />
-                                                ))}
-                                                {group.items.length > CHIP_LIMIT ? <span className="drama-inbox-more">另有 {group.items.length - CHIP_LIMIT} 项</span> : null}
-                                            </div>
-                                        ) : null}
-                                    </article>
-                                );
-                            })}
-                        </div>
-                    ) : (
-                        <div className="drama-empty is-tall">
-                            <Inbox className="size-8" />
-                            <strong>一切顺利</strong>
-                            <span>没有需要你处理的事项，流水线会在需要确认或出错时提醒你。</span>
-                        </div>
-                    )}
-                </div>
-            </section>
-        </div>
-    );
-}
-
-function InboxChip({ item, cast, onOpen }: { item: DramaInboxItem; cast?: DramaCast; onOpen: (item: DramaInboxItem) => void }) {
-    let content: ReactNode;
-    if (item.kind === "cast_failed") {
-        content = (
-            <>
-                <span className="drama-avatar">{cast?.imageResourceId ? <MediaThumb resourceId={cast.imageResourceId} alt="" /> : item.title.slice(0, 1)}</span>
-                {item.title}
-            </>
-        );
-    } else if (item.kind === "segment_failed") {
-        content = (
-            <>
-                {item.media ? MEDIA_ICON[item.media] : null}第 {item.episodeNumber} 集 · 第 {item.segmentIndex + 1} 段
-            </>
-        );
-    } else if (item.kind === "review") {
-        content = (
-            <>
-                <Clapperboard className="size-3" />
-                {item.title}
-            </>
-        );
-    } else {
-        content = item.title;
-    }
-    return (
-        <button type="button" className={`drama-inbox-chip ${item.kind === "cast_failed" ? "has-avatar" : ""}`} title={item.detail} onClick={() => onOpen(item)}>
-            {content}
-        </button>
     );
 }
 
@@ -630,237 +808,415 @@ const CAPABILITY_META: Record<DramaCapability, { label: string; hint: string }> 
     image: { label: "默认图片", hint: "没有单独指定模型的参考图" },
     video: { label: "剧情段视频", hint: "每段一个带对白与音效的视频，可按段换模型" },
 };
-const REVIEW_LABEL: Record<DramaReviewMode, { title: string; detail: string }> = {
-    sample: { title: "先看样片", detail: "第 1 集成片确认后继续其余集" },
-    every: { title: "每集确认", detail: "每集生成视频前停下来审阅段视频提示词" },
-    auto: { title: "全自动", detail: "不打断，直接跑到成片" },
-};
 const CONCURRENCY = [2, 4, 6, 8, 12, 16];
+const DEFAULT_TEXT_THINKING: DramaTextThinking = {};
+type SettingsDraft = DramaSettingsSnapshot & { revision: number };
+type SettingsUpdate = Partial<DramaSettings> | ((settings: DramaSettings) => Partial<DramaSettings>);
 
-export function SettingsPanel({ projectId, summary, cast, onChanged }: { projectId: string; summary: DramaSummary; cast: DramaCast[]; onChanged: () => void }) {
-    const { message, modal } = App.useApp();
-    const current = summary.production.settings;
-    const [settings, setSettings] = useState(current);
-    useEffect(() => {
-        setSettings(summary.production.settings);
-    }, [summary.production.settings]);
-    const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(current), [current, settings]);
+export const SettingsPanel = memo(function SettingsPanel({
+    projectId,
+    production,
+    novel,
+    episodeCount,
+    awaitingMediaCount,
+    cast,
+    onChanged,
+    section = "models",
+    onSectionChange,
+    onOpenAssets,
+    episodes = [],
+    onLocate,
+}: {
+    projectId: string;
+    production: DramaProductionView;
+    novel: boolean;
+    episodeCount: number;
+    awaitingMediaCount: number;
+    cast: DramaCast[];
+    onChanged: () => void;
+    section?: "models" | "storyboard" | "consistency" | "execution" | "tools";
+    onSectionChange?: (section: "models" | "storyboard" | "consistency" | "execution" | "tools") => void;
+    onOpenAssets?: () => void;
+    episodes?: DramaSummary["episodes"];
+    onLocate?: (target: SettingsImpactLocation) => void;
+}) {
+    const { message } = useDramaApp();
+    const queryClient = useQueryClient();
+    const { settings: current, revision: currentRevision, budgetMicrocredits } = production;
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const cap = production.runBudgetMaxPoints;
+    const balance = useDramaRunBudget(projectId, cap);
+    const [draft, setDraft] = useState<SettingsDraft | null>(null);
+    const [schemesOpen, setSchemesOpen] = useState(false);
+    const schemesTrigger = useRef<HTMLButtonElement>(null);
+    const source = useMemo(() => ({ revision: currentRevision, settings: current, budgetMicrocredits }), [currentRevision, current, budgetMicrocredits]);
+    const settingsRead = useRef(source);
+    const currentSettingsJson = useMemo(() => JSON.stringify(current), [current]);
+    const { settings, budgetMicrocredits: budgetMicro, revision } = draft || source;
+    const savedImpact = useSavedSettingsImpact(projectId, current);
+    const impactBefore = savedImpact.before || source.settings;
+    const impacts = dramaSettingsImpact(impactBefore, settings);
+    const changeDraft = useCallback(
+        (update: (base: SettingsDraft) => Partial<SettingsDraft>) => {
+            setDraft((previous) => {
+                if (!previous) settingsRead.current = source;
+                const base = previous || source;
+                const next = { ...base, ...update(base) };
+                return next.budgetMicrocredits === source.budgetMicrocredits && (next.settings === source.settings || JSON.stringify(next.settings) === currentSettingsJson) ? null : next;
+            });
+        },
+        [source, currentSettingsJson],
+    );
+    const setSettings = useCallback((update: SettingsUpdate) => changeDraft(({ settings }) => ({ settings: { ...settings, ...(typeof update === "function" ? update(settings) : update) } })), [changeDraft]);
+    const setBudget = (credits: number) => changeDraft(() => ({ budgetMicrocredits: Math.max(0, Math.round(credits * 1_000_000)) }));
+    const dirty = draft !== null;
+    const stale = dirty && revision !== source.revision;
+    const localDraft = useDramaLocalEdit(projectId, "settings", draft ? settingsRead.current : source, draft || source, dirty, (saved) => {
+        if (!saved.value.settings?.models || typeof saved.value.revision !== "number" || saved.value.revision !== saved.baseline.revision) throw new Error("invalid settings draft");
+        settingsRead.current = saved.baseline;
+        setDraft(saved.value);
+    });
+    const pendingSettingsSave = useRef<Promise<DramaSummary> | null>(null);
     const save = useMutation({
-        mutationFn: () => updateDramaSettings(projectId, { settings }),
-        onSuccess: () => {
+        mutationFn: () => {
+            const pending = updateDramaSettings(projectId, { settings, budgetMicrocredits: cap || platformIdentity ? undefined : budgetMicro, expectedRevision: revision });
+            pendingSettingsSave.current = pending;
+            return pending;
+        },
+        onSuccess: async (result) => {
+            try {
+                await savedImpact.remember(source.settings, result.production.settings);
+            } catch {
+                message.warning("设置已保存，但本机影响摘要未能保留；请在对应内容核对新配置。");
+            }
+            queryClient.setQueryData(dramaKeys.summary(projectId), result);
+            setDraft(null);
+            void localDraft.clear().catch(() => {});
             message.success("设置已保存，新任务会使用新配置");
             onChanged();
         },
         onError: (error) => message.error(error instanceof Error ? error.message : "保存失败"),
-    });
-    const [restyleSegments, setRestyleSegments] = useState(true);
-    const regenerateAll = useMutation({
-        mutationFn: (kind: DramaCastKind) => regenerateDramaCasts(projectId, kind, restyleSegments),
-        onSuccess: (result, kind) => {
-            message.success(`已按当前方案重做 ${result.queued} 个${CAST_KIND_LABEL[kind]}参考图${result.skipped ? `，${result.skipped} 个已锁定或正在生成` : ""}${result.affectedSegments ? `，${result.affectedSegments} 个剧情段需重新生成` : ""}`);
-            onChanged();
+        onSettled: () => {
+            pendingSettingsSave.current = null;
         },
-        onError: (error) => message.error(error instanceof Error ? error.message : "操作失败"),
     });
-    const catalogQuery = useDramaModelCatalog();
-    const videoOption = catalogQuery.data?.options.video?.find((option) => dramaChoiceKey(option.choice) === dramaChoiceKey(settings.models.video));
+    useDramaEditParticipant(`settings:${projectId}`, {
+        changed: () => dirty || save.isPending,
+        save: async () => {
+            if (pendingSettingsSave.current) {
+                await pendingSettingsSave.current;
+                return;
+            }
+            if (stale) throw new Error("作品设置已有更新，请先核对当前版本");
+            if (dirty) await save.mutateAsync();
+        },
+        discard: () => {
+            setDraft(null);
+            void localDraft.clear().catch(() => {});
+        },
+        preserve: localDraft.preserve,
+    });
+    const contentRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        contentRef.current?.scrollTo({ top: 0 });
+    }, [section]);
+    const catalog = useDramaModelCatalog().data;
+    const videoOptions = catalog?.options.video;
+    const videoOptionFor = useCallback(
+        (choice?: DramaModelChoice) => {
+            const key = dramaChoiceKey(choice);
+            return videoOptions?.find((option) => dramaChoiceKey(option.choice) === key);
+        },
+        [videoOptions],
+    );
+    const videoOption = useMemo(() => videoOptionFor(settings.models.video), [videoOptionFor, settings.models.video]);
     // 角色参考图用单独指定的模型，没有就用默认图片模型；参考图方案按它检查角色画幅。
-    const characterImage = dramaChoiceKey(settings.models.characterImage) ? settings.models.characterImage : settings.models.image;
-    const imageOption = catalogQuery.data?.options.image?.find((option) => dramaChoiceKey(option.choice) === dramaChoiceKey(characterImage));
+    const characterImageKey = dramaChoiceKey(settings.models.characterImage) || dramaChoiceKey(settings.models.image);
+    const imageOptions = catalog?.options.image;
+    const imageOption = useMemo(() => imageOptions?.find((option) => dramaChoiceKey(option.choice) === characterImageKey), [imageOptions, characterImageKey]);
     const videoRatioProblem = dramaVideoRatioIssue(videoOption, current.aspectRatio);
-    const setModels = (patch: Partial<DramaSettings["models"]>) => setSettings({ ...settings, models: { ...settings.models, ...patch } });
+    const videoResolutionProblem = dramaVideoResolutionIssue(videoOption, settings.videoResolution);
+    const setModels = useCallback((patch: Partial<DramaSettings["models"]>) => setSettings((settings) => ({ models: { ...settings.models, ...patch } })), [setSettings]);
+    const setModelChoice = (capability: DramaCapability, choice: DramaModelChoice) => {
+        if (capability !== "video") {
+            setModels({ [capability]: choice });
+            return;
+        }
+        // 视频模型与分辨率一起更新：新模型支持就保留，不支持就清空，按新模型默认档出片。
+        const next = videoOptionFor(choice);
+        setSettings((settings) => ({ models: { ...settings.models, video: choice }, videoResolution: dramaResolutionAfterModelChange(next, settings.videoResolution) }));
+    };
+    const setStoryboard = useCallback((storyboard: DramaSettings["storyboard"]) => setSettings({ storyboard }), [setSettings]);
+    const setEpisodeSeconds = useCallback((episodeSeconds: number) => setSettings({ episodeSeconds }), [setSettings]);
+    const setSkill = useCallback((step: DramaSkillStep, value?: DramaSkillRef) => setSettings({ [`${step}Skill`]: value }), [setSettings]);
+    const setDirectorPreset = useCallback((preset: DramaStepSkills) => setSettings({ bibleSkill: preset.bible, planSkill: preset.plan, scriptSkill: preset.script, promptSkill: preset.prompt }), [setSettings]);
+    const setThinking = useCallback((step: keyof DramaTextThinking, level: ThinkingRequest) => setSettings((settings) => ({ textThinking: { ...settings.textThinking, [step]: level === "auto" ? undefined : level } })), [setSettings]);
+    const setAssets = useCallback((assets: DramaAssetSettings) => setSettings({ assets }), [setSettings]);
+    const setAssetResolution = useCallback((field: DramaAssetResolutionField, value?: string) => setSettings((settings) => ({ assets: { ...settings.assets, [field]: value } })), [setSettings]);
+    const setWorldNotes = useCallback((worldNotes: string) => setSettings({ worldNotes }), [setSettings]);
+    const { bibleSkill, planSkill, scriptSkill, promptSkill, assets, stylePrompt } = settings;
+    const skills = useMemo(() => ({ bible: bibleSkill, plan: planSkill, script: scriptSkill, prompt: promptSkill }), [bibleSkill, planSkill, scriptSkill, promptSkill]);
+    const { resolution, propResolution, sceneResolution } = assets || {};
+    const hasAssets = Boolean(assets);
+    const assetResolutions = useMemo(() => (hasAssets ? { resolution, propResolution, sceneResolution } : undefined), [hasAssets, resolution, propResolution, sceneResolution]);
     const continuity: DramaVideoContinuity = settings.videoContinuity || "tail_frame";
-    const sampleCharacter = cast.find((item) => item.kind === "character" && item.appearance);
-    const sampleScene = cast.find((item) => item.kind === "scene" && item.appearance);
-    const countOf = (kind: DramaCastKind) => cast.filter((item) => item.kind === kind).length;
+    const samples = useMemo(() => {
+        const samples: Partial<Record<DramaCastKind, DramaCast>> = {};
+        for (const item of cast) {
+            if (!samples[item.kind] && item.appearance) samples[item.kind] = item;
+        }
+        return samples;
+    }, [cast]);
+    const previewSample = useMemo(
+        () => ({
+            style: stylePrompt,
+            characterName: samples.character?.name,
+            characterAppearance: samples.character?.appearance,
+            sceneName: samples.scene?.name,
+            sceneAppearance: samples.scene?.appearance,
+            propName: samples.prop?.name,
+            propAppearance: samples.prop?.appearance,
+        }),
+        [samples, stylePrompt],
+    );
+    const spent = production.spentMicrocredits;
+    const held = production.heldMicrocredits || 0;
+    const schemeSnapshot = useMemo(() => ({ settings, budgetMicrocredits: budgetMicro }), [settings, budgetMicro]);
+    const applyScheme = (snapshot: DramaSettingsSnapshot) => {
+        changeDraft(() => snapshot);
+    };
+    // 预算占用与后端判断同一口径：已扣费加冻结中的订单。
     return (
-        <div className="drama-view">
+        <div className="drama-view drama-settings-page">
             <section className="drama-view-main">
+                {localDraft.notice}
                 <div className="drama-view-head">
                     <h2 className="drama-view-title">制作设置</h2>
-                    <span className="drama-view-sub">{dirty ? "有未保存的修改" : "修改只影响之后新开始的任务"}</span>
+                    <span className="drama-view-sub" role="status">
+                        {stale ? "作品设置已有更新。已保留你的输入，可对照后载入最新设置。" : dirty ? "有未保存的修改" : "修改只影响之后新开始的任务"}
+                    </span>
                     <div className="ml-auto flex gap-2">
-                        <Button
-                            disabled={!dirty}
-                            onClick={() => {
-                                setSettings(current);
-                            }}
-                        >
-                            还原
+                        <Button disabled={!dirty} onClick={() => setDraft(null)}>
+                            {stale ? "载入最新设置" : "还原"}
                         </Button>
-                        <Button type="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
+                        <Button ref={schemesTrigger} icon={<BookCopy className="size-4" />} aria-haspopup="dialog" aria-expanded={schemesOpen} disabled={save.isPending} onClick={() => setSchemesOpen(true)}>
+                            设置方案
+                        </Button>
+                        <Button type="primary" disabled={!dirty || stale} loading={save.isPending} onClick={() => save.mutate()}>
                             保存设置
                         </Button>
                     </div>
                 </div>
-                <div className="drama-view-scroll thin-scrollbar">
-                    <div className="drama-cfg">
-                        <div className="drama-cfg-main">
-                            <EpisodeModeCard summary={summary} settings={settings} onChange={(patch) => setSettings({ ...settings, ...patch })} />
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="分镜规则" detail="对之后改编的集生效；已改编的集可在剧本页“重新改编”" icon={<Clapperboard className="size-4" />} />
-                                <StoryboardRules
-                                    value={settings.storyboard}
-                                    onChange={(storyboard) => setSettings({ ...settings, storyboard })}
-                                    episodeSeconds={settings.episodeSeconds}
-                                    onEpisodeSecondsChange={(episodeSeconds) => setSettings({ ...settings, episodeSeconds })}
-                                    maxVideoSeconds={videoOption?.maxVideoSeconds}
-                                    videoModelLabel={settings.models.video?.label}
-                                    bare
-                                />
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="文字步骤" detail="每一步可以单独设置思考意图、文本模型和写作技能；思考等级按实际使用模型的能力归一化，对之后执行的步骤生效" icon={<ScrollText className="size-4" />} />
-                                <DramaTextSteps
-                                    models={settings.models}
-                                    onModelsChange={setModels}
-                                    skills={{ bible: settings.bibleSkill, script: settings.scriptSkill, prompt: settings.promptSkill }}
-                                    onSkillChange={(step, value) => setSettings({ ...settings, [step === "bible" ? "bibleSkill" : step === "script" ? "scriptSkill" : "promptSkill"]: value })}
-                                    textThinking={settings.textThinking || {}}
-                                    onThinkingChange={(step, level) => setSettings({ ...settings, textThinking: { ...settings.textThinking, [step]: level === "auto" ? undefined : level } as DramaTextThinking })}
-                                />
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="参考图" detail="参考图随剧情段视频请求一起发送，是人物与道具保持一致的锚点；角色、道具、场景可以用不同的图片模型与分辨率，修改只影响之后生成的参考图" icon={<UsersRound className="size-4" />} />
-                                <DramaAssetImageModels models={settings.models} onModelsChange={setModels} assets={settings.assets} onAssetsChange={(assets) => setSettings({ ...settings, assets })} />
-                                <AssetSchemePicker
-                                    value={settings.assets}
-                                    onChange={(assets) => setSettings({ ...settings, assets })}
-                                    sample={{ style: settings.stylePrompt, characterName: sampleCharacter?.name, characterAppearance: sampleCharacter?.appearance, sceneName: sampleScene?.name, sceneAppearance: sampleScene?.appearance }}
-                                    imageModel={imageOption}
-                                />
-                                <div className="drama-settings-regen">
-                                    <div>
-                                        <strong>按当前方案重做已有参考图</strong>
-                                        <span>
-                                            {CAST_KINDS.map((kind) => `${countOf(kind)} 个${CAST_KIND_LABEL[kind]}`).join(" · ")}；锁定的设定不会变。{dirty ? "请先保存设置。" : ""}
-                                        </span>
-                                    </div>
-                                    <Checkbox checked={restyleSegments} onChange={(event) => setRestyleSegments(event.target.checked)}>
-                                        同时让引用它们的剧情段视频重新生成
-                                    </Checkbox>
-                                    {CAST_KINDS.map((kind) => (
-                                        <Button
-                                            key={kind}
-                                            disabled={dirty || !countOf(kind)}
-                                            loading={regenerateAll.isPending && regenerateAll.variables === kind}
-                                            onClick={() =>
-                                                modal.confirm({
-                                                    title: `按当前方案重做 ${countOf(kind)} 个${CAST_KIND_LABEL[kind]}参考图？`,
-                                                    content: `每张参考图都会重新生成并计费${restyleSegments ? "，引用它们且已生成的剧情段视频需要重新生成" : ""}。旧版本保留在版本记录中。`,
-                                                    okText: "开始重做",
-                                                    cancelText: "取消",
-                                                    centered: true,
-                                                    onOk: () => regenerateAll.mutateAsync(kind),
-                                                })
-                                            }
-                                        >
-                                            重做{CAST_KIND_LABEL[kind]}
-                                        </Button>
-                                    ))}
+                <div className="drama-settings-body">
+                    <aside className="drama-settings-sidebar thin-scrollbar">
+                        <nav className="drama-settings-sections" aria-label="制作设置分类">
+                            {(
+                                [
+                                    ["models", "模型与技能"],
+                                    ["storyboard", "分镜规则"],
+                                    ["consistency", "参考与一致性"],
+                                    ["execution", "执行与重试"],
+                                ] as const
+                            ).map(([key, label]) => (
+                                <button key={key} type="button" aria-pressed={(section === "tools" ? "models" : section) === key} onClick={() => onSectionChange?.(key)}>
+                                    {label}
+                                </button>
+                            ))}
+                        </nav>
+                        <section className="drama-settings-summary" aria-label="作品与预算">
+                            <strong>作品</strong>
+                            <dl className="drama-cfg-kv">
+                                <div>
+                                    <dt>画幅</dt>
+                                    <dd>{current.aspectRatio}</dd>
                                 </div>
+                                <div>
+                                    <dt>风格</dt>
+                                    <dd title={current.styleName}>{current.styleName || "—"}</dd>
+                                </div>
+                                <div>
+                                    <dt>对白</dt>
+                                    <dd>{current.language}</dd>
+                                </div>
+                            </dl>
+                            <strong>整剧预算</strong>
+                            {cap ? (
+                                <>
+                                    <span>{cap} 积分</span>
+                                    <div className="drama-settings-budget">{balance}</div>
+                                </>
+                            ) : platformIdentity ? (
+                                <p>未绑定整剧预算，已有内容仍可编辑。</p>
+                            ) : (
+                                <>
+                                    <InputNumber className="!w-full" min={0} value={budgetMicro / 1_000_000} onChange={(value) => setBudget(value || 0)} suffix="积分" aria-label="预算上限" />
+                                    <p>
+                                        已用 {formatCredits(spent)} · 冻结 {formatCredits(held)}
+                                    </p>
+                                </>
+                            )}
+                        </section>
+                    </aside>
+                    <DramaSettingsSchemes
+                        open={schemesOpen}
+                        onClose={() => setSchemesOpen(false)}
+                        afterClose={() => schemesTrigger.current?.focus({ preventScroll: true })}
+                        current={schemeSnapshot}
+                        canEditGrouping={novel && !production.planDone}
+                        onApply={applyScheme}
+                    />
+                    <div ref={contentRef} className="drama-view-scroll thin-scrollbar drama-settings-content" data-section={section === "tools" ? "models" : section}>
+                        {production.status !== "draft" && (
+                            <section className="drama-settings-impact" role="status" aria-label="设置变更影响">
+                                <strong>{impacts.length ? (dirty ? "应用新配置，需要重做哪些内容" : "设置已保存，已有结果保持") : "已有制作内容不会自动改变"}</strong>
+                                {impacts.length ? (
+                                    <ul>
+                                        {impacts.map((text) => (
+                                            <li key={text}>{text}</li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <p>修改模型、分镜规则或参考图方案后，如需用于已有内容，请在对应资产、分集或剧情段重新生成。保存设置只更新后续任务的配置。</p>
+                                )}
+                                {impacts.length > 0 && <p>保存不会启动生成、覆盖旧结果或增加预算；正在执行的任务继续使用原配置。</p>}
+                                {impacts.length > 0 && <SettingsImpactObjects projectId={projectId} before={impactBefore} after={settings} cast={cast} episodes={episodes} onLocate={onLocate} />}
                             </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="制作模型" detail="只列出平台可无人值守执行的模型" icon={<Cpu className="size-4" />} />
-                                <div className="drama-cfg-models">
-                                    {(Object.keys(CAPABILITY_META) as DramaCapability[]).map((capability) => (
-                                        <div key={capability} className="drama-cfg-model">
-                                            <div className="drama-cfg-model-label">
-                                                <strong>{CAPABILITY_META[capability].label}</strong>
-                                                <small>{CAPABILITY_META[capability].hint}</small>
+                        )}
+                        <div className="drama-cfg">
+                            <div className="drama-cfg-main">
+                                <div data-settings-section="execution">
+                                    <EpisodeModeCard production={production} settings={settings} novel={novel} episodeCount={episodeCount} onChange={setSettings} />
+                                </div>
+                                <section className="drama-cfg-card" data-settings-section="storyboard">
+                                    <SettingsTitle title="分镜规则" detail="对之后改编的集生效；已改编的集可在剧本页“重新改编”" icon={<Clapperboard className="size-4" />} />
+                                    <NovelDialogueField value={settings.novelDialogueMode} onChange={(novelDialogueMode) => setSettings({ novelDialogueMode })} />
+                                    <StoryboardRules
+                                        value={settings.storyboard}
+                                        onChange={setStoryboard}
+                                        episodeSeconds={settings.episodeSeconds}
+                                        onEpisodeSecondsChange={setEpisodeSeconds}
+                                        maxVideoSeconds={videoOption?.maxVideoSeconds}
+                                        videoDuration={videoOption?.videoDuration}
+                                        videoModelLabel={settings.models.video?.label}
+                                        bare
+                                    />
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="models">
+                                    <SettingsTitle title="文字步骤" detail="每一步可以单独设置思考意图、文本模型和写作技能；思考等级按实际使用模型的能力归一化，对之后执行的步骤生效" icon={<ScrollText className="size-4" />} />
+                                    <DramaTextSteps
+                                        models={settings.models}
+                                        onModelsChange={setModels}
+                                        skills={skills}
+                                        onSkillChange={setSkill}
+                                        onDirectorPreset={setDirectorPreset}
+                                        textThinking={settings.textThinking || DEFAULT_TEXT_THINKING}
+                                        onThinkingChange={setThinking}
+                                    />
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="consistency">
+                                    <SettingsTitle title="参考图" detail="参考图随剧情段视频请求一起发送，是人物与道具保持一致的锚点；角色、道具、场景可以用不同的图片模型与分辨率，修改只影响之后生成的参考图" icon={<UsersRound className="size-4" />} />
+                                    <DramaAssetImageModels models={settings.models} onModelsChange={setModels} resolutions={assetResolutions} onResolutionChange={setAssetResolution} />
+                                    <AssetSchemePicker value={assets} onChange={setAssets} sample={previewSample} imageModel={imageOption} />
+                                    <div className="drama-settings-regen">
+                                        <div>
+                                            <strong>已有参考图保持不变</strong>
+                                            <span>保存设置后，在资产库选择具体资产重新生成；已有结果和锁定素材保留。</span>
+                                        </div>
+                                        {onOpenAssets && <Button onClick={onOpenAssets}>查看资产</Button>}
+                                    </div>
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="models">
+                                    <SettingsTitle title="制作模型" detail="只列出平台可无人值守执行的模型" icon={<Cpu className="size-4" />} />
+                                    <div className="drama-cfg-models">
+                                        {(Object.keys(CAPABILITY_META) as DramaCapability[]).map((capability) => (
+                                            <div key={capability} className="drama-cfg-model">
+                                                <div className="drama-cfg-model-label">
+                                                    <strong>{CAPABILITY_META[capability].label}</strong>
+                                                    <small>{CAPABILITY_META[capability].hint}</small>
+                                                </div>
+                                                <DramaModelPicker
+                                                    capability={capability}
+                                                    value={settings.models[capability]}
+                                                    aspectRatio={current.aspectRatio}
+                                                    placeholder={`选择${CAPABILITY_META[capability].label}模型`}
+                                                    onChange={(choice) => setModelChoice(capability, choice)}
+                                                />
                                             </div>
-                                            <DramaModelPicker
-                                                capability={capability}
-                                                value={settings.models[capability]}
-                                                aspectRatio={current.aspectRatio}
-                                                videoResolution={settings.videoResolution}
-                                                placeholder={`选择${CAPABILITY_META[capability].label}模型`}
-                                                onChange={(choice) => setModels({ [capability]: choice })}
-                                            />
+                                        ))}
+                                        <div className="drama-cfg-model">
+                                            <div className="drama-cfg-model-label">
+                                                <strong>视频分辨率</strong>
+                                                <small>对之后提交的剧情段视频生效</small>
+                                            </div>
+                                            <VideoResolutionField option={videoOption} value={settings.videoResolution} onChange={(videoResolution) => setSettings({ videoResolution })} />
                                         </div>
-                                    ))}
-                                    <div className="drama-cfg-model">
-                                        <div className="drama-cfg-model-label">
-                                            <strong>视频分辨率</strong>
-                                            <small>对之后提交的剧情段视频生效</small>
-                                        </div>
-                                        <VideoResolutionField option={videoOption} value={settings.videoResolution} onChange={(videoResolution) => setSettings({ ...settings, videoResolution })} />
                                     </div>
-                                </div>
-                                {videoRatioProblem ? <p className="drama-cfg-note">当前视频模型{videoRatioProblem}，剧情段视频无法提交，请换模型。</p> : null}
-                                {videoOption?.generateAudio === false ? <p className="drama-cfg-note">当前视频模型不同步生成声音，剧情段视频没有对白与音效。</p> : null}
-                            </section>
+                                    {videoRatioProblem ? <p className="drama-cfg-note">当前视频模型{videoRatioProblem}，剧情段视频无法提交，请换模型。</p> : null}
+                                    {videoResolutionProblem ? (
+                                        <p className="drama-cfg-note">
+                                            当前视频模型{videoResolutionProblem}，实际按模型默认{videoOption?.defaultVideoResolution ? ` ${formatVideoResolutionLabel(videoOption.defaultVideoResolution)}` : ""}出片。
+                                        </p>
+                                    ) : null}
+                                    {videoOption?.generateAudio === false ? <p className="drama-cfg-note">当前视频模型不同步生成声音，剧情段视频没有对白与音效。</p> : null}
+                                </section>
+                            </div>
+                            <aside className="drama-cfg-side">
+                                <section className="drama-cfg-card" data-settings-section="execution">
+                                    <SettingsTitle title="制作方式" detail={current.mediaMode === "manual" ? "分步制作" : "全自动制作"} />
+                                    <p className="drama-cfg-note">在分集卡片或制片台执行当前阶段，也可从“更多”启动本集自动制作，从“全剧操作”启动全剧。自动推进至视频片段，成片在剪辑区整理。保存设置不会启动任务。</p>
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="consistency">
+                                    <WorldNotesField value={settings.worldNotes || ""} extracted={production.extractedWorld} onChange={setWorldNotes} />
+                                    <DramaSoundField value={settings.soundMode || "as_written"} supported={videoOption?.generateAudio} onChange={(soundMode) => setSettings({ soundMode })} />
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="consistency">
+                                    <SettingsTitle title="段落衔接" detail="决定同一集的剧情段能否同时生成" />
+                                    <CompactRadios
+                                        label="段落衔接"
+                                        value={continuity}
+                                        options={(Object.keys(VIDEO_CONTINUITY_LABEL) as DramaVideoContinuity[]).map((mode) => ({ value: mode, ...VIDEO_CONTINUITY_LABEL[mode] }))}
+                                        onChange={(videoContinuity) => setSettings({ videoContinuity })}
+                                    />
+                                    {continuity !== "parallel" && videoOption && !videoOption.tailFrameChain ? <p className="drama-cfg-note">当前模型无法使用上段尾帧，请改用并行出片或更换模型。</p> : null}
+                                    {continuity !== (current.videoContinuity || "tail_frame") ? <p className="drama-cfg-note">已写好的段视频提示词按原方式撰写，切换后可在剧情段里重新撰写；已提交的视频会做完。</p> : null}
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="execution">
+                                    <SettingsTitle title="失败自动重试" detail="参考图与视频；新派发的任务使用此配置" icon={<RefreshCw className="size-4" />} />
+                                    <Select
+                                        aria-label="自动重试次数"
+                                        className="!w-full"
+                                        value={settings.mediaRetries ?? 3}
+                                        options={[0, 1, 2, 3, 4, 5].map((value) => ({ value, label: value === 0 ? "关闭自动重试" : `最多重试 ${value} 次${value === 3 ? "（推荐）" : ""}` }))}
+                                        onChange={(mediaRetries) => setSettings({ mediaRetries })}
+                                    />
+                                    <p className="drama-cfg-note">明确失败后依次等待 5、15、30 秒再试，之后每次等待 30 秒；始终使用原预算。次数用尽后进入任务面板的“需处理”，可修正原因后继续。</p>
+                                    <p className="drama-cfg-note">超时但结果未明时继续查询原任务；已有结果只恢复保存，不重复生成。额度不足、参数或权限错误需要先处理。保存不会重试历史失败任务。</p>
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="execution">
+                                    <SettingsTitle title="同时生成数" detail="文字、参考图、段视频分别计算，受账号并发上限约束" />
+                                    <div className="drama-tabs drama-cfg-seg" role="radiogroup" aria-label="同时生成数">
+                                        {[...new Set([...CONCURRENCY, settings.concurrency])]
+                                            .sort((left, right) => left - right)
+                                            .map((value) => (
+                                                <button key={value} type="button" role="radio" className="drama-tab" aria-checked={settings.concurrency === value} onClick={() => setSettings({ concurrency: value })}>
+                                                    {value}
+                                                </button>
+                                            ))}
+                                    </div>
+                                </section>
+                                <section className="drama-cfg-card" data-settings-section="consistency">
+                                    <SettingsTitle title="每段最多参考图" detail="自动取参考图时的上限，人物优先；0 为按视频模型上限" />
+                                    <InputNumber className="!w-full" min={0} max={20} precision={0} value={settings.referenceLimit || 0} onChange={(value) => setSettings({ referenceLimit: value || 0 })} suffix="张" aria-label="每段最多参考图" />
+                                    <p className="drama-cfg-note">超出的设定按文字描述生成，不附图。个别段需要更多参考图时，在剧情段弹窗里手动指定，只受模型上限约束。</p>
+                                </section>
+                            </aside>
                         </div>
-                        <aside className="drama-cfg-side">
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="作品" detail="开工时确定" />
-                                <dl className="drama-cfg-kv">
-                                    <div>
-                                        <dt>画幅</dt>
-                                        <dd>{current.aspectRatio}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>视觉风格</dt>
-                                        <dd title={current.styleName}>{current.styleName || "—"}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>对白语言</dt>
-                                        <dd>{current.language}</dd>
-                                    </div>
-                                </dl>
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="审阅方式" detail="只在关键点打断你" />
-                                <CompactRadios
-                                    label="审阅方式"
-                                    value={settings.reviewMode}
-                                    options={(Object.keys(REVIEW_LABEL) as DramaReviewMode[]).map((mode) => ({ value: mode, ...REVIEW_LABEL[mode] }))}
-                                    onChange={(reviewMode) => setSettings({ ...settings, reviewMode })}
-                                />
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="生成节奏" detail={settings.mediaMode === "manual" ? `${summary.episodes.filter((episode) => episode.awaitingMedia).length} 集等待生成视频` : undefined} />
-                                <CompactRadios
-                                    label="生成节奏"
-                                    value={settings.mediaMode}
-                                    options={(Object.keys(MEDIA_MODE_LABEL) as DramaMediaMode[]).map((mode) => ({ value: mode, ...MEDIA_MODE_LABEL[mode] }))}
-                                    onChange={(mediaMode) => setSettings({ ...settings, mediaMode })}
-                                />
-                                {settings.mediaMode !== current.mediaMode && settings.mediaMode === "manual" ? <p className="drama-cfg-note">改为手动后，未放行的集停在当前阶段，已提交的任务会做完。</p> : null}
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="段落衔接" detail="决定同一集的剧情段能否同时生成" />
-                                <CompactRadios
-                                    label="段落衔接"
-                                    value={continuity}
-                                    options={(Object.keys(VIDEO_CONTINUITY_LABEL) as DramaVideoContinuity[]).map((mode) => ({ value: mode, ...VIDEO_CONTINUITY_LABEL[mode] }))}
-                                    onChange={(videoContinuity) => setSettings({ ...settings, videoContinuity })}
-                                />
-                                {continuity === "tail_frame" && videoOption && !videoOption.tailFrameChain ? <p className="drama-cfg-note">当前视频模型不支持图生视频，无法尾帧续接，请改用并行出片或换模型。</p> : null}
-                                {continuity !== (current.videoContinuity || "tail_frame") ? <p className="drama-cfg-note">已写好的段视频提示词按原方式撰写，切换后可在剧情段里重新撰写；已提交的视频会做完。</p> : null}
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="同时生成数" detail="文字、参考图、段视频分别计算，受账号并发上限约束" />
-                                <div className="drama-tabs drama-cfg-seg" role="radiogroup" aria-label="同时生成数">
-                                    {CONCURRENCY.map((value) => (
-                                        <button key={value} type="button" role="radio" className="drama-tab" aria-checked={settings.concurrency === value} onClick={() => setSettings({ ...settings, concurrency: value })}>
-                                            {value}
-                                        </button>
-                                    ))}
-                                </div>
-                            </section>
-                            <section className="drama-cfg-card">
-                                <SettingsTitle title="每段最多参考图" detail="自动取参考图时的上限，人物优先；0 为按视频模型上限" />
-                                <InputNumber className="!w-full" min={0} max={20} precision={0} value={settings.referenceLimit || 0} onChange={(value) => setSettings({ ...settings, referenceLimit: value || 0 })} suffix="张" aria-label="每段最多参考图" />
-                                <p className="drama-cfg-note">超出的设定按文字描述生成，不附图。个别段需要更多参考图时，在剧情段弹窗里手动指定，只受模型上限约束。</p>
-                            </section>
-                        </aside>
                     </div>
                 </div>
             </section>
         </div>
     );
-}
+});
 
 const EPISODE_MODE_OPTIONS: Array<{ value: DramaEpisodeMode; title: string; detail: string }> = [
     { value: "chapter", title: "按章分集", detail: "按章节顺序固定分集，每 N 章一集" },
@@ -871,9 +1227,19 @@ const EPISODE_MODE_OPTIONS: Array<{ value: DramaEpisodeMode; title: string; deta
  * 分集方式：只影响还没分集的章节。分集完成后已有的集可能写好了剧本，不再重新分组，
  * 之后用“逐集追加”继续；剧本与分镜作品总是每章一集。
  */
-function EpisodeModeCard({ summary, settings, onChange }: { summary: DramaSummary; settings: DramaSettings; onChange: (patch: Pick<DramaSettings, "episodeMode" | "chaptersPerEpisode">) => void }) {
-    const { production, episodes } = summary;
-    const novel = (summary.project.sourceType || "novel") === "novel";
+function EpisodeModeCard({
+    production,
+    settings,
+    novel,
+    episodeCount,
+    onChange,
+}: {
+    production: Pick<DramaProductionView, "planDone" | "planCursor" | "chapterCount">;
+    settings: DramaSettings;
+    novel: boolean;
+    episodeCount: number;
+    onChange: (patch: Pick<DramaSettings, "episodeMode" | "chaptersPerEpisode">) => void;
+}) {
     const editable = novel && !production.planDone;
     const mode = settings.episodeMode || (production.planDone ? undefined : "auto");
     const perEpisode = settings.chaptersPerEpisode || 1;
@@ -887,13 +1253,13 @@ function EpisodeModeCard({ summary, settings, onChange }: { summary: DramaSummar
                     {mode === "chapter" ? <EpisodeGroupField value={perEpisode} onChange={(value) => onChange({ episodeMode: "chapter", chaptersPerEpisode: value })} chapterCount={Math.max(0, production.chapterCount - production.planCursor)} /> : null}
                     {production.planCursor > 0 ? (
                         <p className="drama-cfg-note">
-                            前 {production.planCursor} 章已分成 {episodes.length} 集，保持不变。
+                            前 {production.planCursor} 章已分成 {episodeCount} 集，保持不变。
                         </p>
                     ) : null}
                 </div>
             ) : (
                 <p className="drama-cfg-note">
-                    {current} · 共 {production.chapterCount} 章 {episodes.length} 集
+                    {current} · 共 {production.chapterCount} 章 {episodeCount} 集
                 </p>
             )}
         </section>

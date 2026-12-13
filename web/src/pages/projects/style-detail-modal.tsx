@@ -1,16 +1,17 @@
+import { useDramaApp } from "./studio/feedback-center";
 import { useEffect } from "react";
-import { App, Button } from "antd";
+import { Button } from "antd";
 import { Check, ChevronLeft, ChevronRight, Copy, Flame, X } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { DRAMA_STYLE_CATEGORIES, findDramaStyle, styleCoverBackground } from "@/lib/drama/drama-styles";
+import { DRAMA_STYLE_CATEGORIES, DRAMA_STYLE_FORMS, findDramaStyle, parseDramaStyleId, styleCoverBackground } from "@/lib/drama/drama-styles";
 
 const DETAIL_ROWS = [
     { key: "medium", label: "画面媒介" },
-    { key: "world", label: "题材场景" },
+    { key: "world", label: "场景示例" },
     { key: "look", label: "色彩光影" },
-    { key: "wardrobe", label: "服化道" },
-    { key: "forbid", label: "避免出现" },
+    { key: "wardrobe", label: "服化道示例" },
+    { key: "forbid", label: "常见偏差" },
 ] as const;
 
 /** 风格详情：大图 + 分项美术基线 + 完整提示词；左右键在当前筛选结果里切换。 */
@@ -21,6 +22,7 @@ export function DramaStyleDetailModal({
     onNavigate,
     onUse,
     onClose,
+    disabled = false,
 }: {
     styleId: string | null;
     selectedId: string;
@@ -28,8 +30,9 @@ export function DramaStyleDetailModal({
     onNavigate: (id: string) => void;
     onUse: (id: string) => void;
     onClose: () => void;
+    disabled?: boolean;
 }) {
-    const { message } = App.useApp();
+    const { message } = useDramaApp();
     const style = styleId ? findDramaStyle(styleId) : undefined;
     const index = styleId ? navigationIds.indexOf(styleId) : -1;
     const prevId = index > 0 ? navigationIds[index - 1] : undefined;
@@ -57,7 +60,8 @@ export function DramaStyleDetailModal({
     };
 
     const active = style?.id === selectedId;
-    const categoryLabel = style ? DRAMA_STYLE_CATEGORIES.find((item) => item.key === style.category)?.label : "";
+    const composition = style ? parseDramaStyleId(style.id) : undefined;
+    const categoryLabel = composition ? `${DRAMA_STYLE_FORMS.find((form) => form.id === composition.formId)?.name} · 自由组合` : style ? DRAMA_STYLE_CATEGORIES.find((item) => item.key === style.category)?.label : "";
 
     return (
         <AppModal open={Boolean(style)} onCancel={onClose} footer={null} title={null} closable={false} flush centered width="min(880px, calc(100vw - 48px))" rootClassName="drama-root" aria-label="风格详情">
@@ -111,7 +115,7 @@ export function DramaStyleDetailModal({
                             ))}
                             <div>
                                 <dt>
-                                    完整提示词
+                                    生成用画风提示词
                                     <button type="button" className="drama-style-detail-copy" onClick={() => void copyPrompt()}>
                                         <Copy className="size-3" />
                                         复制
@@ -120,13 +124,13 @@ export function DramaStyleDetailModal({
                                 <dd className="is-prompt">{style.prompt}</dd>
                             </div>
                         </dl>
-                        <p className="drama-style-detail-note">风格只锁定全剧的画风、色调与服化道，具体构图和动作由分镜决定。{style.cover ? "" : "该风格暂无样图，左侧为主色示意。"}</p>
+                        <p className="drama-style-detail-note">生成时使用画面媒介和色彩光影。具体场景、服饰与道具以剧本和角色设定为准。{style.cover ? "" : "该风格暂无样图，左侧为主色示意。"}</p>
                         <footer className="drama-style-detail-foot">
                             <Button icon={<ChevronLeft className="size-4" />} disabled={!prevId} onClick={() => prevId && onNavigate(prevId)} aria-label="上一个风格" />
                             <Button icon={<ChevronRight className="size-4" />} disabled={!nextId} onClick={() => nextId && onNavigate(nextId)} aria-label="下一个风格" />
                             <span className="flex-1" />
                             <Button onClick={onClose}>关闭</Button>
-                            <Button type="primary" icon={active ? <Check className="size-4" /> : undefined} disabled={active} onClick={() => onUse(style.id)}>
+                            <Button type="primary" icon={active ? <Check className="size-4" /> : undefined} disabled={active || disabled} title={disabled ? "正在保存，请稍候再调整风格" : undefined} onClick={() => onUse(style.id)}>
                                 {active ? "当前已选" : "使用此风格"}
                             </Button>
                         </footer>

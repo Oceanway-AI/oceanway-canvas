@@ -1,5 +1,6 @@
 import { preloadableLazy, preloadWhenIdle } from "@/lib/preloadable-lazy";
 import { studioUnavailableRoute } from "@/lib/studio-release-surface";
+import { useUserStore } from "@/stores/use-user-store";
 
 // 用户端页面统一在这里声明：路由渲染和悬停/空闲预取用同一个组件实例，
 // 预取完成后切换页面同步渲染，不再闪出加载提示。
@@ -12,6 +13,7 @@ export const workspaceRoutePages = {
     imageWorkbench: preloadableLazy(() => import("@/pages/workbench/image-workbench-route")),
     videoWorkbench: preloadableLazy(() => import("@/pages/workbench/video-workbench-page")),
     projects: preloadableLazy(() => import("@/pages/projects")),
+    drama: preloadableLazy(() => import("@/pages/drama")),
     projectDetail: preloadableLazy(() => import("@/pages/projects/detail")),
     projectCreate: preloadableLazy(() => import("@/pages/projects/create")),
     skills: preloadableLazy(() => import("@/pages/skills")),
@@ -41,6 +43,7 @@ const workspaceRouteSlugs: Record<string, keyof typeof workspaceRoutePages> = {
     canvas: "canvas",
     assets: "assets",
     projects: "projects",
+    drama: "drama",
     tasks: "tasks",
     skills: "skills",
     plugins: "plugins",
@@ -54,7 +57,7 @@ function warm(key: keyof typeof workspaceRoutePages) {
 }
 
 export function preloadWorkspaceRoute(pathnameOrSlug: string) {
-    if (studioUnavailableRoute(pathnameOrSlug)) return;
+    if (studioUnavailableRoute(pathnameOrSlug, useUserStore.getState().features)) return;
     // 根路径就是创作页，预加载时仍映射到其内部模块名。
     const segments = pathnameOrSlug.replace(/^\//, "").split("/").filter(Boolean);
     const slug = segments[0] || "create";

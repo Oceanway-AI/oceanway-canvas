@@ -50,7 +50,7 @@ func (s *Service) StudioMediaPicker(ctx context.Context, session platformclient.
 	if !scope.Supported || scope.WorkspaceKind != "personal" || scope.UserID != user.ID {
 		return nil, response, NewAppError(403, "当前空间不支持个人模型目录")
 	}
-	result, err := s.studioPlatform.Client.MediaPicker(ctx, session, base)
+	result, err := s.studioGateway(ctx).Client.MediaPicker(ctx, session, base)
 	if response != nil {
 		result.Response.AppendCookies(response.Header)
 	} else {
@@ -99,7 +99,7 @@ func studioReadCatalogSummaries(query platformclient.ModelSummaryQuery, read fun
 func (s *Service) StudioModelCatalogPage(ctx context.Context, session platformclient.SessionContext, query platformclient.ModelSummaryQuery) (*ModelCatalogResponse, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.ModelSummaries(ctx, session, query)
+	result, err := s.studioGateway(ctx).Client.ModelSummaries(ctx, session, query)
 	if err != nil {
 		return nil, result.Response, studioCatalogError(err)
 	}
@@ -134,7 +134,7 @@ func (s *Service) StudioModelCatalogPage(ctx context.Context, session platformcl
 func (s *Service) StudioModelCatalogDetail(ctx context.Context, session platformclient.SessionContext, query platformclient.ModelDetailQuery, owner *model.User) (*PublicChannelModel, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := s.studioPlatform.Client.ModelDetail(ctx, session, query)
+	result, err := s.studioGateway(ctx).Client.ModelDetail(ctx, session, query)
 	if err != nil {
 		return nil, result.Response, studioCatalogError(err)
 	}
@@ -168,7 +168,7 @@ func (s *Service) StudioModelCatalogDetail(ctx context.Context, session platform
 		return nil, result.Response, err
 	}
 	if owner != nil && owner.PlatformAuthenticated && query.VariantID == "" {
-		scope := studioCatalogScopeFor(owner.ID, session, owner.PlatformSessionID)
+		scope := s.studioCatalogScope(ctx, owner.ID, session, owner.PlatformSessionID)
 		scope.workspace = query.WorkspaceID
 		s.studioMediaCatalog.rememberDetail(scope, result.Data.Model)
 	}

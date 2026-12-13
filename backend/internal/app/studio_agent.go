@@ -20,6 +20,24 @@ import (
 // through encrypted server records, never a browser cookie or product key.
 func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, session platformclient.SessionContext, req CloudAgentRequest, parentID string) (*CloudAgentRun, *platformclient.Response, error) {
 	response := &platformclient.Response{Header: make(http.Header)}
+	req.DramaCommandScope = nil
+	if err := s.validateAgentDramaPage(userID, req.PageContext, nil); err != nil {
+		return nil, response, err
+	}
+	ctx, siteErr := s.projectSiteContext(ctx, userID, req.CanvasID)
+	if siteErr != nil {
+		return nil, response, siteErr
+	}
+	if req.PageContext != nil {
+		ctx = s.domainContext(ctx, "drama")
+	}
+	if req.PageContext != nil {
+		scope, err := s.studioDramaCommandScope(ctx, session, userID)
+		if err != nil {
+			return nil, response, err
+		}
+		req.DramaCommandScope = &scope
+	}
 	if req.ChannelID != StudioPlatformChannelID || req.LogicalModelID != "" {
 		return nil, response, BadAuthRequest("请选择已发布的平台文本模型")
 	}
@@ -28,6 +46,11 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	req.PlatformTextCapability = nil
 	req.PlatformImageInputPolicy = nil
 	req.PlatformImagePolicyRequired = true
+	sourceResponse, sourceErr := s.suiteAgentAdmission(ctx, session, userID, &req)
+	collectSuiteResponse(&response, sourceResponse)
+	if sourceErr != nil {
+		return nil, response, sourceErr
+	}
 	// Admission retries recover the original encrypted authority even when the
 	// current catalog is unavailable or has changed since the first request.
 	existing, lookupErr := s.repo.StudioExecution(userID, cloudAgentID(userID, req.IdempotencyKey))
@@ -53,7 +76,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	query := platformclient.ModelDetailQuery{ModelName: req.ChannelModelKey, ExpectedPriceVersion: req.ExpectedPriceVersion, ExpectedTextCapabilityRevision: req.ExpectedTextCapabilityRevision, ExpectedCapabilityRevision: req.ExpectedCapabilityRevision, ExpectedConnectionRevision: req.ExpectedConnectionRevision}
 	if query.ModelName == "" || query.ExpectedPriceVersion == "" {
 		summaries, _, err := studioReadCatalogSummaries(platformclient.ModelSummaryQuery{ModelType: "text", Query: query.ModelName, DefaultsOnly: query.ModelName == "", Limit: 50}, func(q platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error) {
-			result, err := s.studioPlatform.Client.ModelSummaries(ctx, session, q)
+			result, err := s.studioGateway(ctx).Client.ModelSummaries(ctx, session, q)
 			result.Response.AppendCookies(response.Header)
 			return result, err
 		}, func(m platformclient.ModelSummary) bool {
@@ -79,7 +102,7 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 			query.ExpectedConnectionRevision = summaries[0].ConnectionRevision
 		}
 	}
-	detail, err := s.studioPlatform.Client.ModelDetail(ctx, session, query)
+	detail, err := s.studioGateway(ctx).Client.ModelDetail(ctx, session, query)
 	detail.Response.AppendCookies(response.Header)
 	if err != nil {
 		return nil, response, studioCatalogError(err)
@@ -119,6 +142,10 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 			return s.repo.TaskForUser(userID, id)
 		}
 	} else {
+		dramaBudget, budgetErr := s.studioAgentDramaBudget(ctx, userID, initial.Request, &session)
+		if budgetErr != nil {
+			return nil, budgetErr
+		}
 		var e error
 		var selected platformintegration.ModelSelection
 		for _, m := range catalog.Items {
@@ -135,6 +162,11 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 		}
 		selected.ImageInputPolicy = initial.Request.PlatformImageInputPolicy
 		selected.ImagePolicyRequired = initial.Request.PlatformImagePolicyRequired
+		if dramaBudget != nil {
+			if e = s.bindStudioDramaCanvasModel(userID, dramaBudget, selected); e != nil {
+				return nil, e
+			}
+		}
 		// Validate the same canonical boundary that every later step will use.
 		if _, err := studioTextBody(req, selected); err != nil {
 			return nil, err
@@ -143,12 +175,26 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 		if e != nil {
 			return nil, e
 		}
-		task := model.Task{ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: cloudAgentOperation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: string(raw), Status: model.TaskStatusTextReplay, Stage: "Agent 控制面载体"}
-		envelope, e := s.encryptStudioValue(studioExecutionEnvelope{Task: task, Selection: selected, AgentRunID: id, CatalogVersion: platformclient.ModelCatalogVersion, CatalogRevision: revision, CatalogSummaries: summaries, OnDemandMedia: true})
+		task := model.Task{PlatformProduct: s.studioGateway(ctx).Product(), ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: cloudAgentOperation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: string(raw), Status: model.TaskStatusTextReplay, Stage: "Agent 控制面载体"}
+		frozen := studioExecutionEnvelope{Product: task.PlatformProduct, Task: task, Selection: selected, AgentRunID: id, CatalogVersion: platformclient.ModelCatalogVersion, CatalogRevision: revision, CatalogSummaries: summaries, OnDemandMedia: true}
+		if dramaBudget != nil {
+			frozen.DramaBudgetID = dramaBudget.Authority.BudgetID
+		}
+		envelope, e := s.encryptStudioValue(frozen)
 		if e != nil {
 			return nil, e
 		}
-		execution, e = s.repo.CreateStudioExecution(model.StudioExecution{TaskID: id, UserID: userID, CommandID: "agent:" + id, IntentHash: hash, EnvelopeEncrypted: envelope, State: "authorizing"})
+		pending := model.StudioExecution{TaskID: id, UserID: userID, CommandID: "agent:" + id, IntentHash: hash, EnvelopeEncrypted: envelope, State: "authorizing"}
+		if dramaBudget != nil {
+			pending.DramaProjectID, pending.AuthorizationEncrypted = dramaBudget.ProjectID, dramaBudget.Authority.grant
+			e = s.registerStudioDramaCanvasChild(dramaBudget, userID, func(repo *repository.Repository) error {
+				var err error
+				execution, err = repo.CreateStudioExecution(pending)
+				return err
+			})
+		} else {
+			execution, e = s.repo.CreateStudioExecution(pending)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -160,12 +206,33 @@ func (s *Service) studioCreateAgentRoot(ctx context.Context, userID string, sess
 	if err := s.decryptStudioValue(execution.EnvelopeEncrypted, &envelope); err != nil {
 		return nil, err
 	}
-	grant, err := s.studioPlatform.Client.IssueExecution(ctx, session, id)
+	if execution.DramaProjectID != "" {
+		if err = s.validateFrozenStudioDramaCanvasBudget(userID, req.ProjectID, execution.DramaProjectID); err != nil {
+			return nil, err
+		}
+		policy, e := s.RuntimePolicy()
+		if e != nil {
+			return nil, e
+		}
+		err = s.repo.WithStudioDramaCanvasBudget(userID, req.ProjectID, execution.DramaProjectID, func(repo *repository.Repository) error {
+			return repo.QueueStudioExecution(envelope.Task, execution.AuthorizationEncrypted, policy.Task.ActiveTaskLimit)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return s.repo.TaskForUser(userID, id)
+	}
+	if linked, e := s.studioAgentDramaBudget(ctx, userID, initial.Request, &session); e != nil {
+		return nil, e
+	} else if linked != nil {
+		return nil, dramaCanvasBudgetUnavailable()
+	}
+	grant, err := s.studioGateway(ctx).Client.IssueExecution(ctx, session, id)
 	grant.Response.AppendCookies(response.Header)
 	if err != nil {
 		return nil, WrapAppError(503, "本轮授权尚未确认，请继续查询原轮次", err)
 	}
-	if grant.Data.AuthorizationID == "" || grant.Data.TaskReference != id || grant.Data.Product != "studio" || grant.Data.RevokedAt != 0 || grant.Data.ExpiresAt <= time.Now().Unix() {
+	if grant.Data.AuthorizationID == "" || grant.Data.TaskReference != id || grant.Data.Product != s.studioGateway(ctx).Product() || grant.Data.RevokedAt != 0 || grant.Data.ExpiresAt <= time.Now().Unix() {
 		return nil, NewAppError(409, "本轮原授权已失效，未提交模型请求")
 	}
 	auth, err := s.encryptSettingSecret(grant.Data.AuthorizationID)
@@ -196,23 +263,30 @@ func (s *Service) enqueueStudioAgentTask(run *model.CloudAgentExecution, state *
 	if root.State != "agent" || root.Released {
 		return NewAppError(409, "本轮执行授权已结束")
 	}
+	if err = s.validateStudioAgentDramaBudget(run.UserID, state.Request.CanvasID, root); err != nil {
+		return err
+	}
 	var authority studioExecutionEnvelope
 	if err := s.decryptStudioValue(root.EnvelopeEncrypted, &authority); err != nil {
+		return err
+	}
+	ctx, err := s.storedProductContext(context.Background(), authority.Product)
+	if err != nil {
 		return err
 	}
 	authorization, err := s.decryptSettingSecret(root.AuthorizationEncrypted)
 	if err != nil {
 		return err
 	}
-	materials := s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: authorization})
-	body, err := s.studioTextBodyWithMaterials(context.Background(), run.UserID, materials, req, authority.Selection)
+	materials := s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: authorization})
+	body, err := s.studioTextBodyWithMaterials(ctx, run.UserID, materials, req, authority.Selection)
 	if err != nil {
 		return err
 	}
 	id := cloudAgentID(run.UserID, fmt.Sprintf("%s:task:%d", run.ID, len(state.TaskIDs)))
 	public, _ := json.Marshal(map[string]any{"mode": "text", "metadata": studioTaskMetadata(req.Input)})
-	task := model.Task{ID: id, UserID: run.UserID, ProjectID: req.ProjectID, AgentRunID: run.ID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: authority.Selection.Name, Prompt: req.Prompt, InputJSON: string(public), Status: model.TaskStatusQueued, Stage: "等待平台模型步骤"}
-	envelope, err := s.encryptStudioValue(studioExecutionEnvelope{Task: task, Selection: authority.Selection, AgentRunID: run.ID, RequestID: "studio-" + id, ContentType: "application/json", Body: body})
+	task := model.Task{PlatformProduct: s.studioGateway(ctx).Product(), ID: id, UserID: run.UserID, ProjectID: req.ProjectID, AgentRunID: run.ID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: authority.Selection.Name, Prompt: req.Prompt, InputJSON: string(public), Status: model.TaskStatusQueued, Stage: "等待平台模型步骤"}
+	envelope, err := s.encryptStudioValue(studioExecutionEnvelope{Product: task.PlatformProduct, Task: task, Selection: authority.Selection, AgentRunID: run.ID, RequestID: "studio-" + id, ContentType: "application/json", Body: body, DramaBudgetID: authority.DramaBudgetID})
 	if err != nil {
 		return err
 	}
@@ -220,28 +294,39 @@ func (s *Service) enqueueStudioAgentTask(run *model.CloudAgentExecution, state *
 	if err != nil {
 		return err
 	}
-	return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
-		if cloudAgentRunTerminal(current.Status) || current.CleanupPending {
-			return NewAppError(409, "本轮已经停止")
-		}
-		hash := fmt.Sprintf("%x", sha256.Sum256(body))
-		created, err := repo.CreateStudioExecution(model.StudioExecution{TaskID: id, UserID: run.UserID, CommandID: "agent-step:" + id, IntentHash: hash, EnvelopeEncrypted: envelope, State: "authorizing", Released: true})
-		if err != nil {
-			return err
-		}
-		if created.IntentHash != hash {
-			return NewAppError(409, "模型步骤意图冲突")
-		}
-		if err := repo.QueueStudioExecution(task, root.AuthorizationEncrypted, policy.Task.ActiveTaskLimit); err != nil {
-			return err
-		}
-		state.TaskIDs = append(state.TaskIDs, task.ID)
-		state.ActiveTaskID = task.ID
-		if state.ContextCompaction != nil && req.Operation == cloudAgentContextCompactionOperation {
-			state.ContextCompaction.Status = "running"
-		} else {
-			state.Step++
-		}
-		return cloudAgentSave(current, state)
-	})
+	write := func(repo *repository.Repository) error {
+		return repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
+			if root.DramaProjectID != "" {
+				if err := repo.LockStudioDramaCanvasAssociation(run.UserID, state.Request.CanvasID, root.DramaProjectID); err != nil {
+					return err
+				}
+			}
+			if cloudAgentRunTerminal(current.Status) || current.CleanupPending {
+				return NewAppError(409, "本轮已经停止")
+			}
+			hash := fmt.Sprintf("%x", sha256.Sum256(body))
+			created, err := repo.CreateStudioExecution(model.StudioExecution{TaskID: id, UserID: run.UserID, CommandID: "agent-step:" + id, IntentHash: hash, EnvelopeEncrypted: envelope, State: "authorizing", Released: true, DramaProjectID: root.DramaProjectID})
+			if err != nil {
+				return err
+			}
+			if created.IntentHash != hash {
+				return NewAppError(409, "模型步骤意图冲突")
+			}
+			if err := repo.QueueStudioExecution(task, root.AuthorizationEncrypted, policy.Task.ActiveTaskLimit); err != nil {
+				return err
+			}
+			state.TaskIDs = append(state.TaskIDs, task.ID)
+			state.ActiveTaskID = task.ID
+			if state.ContextCompaction != nil && req.Operation == cloudAgentContextCompactionOperation {
+				state.ContextCompaction.Status = "running"
+			} else {
+				state.Step++
+			}
+			return cloudAgentSave(current, state)
+		})
+	}
+	if root.DramaProjectID != "" {
+		return s.repo.WithStudioDramaBudget(run.UserID, root.DramaProjectID, write)
+	}
+	return write(s.repo)
 }

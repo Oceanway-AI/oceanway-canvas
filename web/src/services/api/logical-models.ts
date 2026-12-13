@@ -1,4 +1,5 @@
 import { http } from "@/services/api/request";
+import { modelCatalogParams } from "@/lib/model-catalog-context";
 import type { ModelTag } from "@/lib/model-tags";
 import type { ImageResolutionOption } from "@/lib/image-resolution-tiers";
 export type InputConstraint = { min: number; max: number };
@@ -100,16 +101,17 @@ export type ModelCatalogResponse = {
 
 // 创作目录直接读取系统渠道模型，不使用逻辑模型及其功能开关。
 export function getModelCatalog() {
-    return http.get<ModelCatalogResponse>("/model-catalog");
+    return http.get<ModelCatalogResponse>("/model-catalog", { params: modelCatalogParams() });
 }
 
 export function getModelCatalogPage(cursor = "", filter?: { model_type: "text"; query?: string; defaults_only?: boolean }) {
-    return http.get<ModelCatalogResponse>("/model-catalog/summaries", { params: { limit: 50, ...filter, ...(cursor ? { cursor } : {}) } });
+    return http.get<ModelCatalogResponse>("/model-catalog/summaries", { params: { ...modelCatalogParams(), limit: 50, ...filter, ...(cursor ? { cursor } : {}) } });
 }
 
 export function getModelCatalogDetail(model: import("@/lib/platform-models").PlatformModel) {
     return http.get<{ model: PublicChannelModel }>("/model-catalog/detail", {
         params: {
+            ...modelCatalogParams(),
             model_name: model.model_name,
             expected_price_version: model.price_version || model.price.version,
             ...(model.model_type === "text" ? { expected_text_capability_revision: model.text_capability_revision } : { expected_capability_revision: model.capability_revision, expected_connection_revision: model.connection_revision }),

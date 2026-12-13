@@ -250,25 +250,7 @@ func registerProjectAssetRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, character)
 	})
-	r.POST("/projects/:id/assets", func(c *gin.Context) {
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
-		var req service.LinkProjectAssetRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			fail(c, http.StatusBadRequest, err)
-			return
-		}
-		asset, err := svc.LinkProjectAsset(user.ID, c.Param("id"), req)
-		if err != nil {
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"asset": asset})
-	})
+	registerProjectAssetLinkRoute(r, svc)
 	r.DELETE("/projects/:id/assets/:assetId", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -321,6 +303,22 @@ func registerProjectAssetRoutes(r *gin.RouterGroup, svc *service.Service) {
 	})
 }
 
+// The Platform workspace reuses this owned-reference write without enabling
+// the unrelated legacy project mutation routes.
+func registerProjectAssetLinkRoute(r *gin.RouterGroup, svc *service.Service) {
+	r.POST("/projects/:id/assets", dramaRoute(svc, 64<<10, func(c *gin.Context, user string) (any, error) {
+		var req service.LinkProjectAssetRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			return nil, service.BadAuthRequest("素材引用参数无效")
+		}
+		asset, err := svc.LinkProjectAsset(user, c.Param("id"), req)
+		if service.IsProjectNotFound(err) {
+			return nil, service.NotFound("项目或素材不存在或无权访问")
+		}
+		return gin.H{"asset": asset}, err
+	}))
+}
+
 // registerCharacterLibraryRoutes 注册个人角色库接口。角色库由画布和短剧共用，不受短剧功能开关限制。
 func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/characters", func(c *gin.Context) {
@@ -362,7 +360,7 @@ func registerCharacterLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		character, err := svc.CreateCharacter(user.ID, req)
+		character, err := svc.CreateCharacter(c.Request.Context(), user.ID, req)
 		if err != nil {
 			failService(c, err)
 			return

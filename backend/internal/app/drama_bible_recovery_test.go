@@ -23,7 +23,7 @@ func TestDramaBibleRecoveryReusesOriginalTaskOnRetry(t *testing.T) {
 	if err := fake.db.Create(&job).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.repo.UpdateDramaProduction(projectID, map[string]any{"status": model.DramaStatusPaused, "pause_reason": job.Error}); err != nil {
+	if err := svc.repo.UpdateDramaProduction(projectID, map[string]any{"status": model.DramaStatusWaiting, "pause_reason": job.Error}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.RetryFailedDrama("someone", projectID); err == nil {

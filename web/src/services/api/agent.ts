@@ -79,6 +79,7 @@ export type AgentRun = {
     userPrompt?: string;
     idempotencyKey?: string;
     canvasId: string;
+    pageContext?: import("@/lib/agent-page-context").DramaAgentPageContext;
     status: "queued" | "running" | "waiting_approval" | "completed" | "failed" | "cancelled" | "rejected";
     permissionMode: AgentPermissionMode;
     revision?: number;
@@ -132,6 +133,7 @@ export class AgentStreamError extends Error {
 }
 
 export type CreateAgentRunInput = {
+    pageContext?: import("@/lib/agent-page-context").DramaAgentPageContext;
     expectedPriceVersion?: string;
     expectedTextCapabilityRevision?: string;
     reasoningMode?: AgentReasoningMode;

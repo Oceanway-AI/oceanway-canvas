@@ -63,7 +63,7 @@ type AgentSettingsProps = {
 const permissionOptions: Array<{ value: AgentPermissionMode; label: string; short: string; description: string; icon: typeof ShieldCheck; color: string }> = [
     { value: "read_only", label: "只读", short: "只读", description: "只分析和建议", icon: LockKeyhole, color: "var(--status-loading)" },
     { value: "request_approval", label: "请求审批", short: "审批", description: "写入和生成前确认", icon: ShieldCheck, color: "var(--status-warning)" },
-    { value: "auto", label: "自动执行", short: "自动", description: "自动修改画布、生成图片和视频，按实际用量计费", icon: CirclePlay, color: "var(--status-success)" },
+    { value: "auto", label: "自动执行", short: "自动", description: "按指令修改当前作品或画布、执行制作，沿已有预算计费", icon: CirclePlay, color: "var(--status-success)" },
 ];
 
 const contextOptions: Array<{ value: AgentContextKey; label: string; description: string }> = [{ value: "canvas", label: "画布节点目录", description: "每次请求只带节点 id、类型和标题；正文按页读取，不含媒体或未同步修改" }];
@@ -157,7 +157,13 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
             <section>
                 <SettingLabel label="能力与范围" />
                 <div className="space-y-1">
-                    <SettingRow theme={theme} icon={<Cpu className="size-4" />} title="上下文" summary={props.nodeCount === null ? "未绑定画布" : `${props.nodeCount} 个节点 · ${props.contextScope.length} 个范围`} onClick={() => onOpen("context")} />
+                    <SettingRow
+                        theme={theme}
+                        icon={<Cpu className="size-4" />}
+                        title="上下文"
+                        summary={props.projectId ? `当前项目${props.nodeCount === null ? " · 无需先建画布" : ` · ${props.nodeCount} 个画布节点`}` : props.nodeCount === null ? "当前对话" : `${props.nodeCount} 个节点 · ${props.contextScope.length} 个范围`}
+                        onClick={() => onOpen("context")}
+                    />
                     <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="长期偏好" summary={profileSummary(props.profileView)} onClick={() => onOpen("profile")} />
                     <SettingRow theme={theme} icon={<BookMarked className="size-4" />} title="个人记忆" summary="Agent 在对话中自己记住和改写，可随时撤销；只属于你" onClick={() => onOpen("memories")} />
                     <SettingRow theme={theme} icon={<Blocks className="size-4" />} title="Skills · 用户技能库" summary={skillsSummary(props.installedSkills, props.selectedSkillIds)} onClick={() => onOpen("skills")} />
@@ -335,7 +341,7 @@ function ProfileWorkspace({ props, theme }: { props: AgentSettingsProps; theme: 
             </div>
             {scope === "project" && !props.projectId ? (
                 <p className="mt-3 text-xs leading-5" style={{ color: theme.node.muted }}>
-                    当前未进入关联项目的画布，项目偏好暂不可用。
+                    当前未打开项目，项目偏好暂不可用。
                 </p>
             ) : null}
             {props.profileLoading ? (

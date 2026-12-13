@@ -17,6 +17,7 @@ import (
 	"yingce/backend/internal/database"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platformintegration"
+	"yingce/backend/internal/repository"
 )
 
 // ResetStudioDatabase runs only from the offline maintenance command. It needs
@@ -28,6 +29,9 @@ func ResetStudioDatabase(ctx context.Context, db *gorm.DB, dataDir string, gatew
 	}
 	if gateway == nil || gateway.Client == nil {
 		return inventory, errors.New("清理需要原 Platform 配置")
+	}
+	if err := repository.NewStudio(db).BindPlatformProduct(gateway.Product()); err != nil {
+		return inventory, err
 	}
 	svc := &Service{dataDir: dataDir, studioPlatform: gateway}
 	err = database.ResetStudioData(db.WithContext(ctx), func(tx *gorm.DB) error {
@@ -101,7 +105,7 @@ func (s *Service) releaseStudioResetData(ctx context.Context, db *gorm.DB) error
 			return fmt.Errorf("素材 %s 的绑定读取失败，可重试", ref.ResourceID)
 		}
 		b := binding.Data
-		if b.BindingID == "" || (ref.BindingID != "" && b.BindingID != ref.BindingID) || b.AssetID != ref.AssetID || b.VersionID != ref.VersionID || b.TargetApp != "studio" || b.TargetType != "resource" || b.TargetID != ref.ResourceID || b.Slot != "original" {
+		if b.BindingID == "" || (ref.BindingID != "" && b.BindingID != ref.BindingID) || b.AssetID != ref.AssetID || b.VersionID != ref.VersionID || b.TargetApp != s.studioPlatform.Product() || b.TargetType != "resource" || b.TargetID != ref.ResourceID || b.Slot != "original" {
 			return fmt.Errorf("素材 %s 的绑定响应不匹配", ref.ResourceID)
 		}
 		if b.State != "released" {
@@ -118,7 +122,7 @@ func (s *Service) releaseStudioResetData(ctx context.Context, db *gorm.DB) error
 	}
 	// Bindings must be released before the execution grants used to finish work.
 	for _, execution := range executions {
-		if execution.Released || execution.AuthorizationEncrypted == "" {
+		if execution.Released || execution.AuthorizationEncrypted == "" || execution.DramaProjectID != "" {
 			continue
 		}
 		done, err := studioResetReleased(db, "execution", execution.TaskID)

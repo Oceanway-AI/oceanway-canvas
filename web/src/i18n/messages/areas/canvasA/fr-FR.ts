@@ -676,6 +676,8 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         noDescription: "Aucune description",
     },
     dramaAdopt: {
+        setImageTitle: "Utiliser comme image de référence",
+        setVideoTitle: "Utiliser comme vidéo du segment",
         look: "Tenue / apparence",
         chooseLook: "Choisir une tenue ou une apparence",
         baseLook: "Apparence de base du personnage",

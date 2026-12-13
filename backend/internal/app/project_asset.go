@@ -110,7 +110,8 @@ func (s *Service) ProjectAssets(userID string, projectID string) ([]ProjectAsset
 }
 
 func (s *Service) LinkProjectAsset(userID string, projectID string, req LinkProjectAssetRequest) (ProjectAssetSummary, error) {
-	if _, err := s.repo.ProjectForUser(userID, projectID); err != nil {
+	project, err := s.repo.ProjectForUser(userID, projectID)
+	if err != nil {
 		return ProjectAssetSummary{}, err
 	}
 	assetID := strings.TrimSpace(req.AssetID)
@@ -129,6 +130,7 @@ func (s *Service) LinkProjectAsset(userID string, projectID string, req LinkProj
 		if err != nil {
 			return ProjectAssetSummary{}, err
 		}
+		asset.HomeSite = project.HomeSite
 	}
 	category := model.AssetCategory(strings.TrimSpace(req.Category))
 	if category == "" {
@@ -394,7 +396,8 @@ func (s *Service) CreateProjectAssetVersion(userID string, projectID string, ass
 }
 
 func (s *Service) ConfirmProjectAssetCandidate(userID string, projectID string, candidateID string, req ConfirmProjectAssetCandidateRequest) (ProjectAssetSummary, error) {
-	if _, err := s.repo.ProjectForUser(userID, projectID); err != nil {
+	project, err := s.repo.ProjectForUser(userID, projectID)
+	if err != nil {
 		return ProjectAssetSummary{}, err
 	}
 	candidate, err := s.repo.ProjectAssetCandidate(projectID, candidateID)
@@ -462,7 +465,7 @@ func (s *Service) ConfirmProjectAssetCandidate(userID string, projectID string, 
 		if marshalErr != nil {
 			return ProjectAssetSummary{}, marshalErr
 		}
-		asset = model.Asset{ID: assetID, UserID: userID, Kind: kind, Category: candidate.Category, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: candidate.Name, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
+		asset = model.Asset{ID: assetID, UserID: userID, HomeSite: project.HomeSite, Kind: kind, Category: candidate.Category, Status: model.AssetVersionStatusConfirmed, PrimaryVersionID: versionID, Title: candidate.Name, PayloadJSON: string(payload), CreatedAt: now, UpdatedAt: now}
 		version = model.AssetVersion{ID: versionID, AssetID: assetID, Version: 1, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: candidate.DetailsJSON, CreatedAt: now, UpdatedAt: now}
 	} else {
 		existing, assetErr := s.repo.AssetForUser(userID, assetID)

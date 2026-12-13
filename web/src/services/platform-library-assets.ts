@@ -22,6 +22,8 @@ export function platformLibraryAsset(item: PlatformMaterialAsset): LibraryAsset 
         updatedAt: item.updated_at,
         metadata: {
             platformMaterial: true,
+            platformFileId: item.file.file_id,
+            platformFileSHA256: item.file.sha256,
             deliveryState: item.file.delivery_state,
             publicOriginalURL: publicPlatformMaterialURL(item, "original"),
             publicDownloadURL: publicPlatformMaterialURL(item, "download"),

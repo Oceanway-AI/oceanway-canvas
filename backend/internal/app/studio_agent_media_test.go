@@ -24,7 +24,7 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-const studioAgentMediaFixtureCatalog = `{"success":true,"data":{"items":[{"model_name":"pi-model","model_type":"text","invocation_status":"published_text","supported_protocols":["openai-chat"],"price":{"status":"available","version":"p1"}},{"model_name":"image-model","model_type":"image","invocation_status":"available","price":{"status":"available","version":"price-1"},"media_generation_profile":{"default_variant":"generate","variants":[{"id":"generate","protocol":"openai-images","operation":"generate","method":"POST","path":"/images/generations","defaults":{"n":1,"size":"1:1"},"specifications_schema":{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","enum":[1]},"size":{"type":"string","enum":["1:1"]}},"required":["n","size"]},"parameter_bindings":{"n":"n","size":"size"}}]}}]}}`
+const studioAgentMediaFixtureCatalog = `{"success":true,"data":{"items":[{"model_name":"pi-model","model_type":"text","invocation_status":"published_text","supported_protocols":["openai-chat"],"price":{"status":"available","version":"p1"}},{"model_name":"image-model","is_default":true,"model_type":"image","invocation_status":"available","price":{"status":"available","version":"price-1"},"media_generation_profile":{"default_variant":"generate","variants":[{"id":"generate","protocol":"openai-images","operation":"generate","method":"POST","path":"/images/generations","defaults":{"n":1,"size":"1:1"},"specifications_schema":{"type":"object","additionalProperties":false,"properties":{"n":{"type":"integer","enum":[1]},"size":{"type":"string","enum":["1:1"]}},"required":["n","size"]},"parameter_bindings":{"n":"n","size":"size"}}]}}]}}`
 
 func TestStudioPiMediaApprovalFreezesQuoteAndSharesAuthority(t *testing.T) {
 	for _, scenario := range []string{"approve", "image_parameters", "video_const", "video_const_default", "video_const_invalid", "expired", "changed_canvas", "reject", "stopped", "missing_preview_capability", "missing_preview_connection", "missing_prepared_capability", "missing_prepared_connection", "missing_prepared_wallet_max", "changed_capability", "changed_connection", "missing_recovery_version", "missing_queued_capability", "missing_queued_connection", "missing_queued_wallet_max", "submitted_legacy"} {
@@ -121,6 +121,7 @@ func studioPiMediaApprovalScenario(t *testing.T, scenario string, usePostgres ..
 	if strings.HasPrefix(scenario, "native_") {
 		nativeProtocol = strings.TrimPrefix(scenario, "native_")
 		m := studioNativeFixtureModel(t, nativeProtocol)
+		m.IsDefault = true
 		selected, err := platformintegration.SelectModel(m, "")
 		if err != nil {
 			t.Fatal(err)
@@ -320,6 +321,9 @@ func studioPiMediaApprovalScenario(t *testing.T, scenario string, usePostgres ..
 	}
 	state, _ := cloudAgentDecode(run)
 	args := cloudAgentMediaArgs{Mode: "image", Prompt: "a green square", ChannelID: StudioPlatformChannelID, ChannelModelKey: "image-model", Size: "1:1", NodeID: "image-node", Title: "草稿"}
+	if scenario == "preview_only" {
+		args.ChannelModelKey, args.NativeVariantID = "invented-by-tool", "unrelated-variant"
+	}
 	if scenario == "reference_input" {
 		args.ReferenceNodeIDs = []string{"input-node"}
 	}
@@ -401,6 +405,10 @@ func studioPiMediaApprovalScenario(t *testing.T, scenario string, usePostgres ..
 	}
 	approval := state.Approval.ID
 	if scenario == "preview_only" {
+		if state.Approval.ModelName != "image-model" {
+			t.Fatal("approval did not pin the account default")
+		}
+		catalog = strings.Replace(catalog, `"is_default":true`, `"is_default":false`, 1)
 		originalRevision := run.Revision
 		for i := 0; i < 2; i++ {
 			preview, _, err := s.QuoteStudioAgentMedia(context.Background(), "user", session, run.ID, approval, false)

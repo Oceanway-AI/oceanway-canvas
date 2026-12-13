@@ -223,14 +223,23 @@ func applyCloudAgentCharacterCreate(repo *repository.Repository, userID, canvasI
 	if err != nil {
 		return nil, err
 	}
-	created, err := (&Service{repo: repo}).CreateCharacter(userID, CreateCharacterRequest{
-		Name: plan.Args.Name, Definition: plan.Definition, ImageResourceID: plan.ImageResourceID,
-		AudioResourceID: plan.AudioResourceID, VoiceName: plan.VoiceName,
-	})
+	canvas, err := repo.CanvasProjectForUser(userID, canvasID)
 	if err != nil {
 		return nil, err
 	}
-	canvas, err := repo.CanvasProjectForUser(userID, canvasID)
+	writer := &Service{repo: repo}
+	homeSite := writer.SiteProduct(repo.Context())
+	if canvas.ProjectID != "" {
+		project, err := repo.ProjectForUser(userID, canvas.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		homeSite = project.HomeSite
+	}
+	created, err := writer.createCharacter(userID, homeSite, CreateCharacterRequest{
+		Name: plan.Args.Name, Definition: plan.Definition, ImageResourceID: plan.ImageResourceID,
+		AudioResourceID: plan.AudioResourceID, VoiceName: plan.VoiceName,
+	})
 	if err != nil {
 		return nil, err
 	}

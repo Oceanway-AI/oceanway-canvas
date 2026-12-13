@@ -1208,3 +1208,14 @@ func absFloat(value float64) float64 {
 	}
 	return value
 }
+
+func addReferenceDuration(totalMs *int64, durationMs int64, limitSeconds *int) bool {
+	if limitSeconds == nil || *limitSeconds <= 0 || durationMs <= 0 {
+		return true
+	}
+	if durationMs > int64(*limitSeconds)*1000-*totalMs {
+		return false
+	}
+	*totalMs += durationMs
+	return true
+}

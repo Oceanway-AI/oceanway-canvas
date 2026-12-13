@@ -3,6 +3,7 @@ package platformintegration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,43 @@ import (
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
 )
+
+func TestLoopbackGuestPreviewNeverAuthorizesSessionOrMutations(t *testing.T) {
+	g := testGateway(t, "https://platform.example.test")
+	request := httptest.NewRequest("GET", "http://127.0.0.1:18582/api/public/appearance", nil)
+	request.RemoteAddr = "127.0.0.1:39122"
+	if g.ValidateInbound(request) == nil {
+		t.Fatal("loopback preview must be disabled by default")
+	}
+	g.previewPort = "18582"
+	if err := g.ValidateInbound(request); err != nil {
+		t.Fatalf("anonymous appearance: %v", err)
+	}
+	request.Header.Set("Cookie", "session=not-authority")
+	request.Header.Set("X-Forwarded-Host", "studio.example.test")
+	for _, path := range []string{"/api/auth/session", "/api/projects", "/api/tasks", "/api/model-catalog", "/api/public/appearance"} {
+		request.URL.Path = path
+		request.Method = "POST"
+		if err := g.ValidateInbound(request); !errors.Is(err, ErrLocalPreviewLoginRequired) {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+	request.Method = "GET"
+	request.URL.Path = "/api/projects"
+	if err := g.ValidateInbound(request); !errors.Is(err, ErrLocalPreviewLoginRequired) {
+		t.Fatalf("protected read: %v", err)
+	}
+	request.URL.Path = "/api/public/appearance"
+	request.Header.Set("Origin", "https://other.example")
+	if g.ValidateInbound(request) == nil {
+		t.Fatal("accepted foreign origin")
+	}
+	request.Header.Del("Origin")
+	request.RemoteAddr = "192.0.2.4:39122"
+	if g.ValidateInbound(request) == nil {
+		t.Fatal("accepted non-loopback peer")
+	}
+}
 
 func testGateway(t *testing.T, origin string) *Gateway {
 	t.Helper()

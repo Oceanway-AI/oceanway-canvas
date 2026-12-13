@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { rememberPlatformLoginNext } from "@/lib/platform-login";
+import { loopbackPreviewLogin, rememberPlatformLoginNext } from "@/lib/platform-login";
 import { getAuthSession, getPlatformLoginURL, invalidateAuthSessionCache } from "@/services/api/auth";
 import { useAuthDialogStore } from "@/stores/use-auth-dialog-store";
 import { appURL } from "@/lib/app-path";
@@ -9,6 +9,7 @@ import { appURL } from "@/lib/app-path";
 type Props = { next: string; recovery?: boolean; onDismiss: () => void };
 
 const statusText = {
+    standalone: "请在 OceanWay 登录，完成后会返回此工作台。",
     loading: "正在连接 OceanWay…",
     verifying: "正在确认登录状态…",
     unconfirmed: "未能确认 OceanWay 登录状态。",
@@ -19,7 +20,7 @@ export default function PlatformLoginPanel({ next, recovery = false, onDismiss }
     const [attempt, setAttempt] = useState(0);
     const [frameURL, setFrameURL] = useState("");
     const [standaloneURL, setStandaloneURL] = useState("");
-    const [phase, setPhase] = useState<"loading" | "ready" | "unavailable" | "verifying" | "unconfirmed">("loading");
+    const [phase, setPhase] = useState<"loading" | "ready" | "standalone" | "unavailable" | "verifying" | "unconfirmed">("loading");
     const [height, setHeight] = useState(570);
     const frame = useRef<HTMLIFrameElement>(null);
     const dismiss = useEffectEvent(onDismiss);
@@ -39,6 +40,13 @@ export default function PlatformLoginPanel({ next, recovery = false, onDismiss }
 
         async function prepare() {
             try {
+                const preview = loopbackPreviewLogin(window.location, import.meta.env.VITE_STUDIO_DEV_PREVIEW_BASE, next, recovery);
+                if (preview) {
+                    window.clearTimeout(timer);
+                    setStandaloneURL(preview);
+                    setPhase("standalone");
+                    return;
+                }
                 const { url } = await getPlatformLoginURL(controller.signal);
                 if (!active()) return;
                 const target = new URL(url);
@@ -49,6 +57,12 @@ export default function PlatformLoginPanel({ next, recovery = false, onDismiss }
                 origin = target.origin;
                 if (recovery) target.searchParams.set("auth", "forgot");
                 setStandaloneURL(target.href);
+                // A preview on another port is not a same-origin frame for the Platform login page.
+                if (target.hostname === window.location.hostname && target.origin !== window.location.origin) {
+                    window.clearTimeout(timer);
+                    setPhase("standalone");
+                    return;
+                }
                 target.searchParams.set("embed", "product");
                 setFrameURL(target.href);
             } catch {
@@ -101,7 +115,7 @@ export default function PlatformLoginPanel({ next, recovery = false, onDismiss }
             window.clearTimeout(timer);
             window.removeEventListener("message", receive);
         };
-    }, [attempt, recovery]);
+    }, [attempt, next, recovery]);
 
     const failed = phase === "unavailable" || phase === "unconfirmed";
     return (
@@ -118,7 +132,7 @@ export default function PlatformLoginPanel({ next, recovery = false, onDismiss }
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background p-6 text-center">
                             <p role={failed ? "alert" : "status"}>{statusText[phase]}</p>
                             {failed && <Button onClick={() => setAttempt((value) => value + 1)}>重试</Button>}
-                            {phase === "unavailable" && standaloneURL && (
+                            {(phase === "standalone" || phase === "unavailable") && standaloneURL && (
                                 <a href={standaloneURL} onClick={() => rememberPlatformLoginNext(next)}>
                                     前往 OceanWay 登录
                                 </a>

@@ -30,6 +30,7 @@ const (
 )
 
 type FeatureAvailability struct {
+	SuiteEnabled                 bool `json:"suiteEnabled"`
 	WelcomeEnabled               bool `json:"welcomeEnabled"`
 	ShortDramaEnabled            bool `json:"shortDramaEnabled"`
 	TaskCenterEnabled            bool `json:"taskCenterEnabled"`
@@ -47,9 +48,26 @@ type FeatureAvailability struct {
 
 type PublicFeatureAvailability struct {
 	FeatureAvailability
-	Configured bool      `json:"configured"`
-	UpdatedBy  string    `json:"updatedBy,omitempty"`
-	UpdatedAt  time.Time `json:"updatedAt,omitempty"`
+	NativeWorkspaceDraftsOnly     bool                     `json:"nativeWorkspaceDraftsOnly,omitempty"`
+	NativeWorkspacePaidGeneration bool                     `json:"nativeWorkspacePaidGeneration,omitempty"`
+	DramaRunBudgetEnabled         bool                     `json:"dramaRunBudgetEnabled,omitempty"`
+	DramaEditor                   *DramaEditorAvailability `json:"dramaEditor,omitempty"`
+	Configured                    bool                     `json:"configured"`
+	UpdatedBy                     string                   `json:"updatedBy,omitempty"`
+	UpdatedAt                     time.Time                `json:"updatedAt,omitempty"`
+}
+
+type DramaEditorAvailability struct {
+	ContractVersion          int      `json:"contractVersion"`
+	VersionedEdits           bool     `json:"versionedEdits"`
+	CommandReceipts          bool     `json:"commandReceipts"`
+	ActionPreview            bool     `json:"actionPreview"`
+	ScopedDispatch           bool     `json:"scopedDispatch"`
+	BudgetedPromptRewrite    bool     `json:"budgetedPromptRewrite"`
+	BudgetedCanvasGeneration bool     `json:"budgetedCanvasGeneration"`
+	CommandOperations        []string `json:"commandOperations"`
+	ScopedOperations         []string `json:"scopedOperations"`
+	PreviewOperations        []string `json:"previewOperations"`
 }
 
 func DefaultFeatureAvailability() FeatureAvailability {

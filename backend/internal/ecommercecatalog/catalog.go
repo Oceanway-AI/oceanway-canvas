@@ -276,6 +276,16 @@ func Resolve(text string) Match {
 		ids := byTerm[term]
 		if id, ok := aliases[term]; ok {
 			ids = append(append([]string(nil), ids...), id)
+		} else {
+			// Shared component names need a specific product context, not an ID tie-break.
+			roots := map[string]bool{}
+			for _, id := range ids {
+				n, _ := Lookup(id)
+				roots[n.RootID] = true
+			}
+			if len(roots) > 1 {
+				continue
+			}
 		}
 		for _, id := range ids {
 			score := len([]rune(term)) * 20

@@ -66,6 +66,7 @@ func DomainModels() []any {
 		&model.EcommerceKnowledgeEntry{},
 		&model.EcommerceKnowledgeSource{},
 		&model.EcommerceProject{},
+		&model.EcommerceRound{},
 		&model.IDSequence{},
 		&model.InspirationFeedEntry{},
 		&model.LogicalModel{},

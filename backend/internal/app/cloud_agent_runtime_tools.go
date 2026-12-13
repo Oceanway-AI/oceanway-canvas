@@ -6,6 +6,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -626,9 +627,21 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 			skillResult, skillErr = cloudAgentReadToolCached(s.repo, run.UserID, state, call, s)
 		}
 	}
+	toolRepo := s.repo
+	if allowed && binding.Handler.Write != nil && s.UsesPlatformIdentity() {
+		task, err := s.repo.TaskForUser(run.UserID, run.ID)
+		if err != nil {
+			return err
+		}
+		ownerContext, err := s.taskSiteContext(context.Background(), task)
+		if err != nil {
+			return err
+		}
+		toolRepo = toolRepo.WithContext(ownerContext)
+	}
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
-	return s.repo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
+	return toolRepo.MutateCloudAgent(run.UserID, run.ID, run.Revision, func(current *model.CloudAgentExecution, repo *repository.Repository) error {
 		var result any
 		var toolErr error
 		switch {

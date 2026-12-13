@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { platformModelPriceLabel } from "@/lib/platform-models";
 import { getCommerceAgentSetting, type CommerceAgentModelRef, type CommerceAgentSetting } from "@/services/api/ecommerce-knowledge";
 import { modelOptionName } from "@/stores/config-model-options";
 import { resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
+import { useUserStore } from "@/stores/use-user-store";
 
 const hasRef = (ref?: CommerceAgentModelRef | null) => Boolean(ref?.channelModelId || ref?.logicalModelId);
+
+export function commercePlatformTextRate(config: AiConfig, model: string) {
+    const row = resolveModelChannel(config, model).modelDetails?.find((item) => item.model === modelOptionName(model))?.platform;
+    return row?.model_type === "text" && row.price.version && ["available", "usage_dependent"].includes(row.price.status) ? platformModelPriceLabel(row) : null;
+}
 
 /**
  * 找到与后台指定模型对应的可选目录项。直接比对目录里的渠道模型行 ID（或渠道 + 模型键）与逻辑模型 ID，
@@ -39,10 +46,12 @@ export type CommerceAdminModels = {
  * choose the image model. When nothing is configured the first text model with
  * image input is used so a fresh deployment still works.
  */
-export function useCommerceAdminModels(config: AiConfig): CommerceAdminModels {
+export function useCommerceAdminModels(config: AiConfig, enabled = true): CommerceAdminModels {
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
     const [setting, setSetting] = useState<CommerceAgentSetting | null>(null);
     const [loadError, setLoadError] = useState("");
     useEffect(() => {
+        if (!enabled) return;
         let live = true;
         void getCommerceAgentSetting()
             .then((value) => {
@@ -54,20 +63,22 @@ export function useCommerceAdminModels(config: AiConfig): CommerceAdminModels {
         return () => {
             live = false;
         };
-    }, []);
+    }, [enabled]);
     const textModels = useMemo(() => selectableModelsByCapability(config, "text"), [config]);
     return useMemo(() => {
         if (!setting) return { planningModel: "", visionModel: "", loaded: false, problem: loadError };
-        const fallback = textModels.find((value) => (modelCapabilityConfigFor(config, value).text?.references.maxImages || 0) > 0) || "";
+        const fallback = platformIdentity ? "" : textModels.find((value) => (modelCapabilityConfigFor(config, value).text?.references.maxImages || 0) > 0) || "";
         const planningModel = hasRef(setting) ? matchCommerceAdminModel(config, textModels, setting) : fallback;
         const visionModel = hasRef(setting.vision) ? matchCommerceAdminModel(config, textModels, setting.vision) : planningModel;
         const problem = !planningModel
             ? hasRef(setting)
                 ? "后台指定的整套策划模型当前不可用，请联系管理员在「电商 Agent 配置」重新选择"
-                : "还没有可读商品图的文本模型，请联系管理员在「电商 Agent 配置」配置阶段模型"
+                : platformIdentity
+                  ? "当前默认文本模型未设置、不可用或不支持商品识图，请在 Platform 选择支持读图的默认文本模型"
+                  : "还没有可读商品图的文本模型，请联系管理员在「电商 Agent 配置」配置阶段模型"
             : !visionModel
               ? "后台指定的商品识别模型当前不可用，请联系管理员在「电商 Agent 配置」重新选择"
               : "";
         return { planningModel, visionModel, loaded: true, problem };
-    }, [setting, loadError, config, textModels]);
+    }, [setting, loadError, config, textModels, platformIdentity]);
 }

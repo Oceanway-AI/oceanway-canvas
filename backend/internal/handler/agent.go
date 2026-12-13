@@ -162,6 +162,9 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
 			return
 		}
+		if !authorizeSuiteCanvasWrite(c, svc, user, req.CanvasID) {
+			return
+		}
 		view, err := svc.UpdateCloudAgentProfile(user.ID, req)
 		if err != nil {
 			failService(c, err)
@@ -189,6 +192,9 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		if err := decoder.Decode(&struct{}{}); err != io.EOF {
 			fail(c, http.StatusBadRequest, errors.New("请求必须只包含一个 JSON 对象"))
+			return
+		}
+		if !authorizeSuiteCanvasWrite(c, svc, user, req.CanvasID) {
 			return
 		}
 		var run *service.CloudAgentRun

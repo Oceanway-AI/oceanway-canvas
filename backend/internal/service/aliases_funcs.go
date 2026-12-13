@@ -35,6 +35,7 @@ var (
 	ModelRequestIntentFromTaskInput         = app.ModelRequestIntentFromTaskInput
 	ModelRouteUnavailable                   = app.ModelRouteUnavailable
 	NewStudio                               = app.NewStudio
+	NewSites                                = app.NewSites
 	ResetStudioDatabase                     = app.ResetStudioDatabase
 	NewAppError                             = app.NewAppError
 	NewModelError                           = app.NewModelError

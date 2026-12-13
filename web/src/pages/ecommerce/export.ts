@@ -10,7 +10,7 @@ import { loadAssetsForUse } from "@/services/user-data-sync";
 import type { EcommercePlanImage } from "@/services/api/ecommerce";
 import { ecommerceOutputSize } from "./output-size";
 
-export type EcommerceExportItem = { image: EcommercePlanImage; assetId: string; index: number; resourceId?: string };
+export type EcommerceExportItem = { image: EcommercePlanImage; assetId?: string; index: number; resourceId?: string };
 export type EcommerceDownload = { blob: Blob; fileName: string };
 
 function deliverDownload(blob: Blob, fileName: string): EcommerceDownload {
@@ -56,7 +56,7 @@ export function startEcommerceDownload(items: EcommerceExportItem[]): boolean {
         form.remove();
         return true;
     }
-    const url = `${resourceFileUrl(items[0].resourceId!)}?download=1`;
+    const url = `${resourceFileUrl(items[0].resourceId!)}?download=1&purpose=download&variant=original`;
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = "";
@@ -82,7 +82,8 @@ async function imageBlob(assetId: string): Promise<Blob> {
 }
 
 async function composedImageBlob(item: EcommerceExportItem): Promise<Blob> {
-    const original = await imageBlob(item.assetId);
+    const original = item.resourceId ? await getResourceBlob(`resource:${item.resourceId}`, "ecommerce-export") : item.assetId ? await imageBlob(item.assetId) : null;
+    if (!original) throw new Error("图片尚未保存到素材库，请稍后重试");
     const bitmap = await createImageBitmap(original);
     try {
         const target = ecommerceOutputSize(item.image.ratio, bitmap.width, bitmap.height);

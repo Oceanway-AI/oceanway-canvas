@@ -29,6 +29,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { StudioAccountBar } = await import("@/components/layout/studio-account-bar");
 const { useUserStore } = await import("@/stores/use-user-store");
 const { appBasePath } = await import("@/lib/app-path");
+const { appProduct } = await import("@/lib/app-product");
 const navigationPath = process.env.STUDIO_NAVIGATION_TEST_PATH || "/canvas/original-canvas";
 const expectedReturnPath = navigationPath === "/" ? appBasePath || "/" : `${appBasePath}${navigationPath}`;
 const { apiClient } = await import("@/services/api/request");
@@ -127,7 +128,7 @@ test("account menu reads platform data and drops another user's response and fai
         await flush();
         const team = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Alpha"))!;
         expect(team.disabled).toBe(true);
-        expect(team.textContent).toContain("Studio 团队画布暂未开放");
+        expect(team.textContent).toContain(appProduct === "studio" ? "Studio 团队画布暂未开放" : "当前应用暂未开放团队空间");
         expect(document.querySelector(".ow-shared-account-panel")?.contains(team)).toBe(false);
         await act(async () => useUserStore.setState({ user: { ...user, id: "bob", displayName: "Bob" }, workspaceContext: { ...context, userId: "bob", workspaceId: "w2" } }));
         await flush();

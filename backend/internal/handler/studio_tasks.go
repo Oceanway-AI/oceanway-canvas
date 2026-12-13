@@ -106,7 +106,8 @@ func RegisterStudioTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, 400, err)
 			return
 		}
-		tasks, err := svc.TasksWithOptions(user.ID, service.TaskListOptions{Limit: min(limit, 100), ProjectID: c.Query("projectId"), ActiveOnly: c.Query("activeOnly") == "true"})
+		tasks, response, err := svc.SuiteTasks(c.Request.Context(), platformintegration.Session(c.Request), user, service.TaskListOptions{Limit: min(limit, 100), ProjectID: c.Query("projectId"), ActiveOnly: c.Query("activeOnly") == "true"})
+		response.AppendCookies(c.Writer.Header())
 		if err != nil {
 			failService(c, err)
 			return

@@ -1,0 +1,490 @@
+.root {
+    min-width: 0;
+    border: 1px solid var(--ow-color-border);
+    border-radius: var(--film-radius-item);
+    overflow: hidden;
+}
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    flex-wrap: wrap;
+}
+.toolbar label,
+.controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.toolbar select {
+    max-width: 200px;
+}
+.controls output {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.frame {
+    position: relative;
+}
+.viewport {
+    height: 460px;
+    max-height: 60vh;
+    overflow: auto;
+    background: radial-gradient(circle, var(--ow-color-border) 1px, transparent 1px) 0 0 / 18px 18px var(--film-field-bg);
+    overscroll-behavior: contain;
+}
+.world {
+    position: absolute;
+    transform-origin: top left;
+}
+.edges {
+    position: absolute;
+    pointer-events: none;
+}
+.edges path {
+    fill: none;
+    stroke: var(--ow-color-text-muted);
+    stroke-width: 2;
+}
+.node {
+    position: absolute;
+    border-radius: var(--film-radius-item);
+    overflow: auto;
+    background: var(--ow-color-surface);
+    border: 1px solid var(--ow-color-border);
+}
+.node > section {
+    min-height: 100%;
+    margin: 0 !important;
+    border: 0;
+    box-sizing: border-box;
+}
+.selected {
+    outline: 2px solid var(--ow-color-focus);
+    outline-offset: 2px;
+}
+.minimap {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 124px;
+    height: 84px;
+    background: var(--film-overlay-bg);
+    border: 1px solid var(--film-control-border);
+    border-radius: var(--film-radius-item);
+    border-color: var(--film-control-border);
+}
+.minimap rect {
+    fill: var(--ow-color-text-muted);
+    cursor: pointer;
+}
+.minimap .mapSelected {
+    fill: var(--film-selection-border);
+}
+.minimap .mapViewport {
+    fill: var(--film-selection-bg);
+    stroke: var(--film-selection-border);
+    stroke-width: 6;
+    pointer-events: none;
+}
+@media (max-width: 600px) {
+    .toolbar {
+        gap: 8px;
+    }
+    .toolbar label {
+        width: 100%;
+    }
+    .toolbar select {
+        flex: 1;
+        max-width: none;
+        min-width: 0;
+    }
+    .controls {
+        width: 100%;
+        justify-content: flex-end;
+    }
+    .viewport {
+        height: 400px;
+        background: radial-gradient(circle, var(--ow-color-border) 1px, transparent 1px) 0 0 / 18px 18px var(--film-field-bg);
+    }
+    .minimap {
+        width: 92px;
+        height: 64px;
+        background: var(--film-overlay-bg);
+        border-color: var(--film-control-border);
+        border-radius: var(--film-radius-item);
+    }
+}
+
+.toolbar label {
+    min-width: 0;
+}
+.controls {
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+.controls button {
+    flex-shrink: 0;
+}
+.viewport:focus-visible {
+    outline: var(--film-focus-width) solid var(--film-focus-color);
+    outline-offset: -2px;
+}
+.minimap rect:focus-visible {
+    outline: 3px solid var(--ow-color-focus);
+    outline-offset: 2px;
+}
+.root .toolbar select {
+    width: 100%;
+    min-width: 0;
+}
+.controls output {
+    font-size: var(--ow-type-caption-size);
+}
+@media (max-width: 360px) {
+    .toolbar {
+        padding: 8px;
+    }
+    .controls {
+        gap: 6px;
+    }
+    .controls button {
+        padding: 7px 9px;
+    }
+    .viewport {
+        max-height: 50dvh;
+        background: radial-gradient(circle, var(--ow-color-border) 1px, transparent 1px) 0 0 / 18px 18px var(--film-field-bg);
+    }
+}
+.viewport {
+    cursor: grab;
+    touch-action: pan-x pan-y;
+    background: radial-gradient(circle, var(--ow-color-border) 1px, transparent 1px) 0 0 / 18px 18px var(--film-field-bg);
+}
+.panning {
+    cursor: grabbing;
+    user-select: none;
+}
+.controls button[aria-pressed="true"] {
+    border-color: var(--ow-color-focus);
+    color: var(--ow-color-focus);
+}
+
+.dragHandle {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 26px;
+    border: 1px solid var(--ow-color-border);
+    border-radius: var(--film-radius-item);
+    color: var(--ow-color-text);
+    background: var(--ow-color-surface);
+    cursor: grab;
+    touch-action: none;
+}
+.dragHandle:active {
+    cursor: grabbing;
+}
+.dragHandle:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.saveStatus {
+    padding: 0 12px 8px;
+    color: var(--ow-color-text-muted);
+    font-size: var(--ow-type-caption-size);
+}
+.saveStatus button {
+    margin: 4px;
+}
+.saveStatus p {
+    margin: 4px 0;
+    color: var(--ow-color-text);
+}
+
+/* Embedded asset workspaces allocate the viewport after fixed tool/status rows. */
+.fillHeight {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+.fillHeight .toolbar {
+    flex: none;
+}
+.fillHeight .saveStatus {
+    flex: none;
+    max-height: 90px;
+    overflow: auto;
+}
+.fillHeight .frame {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+.fillHeight .viewport {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+}
+
+/* Compact graph geometry is scoped to the source-style asset detail workspace. */
+.compact {
+    position: relative;
+    border: 0;
+    border-radius: 12px;
+    background: #0b0b0f;
+    color: #d7d7dc;
+}
+.compact .frame {
+    min-height: 0;
+}
+.compact .viewport {
+    background: radial-gradient(circle, #33333b 1px, transparent 1px) 0 0 / 24px 24px #0b0b0f;
+    scrollbar-width: thin;
+    scrollbar-color: #39393f transparent;
+}
+.canvasCenter {
+    display: flex;
+    min-width: 100%;
+    min-height: 100%;
+}
+.compact .node {
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    overflow: visible;
+}
+.compact .selected {
+    outline: 1px solid #a36ae8;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px #9e4cff16;
+}
+.compact .edges path {
+    stroke: #34343b;
+    stroke-width: 2;
+}
+.compact .dragHandle {
+    top: 4px;
+    right: 3px;
+    width: 18px;
+    height: 15px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: #212125ee;
+    color: #8a8a94;
+    opacity: 0;
+}
+.compact .node:hover .dragHandle,
+.compact .node:focus-within .dragHandle {
+    opacity: 1;
+}
+.compact .dragHandle svg {
+    width: 12px;
+    height: 12px;
+}
+.compactToolbar {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: nowrap;
+    max-width: calc(100% - 24px);
+    height: 34px;
+    padding: 3px 6px;
+    border: 1px solid #ffffff0b;
+    border-radius: 8px;
+    background: #2d2d30;
+    box-shadow: 0 2px 8px #0002;
+}
+.compactToolbar > button,
+.layoutMenu > summary {
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #d4d4d9;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 18px;
+    font-weight: 400;
+}
+.compactToolbar > button:hover,
+.layoutMenu > summary:hover {
+    background: #ffffff10;
+}
+.compactToolbar > button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.compactToolbar > i {
+    height: 12px;
+    width: 1px;
+    background: #ffffff12;
+    margin: 0 2px;
+}
+.compactToolbar > output {
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 26px;
+    width: 42px;
+    min-width: 42px;
+    text-align: center;
+    color: #b5b5be;
+}
+.layoutMenu {
+    position: relative;
+}
+.layoutMenu > summary {
+    list-style: none;
+}
+.layoutMenu > summary::-webkit-details-marker {
+    display: none;
+}
+.layoutMenu > div {
+    position: absolute;
+    top: 33px;
+    right: -40px;
+    width: 245px;
+    padding: 12px;
+    border: 1px solid #45454d;
+    border-radius: 10px;
+    background: #27272d;
+    box-shadow: 0 8px 24px #0006;
+}
+.layoutMenu label {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    font-size: 12px;
+}
+.layoutMenu :global(.drama-select) {
+    width: 100%;
+    min-width: 0;
+}
+.layoutMenu :global(.drama-select-trigger) {
+    height: 30px;
+    min-height: 30px;
+    background: #33333a;
+    border: 1px solid #4a4a52;
+    color: #eee;
+    font-size: 12px;
+    border-radius: 6px;
+}
+.menuActions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+.menuActions > button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 7px;
+    border: 1px solid #ffffff12;
+    border-radius: 5px;
+    background: #ffffff06;
+    color: #ccc;
+    font-size: 11px;
+    cursor: pointer;
+}
+.menuActions > button[aria-pressed="true"] {
+    background: #9e4cff22;
+    border-color: #9e4cff55;
+    color: #c6a2f3;
+}
+.compact .saveStatus {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    z-index: 1;
+    max-width: calc(100% - 260px);
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #25252be6;
+    color: #a8a8b0;
+    font-size: 11px;
+}
+.compact .quietStatus {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+}
+.canvasHint {
+    position: absolute;
+    bottom: 8px;
+    left: 12px;
+    font-size: 10px;
+    line-height: 15px;
+    color: #62626b;
+    margin: 0;
+    pointer-events: none;
+}
+.compact .minimap {
+    background: #27272ae8;
+    border: 1px solid #45454d;
+    border-radius: 8px;
+    bottom: 12px;
+    right: 12px;
+}
+@media (max-width: 600px) {
+    .compactToolbar {
+        max-width: calc(100% - 16px);
+        top: 8px;
+        right: 8px;
+        gap: 2px;
+    }
+    .compact .saveStatus {
+        top: 50px;
+        max-width: calc(100% - 24px);
+    }
+    .layoutMenu > div {
+        right: -150px;
+    }
+    .canvasHint {
+        font-size: 9px;
+    }
+}
+
+.layoutMenu select {
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    background: #33333a;
+    border: 1px solid #4a4a52;
+    color: #eee;
+    font-size: 12px;
+    border-radius: 6px;
+    outline: none;
+}
+.layoutMenu select:focus-visible {
+    outline: 2px solid #b27aff;
+    outline-offset: 2px;
+}

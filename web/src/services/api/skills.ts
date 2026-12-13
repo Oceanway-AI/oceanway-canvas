@@ -210,9 +210,9 @@ export type InstallGitHubSkillInput = {
     autoUpdate?: boolean;
 };
 
-export function listSkills(input: ListSkillsInput = {}) {
+export function listSkills(input: ListSkillsInput = {}, signal?: AbortSignal) {
     const params = serializeApiParams(compactApiParams(input as ApiParams));
-    return http.get<SkillList>(`/skills?${params.toString()}`);
+    return http.get<SkillList>(`/skills?${params.toString()}`, { signal });
 }
 
 export function listSkillLibraryCategories(scope: "mine" | "created" = "mine") {

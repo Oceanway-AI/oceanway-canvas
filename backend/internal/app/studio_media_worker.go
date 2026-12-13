@@ -33,7 +33,7 @@ func (s *Service) processStudioMedia(ctx context.Context, task *model.Task, exec
 		if first {
 			// Native synchronous responses can be large. Even a lost response is
 			// recovered through the original receipt; no transient URL is adopted.
-			submitted, submitErr := s.studioPlatform.Client.SubmitMedia(ctx, exec, platformclient.MediaRequest{Route: envelope.Selection.MediaRoute, RequestID: envelope.RequestID, ContentType: envelope.ContentType, ModelAction: envelope.Selection.Name + ":generateContent", Body: envelope.Body, Consumption: envelope.Consumption, PreferAsync: envelope.Selection.PreferAsync})
+			submitted, submitErr := s.studioGateway(ctx).Client.SubmitMedia(ctx, exec, platformclient.MediaRequest{Route: envelope.Selection.MediaRoute, RequestID: envelope.RequestID, ContentType: envelope.ContentType, ModelAction: envelope.Selection.Name + ":generateContent", Body: envelope.Body, Consumption: envelope.Consumption, PreferAsync: envelope.Selection.PreferAsync})
 			rejection, rejected := studioMediaSubmissionRejection(submitted, envelope.RequestID)
 			if submitErr != nil || rejected {
 				diagnostic := studioMediaSubmissionDiagnostic(submitted, rejected, task.ID)
@@ -60,7 +60,7 @@ func (s *Service) processStudioMedia(ctx context.Context, task *model.Task, exec
 	// A durable task ID is only the original recovery identity. UNKNOWN and
 	// in-progress receipts must be refreshed after every poll or process restart.
 	if receipt.Status != "SUCCESS" && receipt.Status != "FAILURE" {
-		recovered, err := s.studioPlatform.Client.RecoverMedia(ctx, exec, envelope.RequestID)
+		recovered, err := s.studioGateway(ctx).Client.RecoverMedia(ctx, exec, envelope.RequestID)
 		if err != nil {
 			return s.deferStudioTask(task)
 		}
@@ -91,7 +91,7 @@ func (s *Service) processStudioMedia(ctx context.Context, task *model.Task, exec
 	if receipt.Status != "SUCCESS" || !receipt.TaskAvailable || receipt.TaskID == "" {
 		return s.deferStudioTask(task)
 	}
-	m := s.studioPlatform.Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: exec.Authorization})
+	m := s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: exec.Authorization})
 	outputs, err := m.TaskOutputs(ctx, receipt.TaskID)
 	if err != nil {
 		return s.deferStudioTask(task)

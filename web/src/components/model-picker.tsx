@@ -43,6 +43,8 @@ type ModelPickerProps = {
     placeholder?: string;
     onMissingConfig?: () => void;
     showSelectedPrice?: boolean;
+    /** Identity-only controls can render from their own verified capability catalog. */
+    requireModelDetail?: boolean;
     showOptionPrices?: boolean;
     variant?: "default" | "creation";
     requirements?: ModelRequirements;
@@ -65,6 +67,7 @@ export function ModelPicker({
     placeholder = "选择模型",
     onMissingConfig,
     showSelectedPrice = true,
+    requireModelDetail = true,
     showOptionPrices = showSelectedPrice,
     variant = "creation",
     requirements,
@@ -102,7 +105,7 @@ export function ModelPicker({
         setInSpatialWorkspace(Boolean(triggerRef.current?.closest(".app-spatial-workspace")));
     }, []);
     const options = useMemo(() => Array.from(new Set(selectableModelsByCapability(config, capability).filter((model) => Boolean(model) && (!modelFilter || modelFilter(model))))), [capability, config, modelFilter]);
-    const logicalGroups = useMemo(() => groupModelsForPicker(config, options), [config, options]);
+    const logicalGroups = useMemo(() => (open ? groupModelsForPicker(config, options) : []), [config, options, open]);
     const optionGroups = useMemo(() => modelPickerSeries(logicalGroups), [logicalGroups]);
     const storedCurrent = value?.trim() || "";
     // 参数档位会在选中模型后由调用方归一到其能力配置，不能因为旧模型留下的参数而禁止切换。
@@ -113,7 +116,7 @@ export function ModelPicker({
     const currentPlatform = current ? resolveModelChannel(config, current).modelDetails?.find((item) => item.model === modelOptionName(current))?.platform : undefined;
     const currentPlatformState = platformModelControlsReady(currentPlatform) ? "detail" : currentPlatform?.state;
     useEffect(() => {
-        if (!current || currentPlatformState !== "summary") {
+        if (!requireModelDetail || !current || currentPlatformState !== "summary") {
             setCurrentDetailLoading(false);
             return;
         }
@@ -130,7 +133,7 @@ export function ModelPicker({
         return () => {
             active = false;
         };
-    }, [current, currentPlatformState]);
+    }, [current, currentPlatformState, requireModelDetail]);
     useEffect(() => {
         if (!readySelection) return;
         if (readySelection.userId !== (useUserStore.getState().user?.id || "") || !options.includes(readySelection.model)) {
@@ -153,9 +156,8 @@ export function ModelPicker({
         const userId = useUserStore.getState().user?.id || "";
         setDetailError("");
         const published = resolveModelChannel(config, model).modelDetails?.find((r) => r.model === modelOptionName(model))?.platform;
-        if (completeMedia || platformModelControlsReady(published)) {
-            const row = resolveModelChannel(config, model).modelDetails?.find((r) => r.model === modelOptionName(model))?.platform;
-            if (!platformModelControlsReady(row)) return;
+        if (completeMedia || !requireModelDetail || platformModelControlsReady(published)) {
+            if (requireModelDetail && !platformModelControlsReady(published)) return;
             const reason = modelDisabledReason?.(model) || modelCompatibilityError(config, model, selectionRequirements);
             if (reason) {
                 setDetailError(reason);

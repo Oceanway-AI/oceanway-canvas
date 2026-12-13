@@ -1,0 +1,40 @@
+.drama-stage-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.drama-stage-mode {
+    color: var(--text-muted, var(--muted-foreground));
+    font-size: var(--fs-label);
+}
+.drama-stage-reason {
+    flex-basis: 100%;
+    color: var(--muted-foreground);
+    font-size: var(--fs-label);
+    overflow-wrap: anywhere;
+}
+.canvas-drama-sidebar .drama-stage-actions {
+    padding: 8px 0;
+}
+.episode-card-actions > .drama-stage-actions {
+    width: 100%;
+}
+.episode-card-actions .drama-stage-more {
+    margin-left: auto;
+}
+.drama-submission-banner {
+    position: fixed;
+    top: calc(var(--space-4) + 68px);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - var(--space-6));
+    z-index: var(--z-modal, 1000);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-lg);
+}

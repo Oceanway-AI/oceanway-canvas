@@ -20,6 +20,37 @@ func studioSchemaDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestStudioSchema112UpgradePreservesMediaJobs(t *testing.T) {
+	db := studioSchemaDB(t)
+	if err := MigrateStudioSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	job := model.DramaJob{ID: "existing-job", ProjectID: "project", Status: model.DramaJobRunning, TaskID: "original", Attempt: 2, PayloadJSON: `{"revision":8}`}
+	if err := db.Create(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"AutoRetry", "RetryLimit", "NextRetryAt"} {
+		if err := db.Migrator().DropColumn(&model.DramaJob{}, column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Where("version >= ?", 112).Delete(&schemaMigration{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := MigrateStudioSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var saved model.DramaJob
+	if err := db.First(&saved, "id = ?", job.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saved.Status != job.Status || saved.TaskID != job.TaskID || saved.Attempt != job.Attempt || saved.PayloadJSON != job.PayloadJSON || saved.AutoRetry != 0 || saved.RetryLimit != nil || saved.NextRetryAt != nil {
+		t.Fatalf("changed existing work: %+v", saved)
+	}
+}
+
 func TestStudioSchema(t *testing.T) {
 	db := studioSchemaDB(t)
 	if err := MigrateStudioSchema(db); err != nil {
@@ -90,6 +121,118 @@ func TestStudioSchema100BindingCommandUpgrade(t *testing.T) {
 	}
 	if err := MigrateStudioSchema(db); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStudioSchema104DramaEditorUpgrade(t *testing.T) {
+	db := studioSchemaDB(t)
+	if err := MigrateStudioSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ProjectUnit{ID: "existing-chapter", ProjectID: "existing-project", Kind: model.ProjectUnitKindChapter, SourceText: "保留原文", Revision: 7}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropColumn(&model.ProjectUnit{}, "Revision"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropTable(&model.DramaCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropColumn(&model.StudioExecution{}, "DramaProjectID"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropColumn(&model.DramaJob{}, "ResultJSON"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("version >= ?", 105).Delete(&schemaMigration{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := MigrateStudioSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var chapter model.ProjectUnit
+	if err := db.First(&chapter, "id = ?", "existing-chapter").Error; err != nil || chapter.SourceText != "保留原文" || chapter.Revision != 0 {
+		t.Fatalf("chapter upgrade lost existing data: %+v %v", chapter, err)
+	}
+	if !db.Migrator().HasTable(&model.DramaCommand{}) || !db.Migrator().HasIndex(&model.DramaCommand{}, "idx_drama_command_actor") {
+		t.Fatal("missing command receipt table or identity uniqueness")
+	}
+	if !db.Migrator().HasColumn(&model.StudioExecution{}, "DramaProjectID") || !db.Migrator().HasColumn(&model.DramaJob{}, "ResultJSON") {
+		t.Fatal("missing frozen parent budget or candidate result")
+	}
+}
+
+func TestStudioSchema110AssetPreparationPreservesWorks(t *testing.T) {
+	db := studioSchemaDB(t)
+	if err := MigrateStudioSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{
+		&model.DramaEpisode{ID: "existing-episode", ProjectID: "existing-project", Title: "保留原集", Stage: model.DramaEpisodeReview, Revision: 8},
+		&model.DramaShot{ID: "existing-shot", ProjectID: "existing-project", EpisodeID: "existing-episode", Action: "保留原镜头"},
+		&model.DramaSegment{ID: "existing-segment", ProjectID: "existing-project", EpisodeID: "existing-episode", VideoPrompt: "保留原提示词", VideoResourceID: "existing-video", Revision: 6},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrator().DropColumn(&model.DramaEpisode{}, "AssetCastIDsJSON"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("version >= ?", 111).Delete(&schemaMigration{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := MigrateStudioSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var episode model.DramaEpisode
+	var shot model.DramaShot
+	var segment model.DramaSegment
+	if err := db.First(&episode, "id = ?", "existing-episode").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&shot, "id = ?", "existing-shot").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&segment, "id = ?", "existing-segment").Error; err != nil {
+		t.Fatal(err)
+	}
+	if episode.Title != "保留原集" || episode.Stage != model.DramaEpisodeReview || episode.Revision != 8 || episode.AssetCastIDsJSON != "" || shot.Action != "保留原镜头" || segment.VideoPrompt != "保留原提示词" || segment.VideoResourceID != "existing-video" || segment.Revision != 6 {
+		t.Fatal("asset preparation migration changed an existing work")
+	}
+}
+
+func TestStudioSchema102UpgradePreservesWorkspaceDrafts(t *testing.T) {
+	db := studioSchemaDB(t)
+	if err := MigrateStudioSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"DELETE FROM schema_migrations WHERE version>=103",
+		"DROP TABLE ecommerce_rounds",
+		"ALTER TABLE ecommerce_projects DROP COLUMN active_round_id",
+		"ALTER TABLE drama_episodes DROP COLUMN source_windows_json",
+		`INSERT INTO ecommerce_projects (id,user_id,name,status,draft_json,plan_json,revision) VALUES ('old','101','作品','draft','{}','{"previousImages":[]}',7)`,
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := MigrateStudioSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var project model.EcommerceProject
+	if err := db.First(&project, "id = ?", "old").Error; err != nil || project.Revision != 7 || project.ActiveRoundID != "" || project.PlanJSON != `{"previousImages":[]}` {
+		t.Fatalf("migration changed existing project: %+v, %v", project, err)
+	}
+	if !db.Migrator().HasTable(&model.EcommerceRound{}) || !db.Migrator().HasColumn(&model.DramaEpisode{}, "SourceWindowsJSON") {
+		t.Fatal("incomplete native workspace schema")
 	}
 }
 

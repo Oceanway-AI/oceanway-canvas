@@ -226,7 +226,7 @@ func (s *Service) CreateProject(userID string, req CreateProjectRequest) (model.
 	}
 	projectType := strings.TrimSpace(req.Type)
 	if projectType == "" {
-		projectType = "short-drama"
+		projectType = model.ProjectTypeShortDrama
 	}
 	aspectRatio := strings.TrimSpace(req.AspectRatio)
 	if aspectRatio == "" {
@@ -253,7 +253,7 @@ func (s *Service) CreateProject(userID string, req CreateProjectRequest) (model.
 	if err != nil {
 		return model.Project{}, err
 	}
-	project := model.Project{ID: newID(), UserID: userID, Name: name, Type: projectType, AspectRatio: aspectRatio, SourceType: sourceType, Description: strings.TrimSpace(req.Description), StylePresetID: stylePresetID, StyleProfileJSON: styleProfileJSON, DefaultImageModel: defaultImageModel, DefaultVideoModel: defaultVideoModel, Status: model.ProjectStatusActive, Revision: 1, CreatedAt: now, UpdatedAt: now}
+	project := model.Project{ID: newID(), UserID: userID, Name: name, Type: projectType, HomeSite: model.ProjectHomeDrama, AspectRatio: aspectRatio, SourceType: sourceType, Description: strings.TrimSpace(req.Description), StylePresetID: stylePresetID, StyleProfileJSON: styleProfileJSON, DefaultImageModel: defaultImageModel, DefaultVideoModel: defaultVideoModel, Status: model.ProjectStatusActive, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	if err := s.repo.CreateProject(&project); err != nil {
 		if errors.Is(err, repository.ErrProjectNameConflict) {
 			// 项目名称冲突需要明确返回 409，页面才能按已有逻辑换一个名称重试。
@@ -282,8 +282,8 @@ func (s *Service) UpdateProject(userID string, id string, req UpdateProjectReque
 	if name := strings.TrimSpace(req.Name); name != "" {
 		project.Name = name
 	}
-	if value := strings.TrimSpace(req.Type); value != "" {
-		project.Type = value
+	if value := strings.TrimSpace(req.Type); value != "" && value != project.Type {
+		return model.Project{}, BadAuthRequest("项目类型不能通过设置修改")
 	}
 	if value := strings.TrimSpace(req.AspectRatio); value != "" {
 		project.AspectRatio = value
@@ -360,33 +360,9 @@ func normalizeProjectDefaultModel(value string) (string, error) {
 }
 
 func (s *Service) DeleteProject(userID string, id string) error {
-	if _, err := s.repo.ProjectForUser(userID, id); err != nil {
-		return err
-	}
-	canvases, err := s.repo.ProjectCanvasDocuments(userID, id)
+	canvasUpdates, err := s.prepareProjectDeletion(userID, id)
 	if err != nil {
 		return err
-	}
-	projectScopeIDs := make([]string, 0, len(canvases)+1)
-	projectScopeIDs = append(projectScopeIDs, id)
-	canvasUpdates := make([]model.CanvasProject, 0, len(canvases))
-	deleteTime := time.Now()
-	for _, canvas := range canvases {
-		payloadJSON, payloadErr := canvasPayloadWithoutProject(canvas.PayloadJSON, deleteTime)
-		if payloadErr != nil {
-			return payloadErr
-		}
-		canvas.PayloadJSON = payloadJSON
-		canvas.UpdatedAt = deleteTime
-		canvasUpdates = append(canvasUpdates, canvas)
-		projectScopeIDs = append(projectScopeIDs, canvas.ID)
-	}
-	activeTaskCount, err := s.repo.ActiveTaskCountForProjectIDs(userID, projectScopeIDs)
-	if err != nil {
-		return err
-	}
-	if activeTaskCount > 0 {
-		return BadAuthRequest("项目仍有进行中的生成任务，请等待任务完成或取消后再删除")
 	}
 	if err := s.repo.DeleteProject(userID, id, canvasUpdates); err != nil {
 		if errors.Is(err, repository.ErrProjectHasActiveTasks) {
@@ -395,6 +371,38 @@ func (s *Service) DeleteProject(userID string, id string) error {
 		return err
 	}
 	return nil
+}
+
+func (s *Service) prepareProjectDeletion(userID, id string) ([]model.CanvasProject, error) {
+	if _, err := s.repo.ProjectForUser(userID, id); err != nil {
+		return nil, err
+	}
+	canvases, err := s.repo.ProjectCanvasDocuments(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	projectScopeIDs := make([]string, 0, len(canvases)+1)
+	projectScopeIDs = append(projectScopeIDs, id)
+	canvasUpdates := make([]model.CanvasProject, 0, len(canvases))
+	deleteTime := time.Now()
+	for _, canvas := range canvases {
+		payloadJSON, payloadErr := canvasPayloadWithoutProject(canvas.PayloadJSON, deleteTime)
+		if payloadErr != nil {
+			return nil, payloadErr
+		}
+		canvas.PayloadJSON = payloadJSON
+		canvas.UpdatedAt = deleteTime
+		canvasUpdates = append(canvasUpdates, canvas)
+		projectScopeIDs = append(projectScopeIDs, canvas.ID)
+	}
+	activeTaskCount, err := s.repo.ActiveTaskCountForProjectIDs(userID, projectScopeIDs)
+	if err != nil {
+		return nil, err
+	}
+	if activeTaskCount > 0 {
+		return nil, BadAuthRequest("项目仍有进行中的生成任务，请等待任务完成或取消后再删除")
+	}
+	return canvasUpdates, nil
 }
 
 func (s *Service) activeProjectForUser(userID string, projectID string) (*model.Project, error) {
@@ -571,6 +579,9 @@ func (s *Service) LinkCanvasUnit(userID string, projectID string, req LinkCanvas
 		return model.CanvasUnitLink{}, err
 	}
 	if err := s.repo.AssignCanvasToProject(userID, canvasID, projectID); err != nil {
+		if errors.Is(err, repository.ErrCanvasProjectOwnership) {
+			return model.CanvasUnitLink{}, BadAuthRequest(err.Error())
+		}
 		return model.CanvasUnitLink{}, err
 	}
 	role := strings.TrimSpace(req.Role)
@@ -622,7 +633,11 @@ func (s *Service) UnlinkCanvasProject(userID string, projectID string, canvasID 
 		return err
 	}
 	// 关系列、同步快照和更新时间必须原子更新，否则浏览器会用旧 projectId 把关系重新写回。
-	return s.repo.UnassignCanvasFromProject(userID, projectID, canvas.ID, payloadJSON, now, canvas.Revision)
+	err = s.repo.UnassignCanvasFromProject(userID, projectID, canvas.ID, payloadJSON, now, canvas.Revision)
+	if errors.Is(err, repository.ErrProjectMainCanvasProtected) {
+		return NewAppError(http.StatusConflict, err.Error())
+	}
+	return err
 }
 
 func canvasPayloadWithoutProject(payloadJSON string, updatedAt time.Time) (string, error) {

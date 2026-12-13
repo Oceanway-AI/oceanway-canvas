@@ -26,14 +26,16 @@ func TestStudioAgentTextRetryOnlyAfterOriginalNoExecution(t *testing.T) {
 		cancelAt       int
 		failure        *platformclient.TextFailure
 	}{
-		{"three_rejections_then_lost_success", "system_memory_overloaded", 503, 4, 4, 0, nil},
-		{"four_rejections_stop", "", 503, 0, 4, 0, nil},
+		{"three_rejections_then_lost_success", "system_memory_overloaded", 503, 4, 4, 0, &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}},
+		{"four_rejections_stop", "", 503, 0, 4, 0, &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}},
+		{"missing_failure_no_auto_retry", "", 503, 0, 1, 0, nil},
 		{"unknown_only_queries_original", "", 504, 1, 1, 0, nil},
-		{"rate_limit", "rate_limit_error", 429, 2, 2, 0, nil},
+		{"upstream_timeout_retains_original", "", 524, 1, 1, 0, &platformclient.TextFailure{Code: "text_request_failed", HTTPStatus: 524}},
+		{"rate_limit", "rate_limit_error", 429, 2, 2, 0, &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}},
 		{"permanent_forbidden", "PLATFORM_MODEL_UNAVAILABLE", 403, 0, 1, 0, nil},
 		{"permanent_model_even_on_503", "model_not_found", 503, 0, 1, 0, nil},
 		{"cancel_before_proof", "", 503, 0, 1, 1, nil},
-		{"cancel_during_backoff", "", 503, 0, 1, 2, nil},
+		{"cancel_during_backoff", "", 503, 0, 1, 2, &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}},
 		{"explicit_parameter_rejection", "invalid_request_error", 400, 0, 1, 0, &platformclient.TextFailure{Code: "invalid_request_error", HTTPStatus: 400, NoExecution: true}},
 		{"explicit_context_overflow", "context_length_exceeded", 400, 0, 1, 0, &platformclient.TextFailure{Code: "context_length_exceeded", HTTPStatus: 400, NoExecution: true}},
 		{"explicit_rate_limit", "rate_limit_error", 429, 2, 2, 0, &platformclient.TextFailure{Code: "rate_limit_error", HTTPStatus: 429, NoExecution: true, RetryAllowed: true}},
@@ -172,6 +174,12 @@ func TestStudioAgentTextRetryOnlyAfterOriginalNoExecution(t *testing.T) {
 				if n == tc.cancelAt {
 					if err := s.CancelCloudAgent(context.Background(), "user", root.ID); err != nil {
 						t.Fatal(err)
+					}
+				}
+				if tc.name == "upstream_timeout_retains_original" && n == 4 {
+					diagnostic := taskExecutionDiagnostic(task)
+					if !strings.Contains(task.Stage, "结果待确认") || diagnostic == nil || diagnostic.SubmissionHTTPStatus != 524 || diagnostic.RetryClass != "recover_original" {
+						t.Fatalf("known timeout must remain recoverable with a clear notice: %s", task.Stage)
 					}
 				}
 				if n == 2 {

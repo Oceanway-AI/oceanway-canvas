@@ -52,6 +52,7 @@ func studioAgentSummaryList(summaries []platformclient.ModelSummary, args studio
 				arguments["videoEndFrameNodeId"] = args.VideoEndFrameNodeID
 			}
 			row := map[string]any{"name": summary.ModelName, "capability": summary.ModelType, "selection": selection, "generationArguments": arguments, "referenceInputs": variant.References, "detailsLoaded": false, "requiresDetail": true, "variantsComplete": summary.VariantsComplete, "referencesComplete": variant.ReferencesComplete, "priceLabel": "审批时读取平台精确报价"}
+			row["is_default"] = summary.IsDefault
 			raw, err := json.Marshal(row)
 			if err != nil || len(raw)+1024 > studioAgentCatalogPageBytes {
 				return nil, NewAppError(502, "模型摘要超过单次容量，请指定型号查询")
@@ -256,6 +257,7 @@ func (s *Service) studioAgentModelList(userID string, state *cloudAgentRuntime, 
 				arguments["videoEndFrameNodeId"] = args.VideoEndFrameNodeID
 			}
 			row := map[string]any{"name": selected.Name, "capability": selected.Kind, "selection": selection, "generationArguments": arguments, "referenceInputs": slots, "priceLabel": "审批时读取平台精确报价", "detailsLoaded": detail}
+			row["is_default"] = item.IsDefault
 			if detail {
 				row["defaults"], row["specificationsSchema"] = selected.Defaults, json.RawMessage(selected.Schema)
 				if selected.NativeRequest != nil {

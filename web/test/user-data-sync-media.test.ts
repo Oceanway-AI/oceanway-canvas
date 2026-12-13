@@ -1,8 +1,21 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
+import * as resources from "@/services/api/resources";
 
 import { ensureRemoteResourceReferences, restoreRemoteTextNodeContents } from "@/services/user-data-sync-media";
 
 describe("画布资源引用同步", () => {
+    test("旧文本节点关联图片时不把图片字节写成正文或保存基线", async () => {
+        const read = spyOn(resources, "getResourceBlob").mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71, 0, 0])], { type: "image/png" }));
+        try {
+            const project = { nodes: [{ type: "text", metadata: { content: "/api/resources/image/file", storageKey: "resource:image" } }] };
+            const restored = await restoreRemoteTextNodeContents(project);
+            expect(restored).toEqual(project);
+            read.mockResolvedValue(new Blob(["真实原文"], { type: "text/plain; charset=utf-8" }));
+            expect((await restoreRemoteTextNodeContents(project)).nodes[0].metadata.content).toBe("真实原文");
+        } finally {
+            read.mockRestore();
+        }
+    });
     test("文本节点保留正文，只同步资源定位键", async () => {
         const node = {
             type: "text",

@@ -141,6 +141,22 @@ for (const path of ["/login", "/register", "/forgot-password", "/canvas/test?tab
     });
 }
 
+test("同主机不同端口的测试入口直接提供独立登录，不等待被禁止的 iframe", async () => {
+    const login = new URL(callback);
+    login.port = "18471";
+    login.pathname = "/login";
+    login.searchParams.set("return", callback);
+    loginURL = login.href;
+    const close = await mount("/login?next=/projects");
+    try {
+        expect(document.querySelector("iframe")).toBeNull();
+        expect(document.querySelector<HTMLAnchorElement>(`a[href="${loginURL}"]`)?.textContent).toContain("前往 OceanWay 登录");
+        expect(requests).toEqual(["/auth/login-url"]);
+    } finally {
+        await close();
+    }
+});
+
 test("地址或会话确认失败时保持匿名，可以重试", async () => {
     loginURL = "http://platform.example.test/login";
     const close = await mount("/register");

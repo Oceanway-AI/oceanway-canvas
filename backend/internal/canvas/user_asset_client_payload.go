@@ -23,6 +23,7 @@ func ClientAssetPayload(asset model.Asset) json.RawMessage {
 		payload["id"] = asset.ID
 		payload["kind"] = asset.Kind
 		payload["title"] = asset.Title
+		payload["homeSite"] = asset.HomeSite
 		if asset.Category != "" {
 			payload["category"] = asset.Category
 		}

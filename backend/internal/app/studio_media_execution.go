@@ -20,16 +20,18 @@ import (
 )
 
 type StudioTaskOptions struct {
-	ExpectedUserID             string `json:"expectedUserId,omitempty"`
-	WorkspaceID                string `json:"workspaceId,omitempty"`
-	PreviewUserID              string `json:"previewUserId,omitempty"`
-	PreviewBinding             string `json:"previewBinding,omitempty"`
-	VariantID                  string `json:"variantId,omitempty"`
-	ExpectedCapabilityRevision string `json:"expectedCapabilityRevision,omitempty"`
-	ExpectedConnectionRevision int64  `json:"expectedConnectionRevision,omitempty"`
-	ExpectedPriceVersion       string `json:"expectedPriceVersion"`
-	WalletMaxPoints            string `json:"walletMaxPoints,omitempty"`
-	BillingPreference          string `json:"billingPreference,omitempty"`
+	NativePriceReceipt         *NativePriceReceipt `json:"nativePriceReceipt,omitempty"`
+	NativePaidConfirmed        bool                `json:"nativePaidConfirmed,omitempty"`
+	ExpectedUserID             string              `json:"expectedUserId,omitempty"`
+	WorkspaceID                string              `json:"workspaceId,omitempty"`
+	PreviewUserID              string              `json:"previewUserId,omitempty"`
+	PreviewBinding             string              `json:"previewBinding,omitempty"`
+	VariantID                  string              `json:"variantId,omitempty"`
+	ExpectedCapabilityRevision string              `json:"expectedCapabilityRevision,omitempty"`
+	ExpectedConnectionRevision int64               `json:"expectedConnectionRevision,omitempty"`
+	ExpectedPriceVersion       string              `json:"expectedPriceVersion"`
+	WalletMaxPoints            string              `json:"walletMaxPoints,omitempty"`
+	BillingPreference          string              `json:"billingPreference,omitempty"`
 }
 
 var studioDecimal = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?$`)
@@ -133,7 +135,7 @@ func (s *Service) studioSelectTaskModel(ctx context.Context, userID string, sess
 		seenCursors := map[string]bool{}
 		revision := ""
 		for !found {
-			page, err := s.studioPlatform.Client.ModelSummaries(ctx, session, pageQuery)
+			page, err := s.studioGateway(ctx).Client.ModelSummaries(ctx, session, pageQuery)
 			page.Response.AppendCookies(response.Header)
 			if err != nil {
 				return platformintegration.ModelSelection{}, studioCatalogError(err)
@@ -166,7 +168,7 @@ func (s *Service) studioSelectTaskModel(ctx context.Context, userID string, sess
 			pageQuery.Cursor = page.Data.NextCursor
 		}
 	}
-	detail, err := s.studioPlatform.Client.ModelDetail(ctx, session, query)
+	detail, err := s.studioGateway(ctx).Client.ModelDetail(ctx, session, query)
 	detail.Response.AppendCookies(response.Header)
 	if err != nil {
 		return platformintegration.ModelSelection{}, studioCatalogError(err)
@@ -261,13 +263,20 @@ func (s *Service) verifyStudioPreviewSelection(userID string, req CreateTaskRequ
 }
 
 func (s *Service) StudioPreviewTask(ctx context.Context, userID string, session platformclient.SessionContext, req CreateTaskRequest, verifiedSessionID ...string) (*StudioTaskPreview, *platformclient.Response, error) {
+	ctx, siteErr := s.projectSiteContext(ctx, userID, req.ProjectID)
+	if siteErr != nil {
+		return nil, nil, siteErr
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	response := &platformclient.Response{Header: make(http.Header)}
+	if err := s.authorizeSuiteTaskProject(ctx, session, userID, req.ProjectID, response); err != nil {
+		return nil, response, err
+	}
 	if !studioMaterialID.MatchString(req.CommandID) {
 		return nil, response, BadAuthRequest("请提供稳定的任务命令标识")
 	}
-	selected, err := s.studioSelectTaskModel(ctx, userID, session, req, response, studioCatalogScopeFor(userID, session, verifiedSessionID...))
+	selected, err := s.studioSelectTaskModel(ctx, userID, session, req, response, s.studioCatalogScope(ctx, userID, session, verifiedSessionID...))
 	if err != nil {
 		return nil, response, err
 	}
@@ -310,7 +319,7 @@ func (s *Service) studioPreviewMedia(ctx context.Context, session platformclient
 	if options.WalletMaxPoints != "" && !studioValidDecimal(options.WalletMaxPoints) {
 		return nil, BadAuthRequest("平台积分上限无效")
 	}
-	quote, err := s.studioPlatform.Client.PreviewMedia(ctx, session, platformclient.PreviewRequest{Request: platformclient.MediaConsumption{Model: selected.Name, ModelType: selected.Kind, NativeProtocol: selected.GatewayProtocol, NativeRequest: json.RawMessage(body), ExpectedPriceVersion: options.ExpectedPriceVersion, BillingPreference: options.BillingPreference, WalletMaxPoints: options.WalletMaxPoints}})
+	quote, err := s.studioGateway(ctx).Client.PreviewMedia(ctx, session, platformclient.PreviewRequest{Request: platformclient.MediaConsumption{Model: selected.Name, ModelType: selected.Kind, NativeProtocol: selected.GatewayProtocol, NativeRequest: json.RawMessage(body), ExpectedPriceVersion: options.ExpectedPriceVersion, BillingPreference: options.BillingPreference, WalletMaxPoints: options.WalletMaxPoints}})
 	quote.Response.AppendCookies(response.Header)
 	if err != nil {
 		return nil, WrapAppError(503, "平台报价暂不可用，未提交生成请求", err)

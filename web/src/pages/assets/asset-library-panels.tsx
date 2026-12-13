@@ -262,6 +262,7 @@ export function AssetDrawer({
     onCopy,
     onDownload,
     onEdit,
+    onAddToProject,
     ark,
 }: {
     asset: LibraryAsset | null;
@@ -270,6 +271,7 @@ export function AssetDrawer({
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
     onEdit?: () => void;
+    onAddToProject?: () => void;
     /** 方舟素材库已开放时传入：认证进度与提交、管理入口。 */
     ark?: { progress?: ArkLibraryProgress; onCertify: (asset: Extract<LibraryAsset, { kind: "image" }>) => void; onManage: () => void };
 }) {
@@ -382,6 +384,7 @@ export function AssetDrawer({
                     ) : null}
                     {asset.status !== "archived" ? (
                         <div className="asset-archive-actions">
+                            {onAddToProject ? <Button onClick={onAddToProject}>加入项目参考</Button> : null}
                             {onEdit ? <Button onClick={onEdit}>{translate("library.assets.form.editTitle")}</Button> : null}
                             {asset.kind === "text" ? (
                                 <Button type="primary" icon={<Copy className="size-4" />} onClick={() => onCopy(asset)}>

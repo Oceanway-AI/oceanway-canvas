@@ -35,6 +35,7 @@ export const deDE: Messages = {
             manage: "Arbeitsbereich",
         },
         sidebar: {
+            drama: "Drama",
             home: "Erstellen",
             projects: "Kurzserien",
             ecommerce: "E-Commerce-Agent",
@@ -58,6 +59,7 @@ export const deDE: Messages = {
             tasks: "Verlauf",
         },
         pageTitles: {
+            drama: "Drama",
             home: "Erstellen",
             projects: "Kurzserien",
             canvas: "Freier Canvas",

@@ -5,6 +5,8 @@ import { useStudioAccount } from "@/hooks/use-studio-account";
 import { getStudioProductNavigation } from "@/services/api/studio-account";
 import { flushCanvasStorePersistence } from "@/stores/canvas/use-canvas-store";
 import { flushAssetStorePersistence } from "@/stores/use-asset-store";
+import { appProduct, productHomePaths, type AppProduct } from "@/lib/app-product";
+import { siteURL } from "@/lib/site-url";
 import "./studio-shared-controls.css";
 
 const names: Record<string, string> = { studio: "Studio", console: "Console", drama: "Drama", commerce: "Commerce" };
@@ -29,14 +31,14 @@ export function StudioProductSwitcher({ compact = false, navigate = (url: string
         [],
     );
     async function select(product: string) {
-        if (!account || pending || product === "studio") return;
+        if (!account || pending || product === appProduct) return;
         const current = ++attempt.current;
         setPending(product);
         setFailed(false);
         try {
             await Promise.all([flushCanvasStorePersistence(), flushAssetStorePersistence()]);
             if (current !== attempt.current || latest.current !== scope) return;
-            const url = await getStudioProductNavigation(account, product);
+            const url = product in productHomePaths ? await siteURL(product as AppProduct, productHomePaths[product as AppProduct]) : await getStudioProductNavigation(account, product);
             if (current === attempt.current && latest.current === scope) navigate(url);
         } catch {
             if (current === attempt.current && latest.current === scope) setFailed(true);
@@ -49,7 +51,7 @@ export function StudioProductSwitcher({ compact = false, navigate = (url: string
             portalContainer={document.body}
             compact={compact}
             className="ow-studio-product-switcher"
-            current={{ id: "studio", label: "Studio", icon: <img src={mark} alt="" /> }}
+            current={{ id: appProduct, label: names[appProduct], icon: <img src={mark} alt="" /> }}
             items={(account?.applications ?? []).map((app) => ({ id: app.product, label: names[app.product] || app.product, icon: <img src={mark} alt="" /> }))}
             label="切换 OceanWay 产品"
             currentLabel="当前产品"

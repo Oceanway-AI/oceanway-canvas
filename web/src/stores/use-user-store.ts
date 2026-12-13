@@ -31,6 +31,22 @@ export type FeatureAvailability = {
     imageWorkbenchEnabled: boolean;
     videoWorkbenchEnabled: boolean;
     ecommerceEnabled: boolean;
+    nativeWorkspaceDraftsOnly?: boolean;
+    suiteEnabled?: boolean;
+    nativeWorkspacePaidGeneration?: boolean;
+    dramaRunBudgetEnabled?: boolean;
+    dramaEditor?: {
+        contractVersion: number;
+        versionedEdits: boolean;
+        commandReceipts: boolean;
+        actionPreview: boolean;
+        scopedDispatch: boolean;
+        budgetedPromptRewrite: boolean;
+        budgetedCanvasGeneration: boolean;
+        commandOperations: string[];
+        scopedOperations: string[];
+        previewOperations?: string[];
+    };
     ecommerceVideoEnabled: boolean;
     configured?: boolean;
     updatedBy?: string;

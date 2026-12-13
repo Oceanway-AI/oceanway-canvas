@@ -24,6 +24,17 @@ func studioCatalogReadHeaders(c *gin.Context, response *platformclient.Response,
 	}
 }
 
+func studioCatalogContext(c *gin.Context, svc *service.Service, userID string) error {
+	if len(c.QueryArray("canvas_id")) > 1 {
+		return service.BadAuthRequest("画布标识无效")
+	}
+	ctx, err := svc.CatalogSiteContext(c.Request.Context(), userID, c.Query("canvas_id"))
+	if err == nil {
+		c.Request = c.Request.WithContext(ctx)
+	}
+	return err
+}
+
 func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 	api.GET("/model-catalog/media-snapshot", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
@@ -32,8 +43,13 @@ func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		if err = studioCatalogContext(c, svc, user.ID); err != nil {
+			failService(c, err)
+			return
+		}
 		c.Header("Cache-Control", "private, no-store")
 		q, e := url.ParseQuery(c.Request.URL.RawQuery)
+		q.Del("canvas_id")
 		if e != nil || len(q) > 1 || len(q) > 0 && (len(q["base_revision"]) != 1 || len(q.Get("base_revision")) != 64) {
 			failService(c, service.BadAuthRequest("模型目录查询参数无效"))
 			return
@@ -48,7 +64,12 @@ func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 	})
 	api.GET("/model-catalog/summaries", func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
-		if _, err := currentUser(c, svc); err != nil {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err = studioCatalogContext(c, svc, user.ID); err != nil {
 			failService(c, err)
 			return
 		}
@@ -77,6 +98,10 @@ func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 		c.Header("Cache-Control", "private, no-store")
 		user, err := currentUser(c, svc)
 		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err = studioCatalogContext(c, svc, user.ID); err != nil {
 			failService(c, err)
 			return
 		}

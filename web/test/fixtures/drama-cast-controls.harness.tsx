@@ -27,7 +27,7 @@ for (const [key, value] of Object.entries({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { App } = await import("antd");
+const { App, ConfigProvider } = await import("antd");
 const { CastLooks } = await import("../../src/pages/projects/studio/cast-looks");
 const { CastVoicePreview } = await import("../../src/pages/projects/studio/cast-voice");
 const { ReferenceBoard } = await import("../../src/pages/projects/studio/segment-references");
@@ -35,10 +35,12 @@ const { CanvasDramaAdoptModal } = await import("../../src/components/canvas/canv
 const { buildDramaCastNode, defaultDramaAdoptTarget } = await import("../../src/lib/canvas/drama-canvas-projection");
 const { CanvasNodeType } = await import("../../src/types/canvas");
 const api = await import("../../src/services/api/drama");
+const workspaceCommands = await import("../../src/services/drama-workspace-command");
+const { useUserStore } = await import("../../src/stores/use-user-store");
 const resources = await import("../../src/services/api/resources");
 const imageStorage = await import("../../src/services/image-storage");
-const character = { id: "hero", name: "主角", kind: "character", imageStatus: "ready", imageResourceId: "base" } as DramaCast;
-const look = { id: "look", name: "主角", parentId: "hero", kind: "character", lookName: "晚宴", appearance: "黑色礼服", imagePrompt: "银色耳饰，柔和侧光", imageStatus: "draft" } as DramaCast;
+const character = { id: "hero", revision: 2, name: "主角", kind: "character", imageStatus: "ready", imageResourceId: "base" } as DramaCast;
+const look = { id: "look", revision: 3, name: "主角", parentId: "hero", kind: "character", lookName: "晚宴", appearance: "黑色礼服", imagePrompt: "银色耳饰，柔和侧光", imageStatus: "draft" } as DramaCast;
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let client: InstanceType<typeof QueryClient>;
@@ -54,6 +56,7 @@ afterEach(async () => {
     host.remove();
     client.clear();
     mock.restore();
+    useUserStore.setState({ platformIdentity: false });
 });
 afterAll(() => {
     dom.happyDOM.abort();
@@ -99,9 +102,75 @@ test("confirming a look saves its editable prompt without requesting generation"
     const generate = spyOn(api, "regenerateDramaCast").mockResolvedValue({ affectedSegments: 0 });
     await renderLooks();
     await click("编辑造型 晚宴");
-    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="造型生成提示词"]')?.value).toBe("银色耳饰，柔和侧光");
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="参考图生成提示词"]')?.value).toBe("银色耳饰，柔和侧光");
     await click("确认保存");
     expect(update).toHaveBeenCalledWith("project", "look", expect.objectContaining({ imagePrompt: "银色耳饰，柔和侧光", appearance: "黑色礼服" }));
+    expect(generate).not.toHaveBeenCalled();
+});
+
+async function fillLookField(label: string, value: string) {
+    const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
+    const prototype = input.tagName === "TEXTAREA" ? dom.HTMLTextAreaElement.prototype : dom.HTMLInputElement.prototype;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+test("new appearance requires confirmation and saves a custom prompt without generation", async () => {
+    const add = spyOn(api, "addDramaCastLook").mockResolvedValue({ look });
+    const generate = spyOn(api, "regenerateDramaCast").mockResolvedValue({ affectedSegments: 0 });
+    await renderLooks([]);
+    await click("添加造型");
+    await fillLookField("造型名", "舞台妆");
+    await fillLookField("造型外观", "红色长裙，盘发，淡金眼妆");
+    await fillLookField("参考图生成提示词", "保持人物五官，红色丝绸长裙，柔和舞台光");
+    expect(add).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+    await click("确认保存");
+    expect(add).toHaveBeenCalledWith("project", "hero", {
+        parentRevision: 2,
+        expectedRevision: undefined,
+        lookName: "舞台妆",
+        appearance: "红色长裙，盘发，淡金眼妆",
+        imagePrompt: "保持人物五官，红色丝绸长裙，柔和舞台光",
+        imageStyleId: "",
+        imageStyleName: "",
+        imageStylePrompt: "",
+        fromChapter: 0,
+        toChapter: 0,
+    });
+    expect(generate).not.toHaveBeenCalled();
+});
+
+test("editing an appearance submits the newly typed prompt and keeps generation separate", async () => {
+    const update = spyOn(api, "updateDramaCastLook").mockResolvedValue({ look, affectedSegments: 0 });
+    const generate = spyOn(api, "regenerateDramaCast").mockResolvedValue({ affectedSegments: 0 });
+    await renderLooks();
+    await click("编辑造型 晚宴");
+    await fillLookField("参考图生成提示词", "珍珠耳饰，暖色逆光，保留人物面部特征");
+    expect(update).not.toHaveBeenCalled();
+    await click("确认保存");
+    expect(update).toHaveBeenCalledWith("project", "look", expect.objectContaining({ imagePrompt: "珍珠耳饰，暖色逆光，保留人物面部特征" }));
+    expect(generate).not.toHaveBeenCalled();
+});
+
+test("custom appearance image is uploaded and assigned only after confirmation", async () => {
+    const upload = spyOn(resources, "uploadResourceFile").mockResolvedValue({ id: "custom-look" } as Awaited<ReturnType<typeof resources.uploadResourceFile>>);
+    const save = spyOn(api, "setDramaCastImage").mockResolvedValue({ cast: { ...look, imageResourceId: "custom-look", locked: true }, affectedSegments: 0 });
+    const generate = spyOn(api, "regenerateDramaCast").mockResolvedValue({ affectedSegments: 0 });
+    await renderLooks();
+    await click("自定义图");
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new dom.File(["image"], "舞台妆.png", { type: "image/png" });
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("确认后保存并锁定这张图片，不调用模型生成");
+    expect(upload).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    await click("确认保存", document);
+    expect(upload).toHaveBeenCalledWith(file, "image", { fileName: "舞台妆.png" });
+    expect(save).toHaveBeenCalledWith("project", "look", "custom-look", false, undefined, { expectedRevision: 3 });
     expect(generate).not.toHaveBeenCalled();
 });
 
@@ -127,8 +196,58 @@ test("voice preview distinguishes characters with and without audio", async () =
     expect(host.querySelector<HTMLButtonElement>('[aria-label="乙未绑定音频"]')?.disabled).toBe(true);
 });
 
+test("voice preview plays the authorized sample, pauses, and stops on unmount", async () => {
+    const originalAudio = Object.getOwnPropertyDescriptor(globalThis, "Audio");
+    const audio = {
+        src: "",
+        play: mock(async () => {}),
+        pause: mock(() => {}),
+        removeAttribute: mock((name: string) => {
+            if (name === "src") audio.src = "";
+        }),
+        load: mock(() => {}),
+        onended: null,
+        onerror: null,
+    };
+    Object.defineProperty(globalThis, "Audio", {
+        configurable: true,
+        writable: true,
+        value: function () {
+            return audio;
+        },
+    });
+    const access = spyOn(resources, "getResourceAccess").mockResolvedValue({ url: "/api/resources/sample/content" } as Awaited<ReturnType<typeof resources.getResourceAccess>>);
+    try {
+        await act(async () =>
+            root.render(
+                <App>
+                    <CastVoicePreview name="主角" resourceId="sample" />
+                </App>,
+            ),
+        );
+        await click("试听主角的音频");
+        expect(access).toHaveBeenCalledWith(resources.resourceStorageKey("sample"), "display", "playback");
+        expect(audio.play).toHaveBeenCalledTimes(1);
+        expect(audio.src).toBe(resources.resolveResourceAccessURL("/api/resources/sample/content"));
+        await click("暂停主角的音频");
+        expect(audio.pause).toHaveBeenCalledTimes(1);
+        await click("试听主角的音频");
+        await act(async () => root.render(null));
+        expect(audio.pause).toHaveBeenCalledTimes(2);
+        expect(audio.removeAttribute).toHaveBeenCalledWith("src");
+        expect(audio.load).toHaveBeenCalledTimes(1);
+        expect(audio.src).toBe("");
+        expect(audio.onended).toBeNull();
+        expect(audio.onerror).toBeNull();
+    } finally {
+        if (originalAudio) Object.defineProperty(globalThis, "Audio", originalAudio);
+        else Reflect.deleteProperty(globalThis, "Audio");
+    }
+});
+
 const segment = {
     id: "segment",
+    revision: 4,
     index: 0,
     referenceMode: "custom",
     audioReferenceMode: "auto",
@@ -147,7 +266,7 @@ const segment = {
     },
 } as DramaSegment;
 
-async function renderReferences(onSave: (patch: DramaSegmentReferencePatch) => Promise<unknown>, currentSegment = segment) {
+async function renderReferences(onSave: (patch: DramaSegmentReferencePatch) => Promise<unknown>, currentSegment = segment, onOpenAssets = () => {}) {
     const castById = new Map<string, DramaCast>([
         ["hero", { ...character, imageResourceId: undefined, voiceSampleResourceId: "voice-1" }],
         ["second", { ...character, id: "second", name: "配角", aliasesJson: '["小乙"]', imageResourceId: undefined, voiceSampleResourceId: "voice-2" }],
@@ -158,19 +277,86 @@ async function renderReferences(onSave: (patch: DramaSegmentReferencePatch) => P
     await act(async () =>
         root.render(
             <QueryClientProvider client={client}>
-                <App>
-                    <ReferenceBoard segment={currentSegment} shots={[]} castById={castById} busy={false} onSave={onSave} onOpenCast={() => {}} />
-                </App>
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <ReferenceBoard projectId="project" segment={currentSegment} shots={[]} castById={castById} busy={false} onSave={onSave} onOpenCast={() => {}} onOpenAssets={onOpenAssets} />
+                    </App>
+                </ConfigProvider>
             </QueryClientProvider>,
         ),
     );
 }
 
+async function openReferenceSettings() {
+    const details = host.querySelector<HTMLDetailsElement>(".drama-reference-settings")!;
+    expect(details.open).toBe(false);
+    await act(async () => details.querySelector("summary")!.click());
+    expect(details.open).toBe(true);
+}
+
+async function selectReferenceKind(kind: string, menu: ParentNode) {
+    const filter = menu.querySelector<HTMLElement>(`[role="radio"] [data-asset-kind="${kind}"]`)?.closest("button");
+    expect(filter).not.toBeNull();
+    await act(async () => filter!.click());
+    expect(filter?.getAttribute("aria-checked")).toBe("true");
+}
+
+test("asset drawer keeps failed additions and removals uncommitted", async () => {
+    const save = mock(async () => {
+        throw new Error("保存失败");
+    });
+    await renderReferences(save);
+    await click("项目资产窗口");
+    const drawer = document.querySelector(".drama-asset-drawer")!;
+    const menu = drawer.querySelector('[aria-label="搜索参考资产"]')!;
+    expect(drawer.textContent).toContain("项目资产 · 选择本段参考");
+    await click("添加参考图王府大厅", menu);
+    expect(save).toHaveBeenLastCalledWith({ referenceCastIds: ["hero", "hall"] });
+    expect(menu.querySelector('[aria-label="添加参考图王府大厅"]')?.getAttribute("aria-pressed")).toBe("false");
+    expect(menu.querySelector('[aria-label="移除参考图王府大厅"]')).toBeNull();
+    expect(host.querySelector('[aria-label="本段资产预览"]')?.textContent).not.toContain("王府大厅");
+    await click("移除参考图主角", menu);
+    expect(save).toHaveBeenLastCalledWith({ referenceCastIds: [] });
+    expect(menu.querySelector('[aria-label="移除参考图主角"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector('[aria-label="本段资产预览"]')?.textContent).toContain("主角");
+});
+
+test("failed voice save retains the editable selection until retry succeeds", async () => {
+    const save = mock(async () => {
+        throw new Error("音色保存失败");
+    });
+    await renderReferences(save);
+    await openReferenceSettings();
+    await click("关闭配角的音色");
+    await click("保存音色选择");
+    expect(save).toHaveBeenLastCalledWith({ audioCastIds: ["hero"], expectedRevision: 4, expectedSegmentId: "segment" });
+    expect(host.querySelector("summary")?.textContent).toContain("音色调整未保存");
+    expect(host.querySelector('[aria-label="开启配角的音色"]')?.getAttribute("aria-pressed")).toBe("false");
+    const retry = mock(async () => {});
+    await renderReferences(retry);
+    await click("保存音色选择");
+    expect(retry).toHaveBeenLastCalledWith({ audioCastIds: ["hero"], expectedRevision: 4, expectedSegmentId: "segment" });
+    expect(host.querySelector("summary")?.textContent).not.toContain("音色调整未保存");
+});
+
+test("asset drawer links to the project episode audit without changing references", async () => {
+    const save = mock(async () => {});
+    const openAssets = mock(() => {});
+    await renderReferences(save, segment, openAssets);
+    await click("项目资产窗口");
+    const drawer = document.querySelector(".drama-asset-drawer")!;
+    await click("按集核查", drawer);
+    expect(openAssets).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-expanded="false"]')?.textContent).toContain("项目资产窗口");
+});
+
 test("reference removal updates only the selected source and keeps library/upload entry points", async () => {
     const save = mock(async () => {});
     await renderReferences(save);
     expect(host.textContent).toContain("素材库");
-    expect(host.textContent).toContain("上传参考图");
+    expect(host.textContent).toContain("上传图片");
+    await openReferenceSettings();
     await click("移除参考图夜景");
     expect(save).toHaveBeenLastCalledWith({ referenceImages: [] });
     await click("移除参考图主角");
@@ -180,12 +366,13 @@ test("reference removal updates only the selected source and keeps library/uploa
 test("over-limit automatic voices can be adjusted before saving and restored to automatic mode", async () => {
     const save = mock(async () => {});
     await renderReferences(save);
+    await openReferenceSettings();
     expect(host.textContent).toContain("当前模型音色不可多于 1 个");
     await click("关闭配角的音色");
     expect(save).not.toHaveBeenCalled();
     expect(host.querySelector<HTMLButtonElement>('[aria-label="开启配角的音色"]')?.disabled).toBe(true);
     await click("保存音色选择");
-    expect(save).toHaveBeenLastCalledWith({ audioCastIds: ["hero"] });
+    expect(save).toHaveBeenLastCalledWith({ audioCastIds: ["hero"], expectedRevision: 4, expectedSegmentId: "segment" });
     await renderReferences(save, { ...segment, audioReferenceMode: "custom", request: { ...segment.request, audioReferences: segment.request.audioReferences?.slice(0, 1) } });
     await click("恢复自动音色");
     expect(save).toHaveBeenLastCalledWith({ autoAudioReferences: true });
@@ -201,12 +388,21 @@ test("reference groups and assets can both reorder without changing the custom i
         { ...segment.request.references[1], label: "参考图5" },
     ] as DramaSegment["request"]["references"];
     await renderReferences(save, { ...segment, request: { ...segment.request, references } });
-    expect([...host.querySelectorAll(".drama-sdx-asset-group")].map((group) => group.getAttribute("aria-label"))).toEqual(["人物参考", "场景参考", "道具参考", "附加图片参考"]);
-    await click("提前场景分组");
+    await openReferenceSettings();
+    expect([...host.querySelectorAll(".drama-sdx-asset-group")].map((group) => group.getAttribute("aria-label"))).toEqual(["角色参考", "环境参考", "道具参考", "附加图片参考"]);
+    expect([...host.querySelectorAll<HTMLElement>(".drama-reference-tile")].map((tile) => tile.dataset.assetKind)).toEqual(["character", "character", "scene", "prop", "image"]);
+    await click("提前环境分组");
     expect(save).toHaveBeenLastCalledWith({ referenceCastIds: ["hall", "hero", "second", "sword"] });
     const reordered = [references[2], references[0], references[1], references[3], references[4]].map((ref, index) => ({ ...ref, label: `参考图${index + 1}` }));
     await renderReferences(save, { ...segment, request: { ...segment.request, references: reordered } });
-    expect(host.querySelector(".drama-sdx-asset-group")?.getAttribute("aria-label")).toBe("场景参考");
+    expect(host.querySelector(".drama-sdx-asset-group")?.getAttribute("aria-label")).toBe("环境参考");
+    expect([...host.querySelectorAll(".drama-reference-tile")].map((tile) => tile.getAttribute("aria-label"))).toEqual([
+        "王府大厅 · 参考图1 · 未附图",
+        "主角 · 参考图2 · 未附图",
+        "配角 · 参考图3 · 未附图",
+        "宝剑 · 参考图4 · 未附图",
+        "夜景 · 参考图5 · 未附图",
+    ]);
     await click("提前配角");
     expect(save).toHaveBeenLastCalledWith({ referenceCastIds: ["hall", "second", "hero", "sword"] });
 });
@@ -215,6 +411,7 @@ test("voice controls stay under the character asset and a look inherits the base
     const save = mock(async () => {});
     const references = [{ castId: "look", name: "主角 · 晚宴", kind: "character", label: "参考图1", sent: false }] as DramaSegment["request"]["references"];
     await renderReferences(save, { ...segment, request: { ...segment.request, references, audioReferences: segment.request.audioReferences?.slice(0, 1) } });
+    await openReferenceSettings();
     const card = host.querySelector('[aria-label="主角 · 晚宴资产"]');
     expect(card?.querySelector('[aria-label="关闭主角的音色"]')).not.toBeNull();
     expect(card?.querySelector('[aria-label="试听主角的音频"]')).not.toBeNull();
@@ -222,13 +419,13 @@ test("voice controls stay under the character asset and a look inherits the base
     expect(host.querySelector('[aria-label="本段角色音色"]')).toBeNull();
     await click("关闭主角的音色");
     await click("保存音色选择");
-    expect(save).toHaveBeenLastCalledWith({ audioCastIds: [] });
+    expect(save).toHaveBeenLastCalledWith({ audioCastIds: [], expectedRevision: 4, expectedSegmentId: "segment" });
 });
 
 test("secondary asset menu searches by alias, filters categories, and toggles selected references", async () => {
     const save = mock(async () => {});
     await renderReferences(save);
-    await click("管理参考资产");
+    await click("项目资产窗口");
     const menu = document.querySelector('[aria-label="搜索参考资产"]')!;
     expect(menu).not.toBeNull();
     const input = menu.querySelector<HTMLInputElement>('[aria-label="搜索资产"]')!;
@@ -242,7 +439,7 @@ test("secondary asset menu searches by alias, filters categories, and toggles se
     expect(menu.querySelector('[aria-label="配角资产"]')).not.toBeNull();
     expect(menu.querySelector('[aria-label="主角资产"]')).toBeNull();
     await type("");
-    await click("场景", menu);
+    await selectReferenceKind("scene", menu);
     expect(menu.querySelector('[aria-label="配角资产"]')).toBeNull();
     await click("添加参考图王府大厅", menu);
     expect(save).toHaveBeenLastCalledWith({ referenceCastIds: ["hero", "hall"] });
@@ -254,17 +451,17 @@ test("secondary asset menu searches by alias, filters categories, and toggles se
 test("voice edits made in the secondary menu can be saved there", async () => {
     const save = mock(async () => {});
     await renderReferences(save);
-    await click("管理参考资产");
+    await click("项目资产窗口");
     const menu = document.querySelector('[aria-label="搜索参考资产"]')!;
     await click("关闭配角的音色", menu);
     await click("保存音色选择", menu);
-    expect(save).toHaveBeenLastCalledWith({ audioCastIds: ["hero"] });
+    expect(save).toHaveBeenLastCalledWith({ audioCastIds: ["hero"], expectedRevision: 4, expectedSegmentId: "segment" });
 });
 
 test("reference image opens the real large preview and can return to the reference panel", async () => {
     spyOn(imageStorage, "resolveImageUrl").mockResolvedValue("data:image/png;base64,iVBORw0KGgo=");
     await renderReferences(mock(async () => {}));
-    await click("放大预览夜景");
+    await click("夜景 · 参考图2 · 未附图");
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("夜景");
     await act(async () => document.querySelector<HTMLButtonElement>(".canvas-image-preview-modal .ant-modal-close")!.click());
     expect(document.querySelector(".canvas-image-preview-modal")).toBeNull();
@@ -320,7 +517,7 @@ test("canvas adoption selects a character outfit and submits its own slot", asyn
     await selectAdoptOption("选择服装或妆造", "晚宴");
     expect(impact.mock.calls.at(-1)?.slice(0, 2)).toEqual(["project", "look"]);
     await click("采用", dialog);
-    expect(save).toHaveBeenCalledWith("project", "look", "canvas-outfit", false, { source: "canvas", taskId: undefined });
+    expect(save).toHaveBeenCalledWith("project", "look", "canvas-outfit", false, { source: "canvas", taskId: undefined }, { expectedRevision: look.revision });
     expect(adopted).toHaveBeenCalledWith("canvas-image", { kind: "cast", castId: "look" }, "canvas-outfit");
     expect(closed).toHaveBeenCalledTimes(1);
 });
@@ -362,4 +559,55 @@ test("outfit projection preserves its name, custom prompt and adoption binding",
     expect(node.metadata?.prompt).toBe(look.imagePrompt);
     expect(node.metadata?.composerContent).toBe(look.imagePrompt);
     expect(defaultDramaAdoptTarget(node, [node])).toEqual({ kind: "cast", castId: "look" });
+});
+test("canvas cascade adopts only the server preview impact with the same frozen versions", async () => {
+    useUserStore.setState({ platformIdentity: true, features: { ...useUserStore.getState().features, dramaEditor: { ...useUserStore.getState().features.dramaEditor!, previewOperations: ["segment.adopt"] } } });
+    spyOn(workspaceCommands, "listPendingDramaWorkspaceCommands").mockResolvedValue([]);
+    const later = { ...segment, id: "later", index: 1, revision: 8, title: "同场后段", videoResourceId: "prior-video" };
+    const unrelated = { ...later, id: "unrelated", index: 2, title: "另一场景" };
+    const summary = { project: { id: "project" }, episodes: [{ id: "e", number: 1, stats: { segments: 3 } }], production: { revision: 2, settings: { videoContinuity: "scene_tail" } } } as unknown as DramaSummary;
+    const node = {
+        id: "video-node",
+        type: CanvasNodeType.Video,
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { storageKey: "resource:canvas-video", dramaRef: { projectId: "project", kind: "segment" as const, episodeId: "e", index: 0, segmentIndex: 0, segmentId: "segment" } },
+    };
+    spyOn(api, "getDramaEpisode").mockResolvedValue({ episode: { id: "e", revision: 5 }, segments: [segment, later, unrelated], shots: [] } as unknown as api.DramaEpisodeDetail);
+    const preview = spyOn(api, "previewDramaAction").mockImplementation(
+        async (_p, input) =>
+            ({
+                previewId: input.input.adopt?.cascade ? "cascade-preview" : "single-preview",
+                allowed: true,
+                dependencies: [],
+                effects: { affectedSegments: input.input.adopt?.cascade ? [{ id: "later", index: 1, revision: 8 }] : [] },
+                pricing: input.input.adopt?.cascade ? { state: "partial", kind: "dependent_media", includesText: false } : { state: "quoted", kind: "confirmed_zero", includesText: false, quotedPoints: "0" },
+            }) as unknown as api.DramaActionPreview,
+    );
+    const submit = spyOn(workspaceCommands, "submitDramaWorkspaceCommand").mockResolvedValue({ adopted: true, resourceId: "canvas-video", segmentId: "segment", command: { state: "applied" } } as never);
+    await act(async () =>
+        root.render(
+            <QueryClientProvider client={client}>
+                <App>
+                    <CanvasDramaAdoptModal node={node} nodes={[node]} summary={summary} cast={[]} onClose={() => {}} onAdopted={() => {}} />
+                </App>
+            </QueryClientProvider>,
+        ),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await click("后续段也重新生成", dialog);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.textContent).not.toContain("费用按实际请求计费");
+    expect(dialog.textContent).toContain("同场后段");
+    expect(dialog.textContent).not.toContain("当前采用预计 0 积分");
+    await click("采用", dialog);
+    expect(preview.mock.calls.at(-1)?.[1]).toMatchObject({ operation: "segment.adopt", expectedProductionRevision: 2, expectedEpisodeRevision: 5 });
+    expect(submit.mock.calls[0][1]).toMatchObject({
+        operation: "segment.video.adopt",
+        id: "segment",
+        input: { previewId: "cascade-preview", cascade: true, expectedSegments: [{ id: "later", index: 1, revision: 8 }], expectedProductionRevision: 2, expectedEpisodeRevision: 5, expectedRevision: 4, dispatchPolicy: "selected_only" },
+    });
 });

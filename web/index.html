@@ -28,7 +28,7 @@
             /* 启动信号是 FullScreenLoader 里 .loading-signal 的镜像：同尺寸、同位置、同节奏，
                并按同一 performance.now() 时钟对齐相位（见 body 内脚本），React 接管时扫光原地继续。
                只用中性墨色，首屏保持品牌中性；改动时与 globals.css 的 .loading-signal 一起改。 */
-            #root:empty::before {
+            html:not([data-app-product="drama"]) #root:empty::before {
                 --boot-signal-ink: rgba(23, 23, 23, 0.8);
                 content: "";
                 position: fixed;
@@ -43,7 +43,7 @@
                     rgba(16, 16, 20, 0.1);
                 animation: boot-signal-sweep 1500ms cubic-bezier(0.35, 0.05, 0.65, 0.95) calc(-1 * var(--boot-signal-clock, 0ms)) infinite;
             }
-            html.dark #root:empty::before {
+            html.dark:not([data-app-product="drama"]) #root:empty::before {
                 --boot-signal-ink: rgba(245, 245, 245, 0.8);
                 background-color: rgba(244, 244, 246, 0.1);
             }
@@ -65,7 +65,7 @@
                 }
             }
             @media (prefers-reduced-motion: reduce) {
-                #root:empty::before {
+                html:not([data-app-product="drama"]) #root:empty::before {
                     background-position: 50% 0;
                     animation-name: boot-signal-breathe;
                     animation-timing-function: ease-in-out;

@@ -1,16 +1,21 @@
+import { useDramaApp } from "./feedback-center";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { App, Button, InputNumber } from "antd";
+import { Button, InputNumber } from "antd";
 import { AlertTriangle, X } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { DEFAULT_SELECTED_CHAPTERS, groupChapterEpisodes } from "@/lib/drama/chapter-selection";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { EPISODE_GROUP_CHARS, EPISODE_SOURCE_CHARS } from "@/lib/drama/novel-parse";
-import { getDramaChapter, listDramaChapters, produceDramaChapters, type DramaChapterRef } from "@/services/api/drama";
+import { getDramaChapter, listDramaChapters, produceDramaChapters } from "@/services/api/drama";
 
 import { ChapterPickList, type ChapterPickItem } from "../chapter-pick-list";
 import { formatCount } from "../drama-shared";
+import { ChapterRenameButton } from "./chapter-rename-button";
+import { useUserStore } from "@/stores/use-user-store";
+import { submitDramaWorkspaceCommand } from "@/services/drama-workspace-command";
+import { WorkspaceCommandRecovery } from "./workspace-command-recovery";
 
 const MAX_CHAPTERS_PER_EPISODE = 12;
 
@@ -21,6 +26,7 @@ const MAX_CHAPTERS_PER_EPISODE = 12;
 export function ChapterPickerModal({
     open,
     projectId,
+    productionRevision,
     defaultPerEpisode,
     blockedReason,
     onClose,
@@ -28,21 +34,25 @@ export function ChapterPickerModal({
 }: {
     open: boolean;
     projectId: string;
+    productionRevision?: number;
     defaultPerEpisode: number;
     blockedReason?: string;
     onClose: () => void;
     onProduced: (episodeIds: string[]) => void;
 }) {
-    const { message } = App.useApp();
+    const { message } = useDramaApp();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const [readRevision] = useState(productionRevision);
     const chaptersQuery = useQuery({ queryKey: dramaKeys.chapters(projectId), queryFn: ({ signal }) => listDramaChapters(projectId, signal), enabled: open });
     const chapters = useMemo(() => chaptersQuery.data?.chapters || [], [chaptersQuery.data]);
     // 默认选“接下来”的几章：从第一个预留章节起连续的预留章节。
-    const [picked, setPicked] = useState<{ source: DramaChapterRef[]; chapters: Set<number> } | null>(null);
+    const selectionSource = chapters.map((chapter) => `${chapter.id}:${Boolean(chapter.reserved)}`).join(",");
+    const [picked, setPicked] = useState<{ source: string; chapters: Set<number> } | null>(null);
     const selection = useMemo(() => {
-        if (picked?.source === chapters) return picked.chapters;
+        if (picked?.source === selectionSource) return picked.chapters;
         const reserved = chapters.flatMap((chapter, index) => (chapter.reserved ? [index] : []));
         return new Set(reserved.slice(0, DEFAULT_SELECTED_CHAPTERS));
-    }, [chapters, picked]);
+    }, [chapters, picked, selectionSource]);
     const [perEpisode, setPerEpisode] = useState<number | null>(null);
     const size = perEpisode ?? Math.max(1, defaultPerEpisode);
     const [previewIndex, setPreviewIndex] = useState<number>();
@@ -83,7 +93,19 @@ export function ChapterPickerModal({
             : "";
 
     const produce = useMutation({
-        mutationFn: () => produceDramaChapters(projectId, { chapterIds: chosen.map((index) => chapters[index].id), chaptersPerEpisode: size }),
+        mutationFn: async () => {
+            const selected = chosen.map((index) => chapters[index]);
+            const input = { chapterIds: selected.map((chapter) => chapter.id), chaptersPerEpisode: size };
+            if (!platformIdentity) return produceDramaChapters(projectId, input);
+            if (readRevision === undefined || selected.some((chapter) => chapter.revision === undefined)) throw new Error("章节内容尚未加载完成，请重新打开原著章节");
+            const result = await submitDramaWorkspaceCommand(projectId, {
+                operation: "chapters.produce",
+                id: projectId,
+                input: { ...input, expectedProductionRevision: readRevision, expectedChapters: selected.map((chapter) => ({ id: chapter.id, revision: chapter.revision! })) },
+            });
+            if (!result.episodeIds) throw new Error("分集已添加，暂时无法读取列表，请刷新查看");
+            return { episodeIds: result.episodeIds };
+        },
         onSuccess: (result) => {
             message.success(`已加入 ${chosen.length} 章，新建 ${result.episodeIds.length} 集，开始改编`);
             setPicked(null);
@@ -103,6 +125,15 @@ export function ChapterPickerModal({
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>
                 <div className="drama-composer-body drama-chapter-picker-body">
+                    {platformIdentity ? (
+                        <WorkspaceCommandRecovery
+                            projectId={projectId}
+                            operations={["chapters.produce"]}
+                            onRecovered={(result) => {
+                                if ("episodeIds" in result && result.episodeIds) onProduced(result.episodeIds);
+                            }}
+                        />
+                    ) : null}
                     <aside className="drama-chapter-picker-side">
                         {chaptersQuery.isLoading ? (
                             <div className="drama-empty is-compact">正在读取原著目录…</div>
@@ -114,7 +145,7 @@ export function ChapterPickerModal({
                                 </Button>
                             </div>
                         ) : (
-                            <ChapterPickList items={items} selected={selection} onChange={(next) => setPicked({ source: chapters, chapters: next })} previewIndex={previewIndex ?? firstReserved} onPreview={setPreviewIndex} quickLabel="接下来" />
+                            <ChapterPickList items={items} selected={selection} onChange={(next) => setPicked({ source: selectionSource, chapters: next })} previewIndex={previewIndex ?? firstReserved} onPreview={setPreviewIndex} quickLabel="接下来" />
                         )}
                     </aside>
                     <section className="drama-composer-editor">
@@ -127,8 +158,9 @@ export function ChapterPickerModal({
                         <div className="drama-chapter-picker-preview thin-scrollbar" aria-label="原文预览">
                             {preview ? (
                                 <>
-                                    <h3>
-                                        {preview.title}
+                                    <h3 className="flex-wrap">
+                                        <span className="min-w-0 break-words">{preview.title}</span>
+                                        <ChapterRenameButton key={preview.id} projectId={projectId} chapter={preview} />
                                         <small>
                                             {formatCount(preview.wordCount)} 字{preview.reserved ? " · 未加入制作" : preview.episodeNumber ? ` · 第 ${preview.episodeNumber} 集` : ""}
                                         </small>

@@ -1,6 +1,6 @@
 import { Button, InputNumber, Modal } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowUp, ChevronDown, FileText, ImagePlus, LayoutList, LoaderCircle, Maximize2, Music2, SlidersHorizontal, Video, X, PenLine } from "lucide-react";
 
 import { ModelPicker } from "@/components/model-picker";
@@ -64,6 +64,7 @@ export { buildNodeConfig } from "./canvas-node-prompt-config";
 export type CanvasNodeGenerationMode = CanvasGenerationMode;
 
 type CanvasNodePromptPanelProps = {
+    segmentControls?: ReactNode;
     projectId: string;
     node: CanvasNodeData;
     isRunning: boolean;
@@ -104,6 +105,7 @@ const PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT = 420;
 const imagePresetMenuItems = getNineGridMenuItems();
 
 export function CanvasNodePromptPanel({
+    segmentControls,
     projectId,
     node,
     isRunning,
@@ -216,14 +218,14 @@ export function CanvasNodePromptPanel({
     const limits = nativeMediaReferenceLimits(config, config.model, referenceVariant);
     const boundRole = (item: { nodeId: string }) => (item.nodeId === node.metadata?.videoStartFrameNodeId ? "first_frame" : item.nodeId === node.metadata?.videoEndFrameNodeId ? "last_frame" : undefined);
     const frameSlots = assignFrameSlots(
-        referenceVariant,
+        segmentControls ? undefined : referenceVariant,
         activeReferences.filter((r) => r.kind === "image"),
         boundRole,
     );
     const pricedReferences = activeReferences.map((item) => ({ kind: item.kind, storageKey: item.storageKey, role: frameSlots.find((slot) => slot.attachment?.id === item.id)?.role ?? boundRole(item) }));
     const selectedCounts = mediaRoleCounts(pricedReferences);
     const [pickSlot, setPickSlot] = useState<FrameRole | "reference" | null>(null);
-    const hasSlots = Boolean(onInsertMedia && native && limits && (limits.maxImages || limits.maxVideos || limits.maxAudios || limits.maxFirstFrames || limits.maxLastFrames));
+    const hasSlots = Boolean(!segmentControls && onInsertMedia && native && limits && (limits.maxImages || limits.maxVideos || limits.maxAudios || limits.maxFirstFrames || limits.maxLastFrames));
     const fullKind = (kind: string) => {
         if (!limits) return true;
         const max = kind === "image" ? limits.maxImages : kind === "audio" ? limits.maxAudios : kind === "video" ? limits.maxVideos : 0;
@@ -245,10 +247,10 @@ export function CanvasNodePromptPanel({
     }, [globalConfig, promptOptimizerEnabled, promptOptimizerInstallation]);
     const generationCount = Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1)));
     const priceChannel = resolveModelChannel(config, config.model);
-    const standardPrice = useStudioMediaPrice(config, mode, prompt, pricedReferences, projectId);
+    const standardPrice = useStudioMediaPrice(config, segmentControls ? "" : mode, prompt, pricedReferences, projectId);
     const activeReferenceCount = activeReferences.length;
     const videoFrameOptions = resolvedMentionReferences.filter((item) => item.active && item.kind === "image").map((item) => ({ nodeId: item.nodeId, label: item.label, title: item.title, previewUrl: item.previewUrl }));
-    const hasVideoPromptTools = mode === "video" && !native && !simpleMode && videoFrameOptions.length > 0;
+    const hasVideoPromptTools = !segmentControls && mode === "video" && !native && !simpleMode && videoFrameOptions.length > 0;
     const monochromeAccent = theme.node.activeStroke;
     const composerTokens = {
         "--canvas-composer-surface": theme.node.panel,
@@ -274,8 +276,8 @@ export function CanvasNodePromptPanel({
         return { width: Math.round(rect.width), height: Math.round(rect.height) };
     };
     const missingFrame = frameSlots.some((slot) => !slot.attachment && variant?.native_request_variant.native_reference_inputs.some((ref) => ref.role === slot.role && (ref.min_items || 0) > 0));
-    const incompatibleReference = native && nativeSelectionIssue(config, selectedCounts);
-    const isSubmitDisabled = !catalogVerified || !modelAvailable || !prompt.trim() || missingFrame || Boolean(incompatibleReference);
+    const incompatibleReference = !segmentControls && native && nativeSelectionIssue(config, selectedCounts);
+    const isSubmitDisabled = !prompt.trim() || (!segmentControls && (!catalogVerified || !modelAvailable || missingFrame || Boolean(incompatibleReference)));
     const canExpandPrompt = mode === "image" || mode === "video";
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;
     const isPortraitTexture = mode === "image" && Boolean(node.metadata?.portraitTexture);
@@ -508,7 +510,12 @@ export function CanvasNodePromptPanel({
     };
 
     const renderComposerControls = (expanded: boolean) =>
-        simpleMode && !native && !modelDetailPending && !catalogLoading ? (
+        segmentControls ? (
+            <div className="canvas-node-composer-footer">
+                {segmentControls}
+                {renderSubmitButton(expanded)}
+            </div>
+        ) : simpleMode && !native && !modelDetailPending && !catalogLoading ? (
             <div className="canvas-node-composer-footer">
                 <span className="min-w-0 truncate px-2 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
                     {!modelAvailable ? "当前模式暂无可用模型" : activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
@@ -668,10 +675,10 @@ export function CanvasNodePromptPanel({
                             references={resolvedMentionReferences.filter((r) => !frameSlots.some((slot) => slot.attachment?.id === r.id))}
                             theme={theme}
                             onInsert={insertPromptReference}
-                            onRemove={(reference) => onRemoveReference?.(node.id, reference)}
-                            onReorder={onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}
-                            onReplaceReference={onReplaceReference ? (oldReference, sourceNodeId) => onReplaceReference(node.id, oldReference, sourceNodeId) : undefined}
-                            onReplaceReferenceFiles={onReplaceReferenceFiles ? (oldReference, files) => onReplaceReferenceFiles(node.id, oldReference, files) : undefined}
+                            onRemove={!segmentControls && onRemoveReference ? (reference) => onRemoveReference(node.id, reference) : undefined}
+                            onReorder={!segmentControls && onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}
+                            onReplaceReference={!segmentControls && onReplaceReference ? (oldReference, sourceNodeId) => onReplaceReference(node.id, oldReference, sourceNodeId) : undefined}
+                            onReplaceReferenceFiles={!segmentControls && onReplaceReferenceFiles ? (oldReference, files) => onReplaceReferenceFiles(node.id, oldReference, files) : undefined}
                         />
                     </div>
                     <CanvasResourceMentionTextarea

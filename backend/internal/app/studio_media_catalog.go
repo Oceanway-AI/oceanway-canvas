@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -10,7 +11,15 @@ import (
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
 )
 
-type studioCatalogScope struct{ user, session, host, workspace string }
+type studioCatalogScope struct{ user, session, host, workspace, product string }
+
+func (s *Service) studioCatalogScope(ctx context.Context, user string, session platformclient.SessionContext, verifiedSessionID ...string) studioCatalogScope {
+	scope := studioCatalogScopeFor(user, session, verifiedSessionID...)
+	if s.sites != nil {
+		scope.product = s.studioGateway(ctx).Product()
+	}
+	return scope
+}
 
 func studioCatalogScopeFor(user string, session platformclient.SessionContext, verifiedSessionID ...string) studioCatalogScope {
 	if user == "" || session.Host == "" || session.Cookie == "" || len(verifiedSessionID) != 1 || verifiedSessionID[0] == "" {

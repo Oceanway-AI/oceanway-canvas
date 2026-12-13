@@ -1,29 +1,24 @@
 import { nanoid } from "nanoid";
 
 import { createCanvasNode, createStoryboardRow } from "@/lib/canvas/canvas-project-domain";
-import { FRAME_HEADER_HEIGHT, FRAME_PADDING } from "@/lib/canvas/canvas-frame";
+import { arrangeDramaSegment } from "./drama-segment-layout";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
 import { createDefaultTracks, DEFAULT_VIDEO_TRACK_ID } from "@/lib/timeline/timeline-tracks";
 import { DRAMA_CAST_KIND_LABEL, dramaCastDisplayName } from "@/lib/drama/drama-format";
 import type { DramaCast, DramaCastKind, DramaEpisode, DramaSegment, DramaShot, DramaTake } from "@/services/api/drama";
 import { CanvasNodeType, type CanvasConnection, type CanvasDramaRef, type CanvasMediaVersion, type CanvasNodeData, type CanvasVideoEditOperation, type Position, type StoryboardColumn, type StoryboardRow } from "@/types/canvas";
 import type { TimelineClip, TimelineProject } from "@/types/timeline";
 
-// 短剧 → 精修画布的投送：纯函数，只负责把短剧对象排成节点、连线与时间线；
-// 素材登记、写入画布和网络请求由调用方完成。节点通过 metadata.dramaRef 回指短剧对象。
+// 同一作品的画布呈现：纯函数将业务对象排成节点、连线与时间线。
+// dramaRef 负责定位，dramaBinding 记录领域编辑的对象、字段和修订。
 
 const DRAMA_CAST_ASSET_CATEGORY: Record<DramaCastKind, "character" | "prop" | "environment"> = { character: "character", prop: "prop", scene: "environment" };
 
 /** 投送时每个对象最多带入的历史版本数；更早的版本仍在制作台的版本记录里。 */
 export const DRAMA_TAKE_PROJECTION_LIMIT = 6;
 
-const GROUP_GAP = 32;
 const REF_SIZE = 160;
-const REF_GAP = 16;
-const PROMPT_WIDTH = 360;
-const PROMPT_HEIGHT = 300;
-const SCRIPT_MIN_WIDTH = 920;
-const SCRIPT_HEIGHT = 360;
 const CAST_WIDTH = 240;
 const SEGMENT_STACK_GAP = 120;
 
@@ -89,7 +84,7 @@ export function dramaTakeVersions(takes: DramaTake[] | undefined, currentResourc
     const seen = new Set<string>();
     const usable = (takes || [])
         .filter((take) => {
-            if (!take.resourceId || seen.has(take.resourceId) || !media.assetIdOf(take.resourceId)) return false;
+            if (!take.resourceId || seen.has(take.resourceId)) return false;
             seen.add(take.resourceId);
             return true;
         })
@@ -122,10 +117,15 @@ export function dramaRefOf(node: CanvasNodeData | undefined, nodes: CanvasNodeDa
     return parent?.metadata?.dramaRef;
 }
 
-/** 设定节点：优先返回独立放置的那个（不在剧情段框里的参考图副本）。 */
+/** 资产身份不取决于是否放入背板；分镜参考副本没有可编辑资产绑定。 */
+export function isDramaCastAssetNode(node: CanvasNodeData) {
+    return node.metadata?.dramaRef?.kind === "cast" && ((node.metadata.dramaBinding?.kind === "cast" && node.metadata.dramaBinding.field === "imageResourceId") || !node.parentId);
+}
+
+/** 设定节点：优先返回业务资产卡，不把剧情段参考副本当作编辑入口。 */
 export function findDramaCastNode(nodes: CanvasNodeData[], castId: string) {
     const matches = nodes.filter((node) => node.metadata?.dramaRef?.kind === "cast" && node.metadata.dramaRef.id === castId);
-    return matches.find((node) => !node.parentId) || matches[0];
+    return matches.find(isDramaCastAssetNode) || matches[0];
 }
 
 export function findDramaSegmentFrame(nodes: CanvasNodeData[], segmentId: string) {
@@ -185,20 +185,44 @@ export function dramaPlacement(nodes: CanvasNodeData[], size: { width: number; h
 export function buildDramaCastNode(input: { projectId: string; cast: DramaCast; ratio?: string; takes?: DramaTake[]; media: DramaProjectionMedia; topLeft: Position }): CanvasNodeData {
     const { cast, media } = input;
     const size = dramaMediaSize(input.ratio || "16:9", CAST_WIDTH * 1.3);
-    const prompt = [cast.imagePrompt || cast.appearance, cast.kind === "character" && cast.voiceInstructions ? `声线：${cast.voiceInstructions}` : ""].filter(Boolean).join("\n");
+    const prompt = cast.imagePrompt || cast.appearance;
     const node = mediaNode(CanvasNodeType.Image, `${DRAMA_CAST_KIND_LABEL[cast.kind]} · ${dramaCastDisplayName(cast)}`, cast.imageResourceId, media, {
         prompt,
         composerContent: prompt,
         assetCategory: DRAMA_CAST_ASSET_CATEGORY[cast.kind],
         dramaRef: { projectId: input.projectId, kind: "cast", id: cast.id, baseResourceId: cast.imageResourceId || undefined },
+        dramaBinding: { projectId: input.projectId, kind: "cast", id: cast.id, field: "imageResourceId", revision: cast.revision, baseline: cast.imageResourceId || "" },
         ...dramaTakeVersions(input.takes, cast.imageResourceId, media, "image"),
     });
-    return { ...node, position: input.topLeft, width: size.width, height: size.height };
+    const native =
+        cast.kind === "character" && cast.assetId
+            ? {
+                  workflowKind: "character" as const,
+                  characterAssetId: cast.assetId,
+                  characterVersionId: cast.assetVersionId,
+                  characterVersionPolicy: "current" as const,
+                  characterName: dramaCastDisplayName(cast),
+                  characterDefinition: cast.assetDefinition,
+                  characterPrompt: [cast.description, cast.appearance, cast.imagePrompt].filter(Boolean).join("\n"),
+                  characterCoverUrl: cast.imageResourceId ? `/api/resources/${cast.imageResourceId}/file` : undefined,
+                  characterVisualStatus: cast.imageResourceId ? "ready" : "missing",
+                  characterVoiceStatus: cast.voiceProfileId ? "ready" : "missing",
+                  characterVoiceInstructions: cast.voiceInstructions,
+              }
+            : {};
+    return {
+        ...node,
+        type: native.workflowKind ? CanvasNodeType.Text : CanvasNodeType.Image,
+        position: input.topLeft,
+        width: size.width,
+        height: size.height,
+        metadata: { ...node.metadata, ...native, ...(cast.kind !== "character" && cast.assetId ? { assetId: cast.assetId } : {}) },
+    };
 }
 
 const SEGMENT_SCRIPT_COLUMNS: StoryboardColumn[] = ["shotNumber", "durationSeconds", "plotDescription", "dialogue", "shotSize", "camera", "videoMotionPrompt"];
 
-function shotRow(shot: DramaShot, index: number, castById: Map<string, DramaCast>): StoryboardRow {
+export function dramaShotRow(shot: DramaShot, index: number, castById: Map<string, DramaCast>): StoryboardRow {
     const castIds = parseIds(shot.castIdsJson);
     return createStoryboardRow(index + 1, {
         id: `drama-shot:${shot.id}`,
@@ -241,7 +265,7 @@ export function dramaSegmentPrompt(segment: DramaSegment) {
  */
 export function buildDramaSegmentGroup(input: {
     projectId: string;
-    episode: Pick<DramaEpisode, "id" | "number">;
+    episode: Pick<DramaEpisode, "id" | "number"> & Partial<Pick<DramaEpisode, "revision">>;
     segment: DramaSegment;
     shots: DramaShot[];
     castById: Map<string, DramaCast>;
@@ -251,98 +275,105 @@ export function buildDramaSegmentGroup(input: {
 }) {
     const { segment, media } = input;
     const ref: CanvasDramaRef = { projectId: input.projectId, kind: "segment", id: segment.id, episodeId: input.episode.id, segmentIndex: segment.index, baseResourceId: segment.videoResourceId || undefined };
-    const prompt = dramaSegmentPrompt(segment);
-    const contentTop = FRAME_HEADER_HEIGHT + FRAME_PADDING;
-    let x = FRAME_PADDING;
+    const segmentShots = input.shots.filter((shot) => shot.segmentIndex === segment.index);
     const children: CanvasNodeData[] = [];
     const connections: CanvasConnection[] = [];
 
-    const promptNode = createCanvasNode(CanvasNodeType.Text, { x: 0, y: 0 }, { content: prompt, status: "success", fontSize: 13 });
-    promptNode.title = `第 ${segment.index + 1} 段 · 短剧提示词（参考）`;
-    children.push({ ...promptNode, position: { x, y: contentTop }, width: PROMPT_WIDTH, height: PROMPT_HEIGHT });
-    x += PROMPT_WIDTH + GROUP_GAP;
-
-    const references = segment.request.references.filter((reference) => reference.sent && reference.resourceId);
-    const columns = references.length > 1 ? 2 : 1;
-    const referenceNodes = references.map((reference, index) => {
+    const promptNode = createCanvasNode(
+        CanvasNodeType.Text,
+        { x: 0, y: 0 },
+        {
+            content: segment.videoPrompt,
+            status: "success",
+            fontSize: 13,
+            dramaBinding: { projectId: input.projectId, kind: "segment", id: segment.id, episodeId: input.episode.id, index: segment.index, field: "videoPrompt", revision: segment.revision, baseline: segment.videoPrompt },
+        },
+    );
+    promptNode.title = `第 ${segment.index + 1} 段 · 视频提示词`;
+    const references = segment.request.references;
+    const referenceNodes = references.map((reference) => {
         const cast = input.castById.get(reference.castId);
         const node = mediaNode(CanvasNodeType.Image, `${reference.label} · ${reference.name}`, reference.resourceId, media, {
+            ...(!reference.castId ? { dramaPresentationKey: `segment:${segment.id}:reference:${reference.label}` } : {}),
             assetCategory: reference.kind === "image" ? "material" : DRAMA_CAST_ASSET_CATEGORY[reference.kind],
             ...(reference.castId ? { dramaRef: { projectId: input.projectId, kind: "cast" as const, id: reference.castId, baseResourceId: cast?.imageResourceId || reference.resourceId } } : {}),
         });
-        return { ...node, position: { x: x + (index % columns) * (REF_SIZE + REF_GAP), y: contentTop + Math.floor(index / columns) * (REF_SIZE + REF_GAP) }, width: REF_SIZE, height: REF_SIZE };
+        return { ...node, width: REF_SIZE, height: REF_SIZE };
     });
-    const referenceRows = Math.ceil(references.length / columns);
-    const referencesHeight = referenceRows ? referenceRows * REF_SIZE + (referenceRows - 1) * REF_GAP : 0;
-    if (referenceNodes.length) {
-        children.push(...referenceNodes);
-        x += columns * REF_SIZE + (columns - 1) * REF_GAP + GROUP_GAP;
-    }
+    children.push(...referenceNodes);
 
     let firstFrameNode: CanvasNodeData | undefined;
     if (segment.request.firstFrameResourceId) {
         const size = dramaMediaSize(input.aspectRatio, 288);
-        const node = mediaNode(CanvasNodeType.Image, `首帧 · 第 ${segment.index} 段尾帧`, segment.request.firstFrameResourceId, media, { assetCategory: "material" });
-        firstFrameNode = { ...node, position: { x, y: contentTop }, width: size.width, height: size.height };
+        const label = segment.request.tailFrameAsReference ? "开场参考" : "首帧";
+        const node = mediaNode(CanvasNodeType.Image, `${label} · 第 ${segment.index} 段尾帧`, segment.request.firstFrameResourceId, media, { assetCategory: "material", dramaPresentationKey: `segment:${segment.id}:first-frame` });
+        firstFrameNode = { ...node, width: size.width, height: size.height };
         children.push(firstFrameNode);
-        x += size.width + GROUP_GAP;
     }
 
-    const videoSize = dramaMediaSize(input.aspectRatio, 480);
-    const seconds = segment.videoSeconds || segment.request.seconds || Math.round(segment.durationMs / 1000);
+    children.push(promptNode);
+    const target = dramaMediaSize(input.aspectRatio, 480);
+    const videoSize = fitNodeSize(target.width, target.height);
+    const seconds = segment.request.seconds || segment.videoSeconds || Math.round(segment.durationMs / 1000);
     const videoNode = mediaNode(CanvasNodeType.Video, `第 ${segment.index + 1} 段 · 视频`, segment.videoResourceId, media, {
-        prompt,
-        composerContent: prompt,
+        prompt: segment.videoPrompt,
+        composerContent: segment.videoPrompt,
         generationMode: "video",
         videoEditOperation: SEGMENT_OPERATION[segment.request.operation] || "text_to_video",
-        videoStartFrameNodeId: firstFrameNode?.id,
+        videoStartFrameNodeId: !segment.request.tailFrameAsReference ? firstFrameNode?.id : undefined,
         seconds: seconds ? String(seconds) : undefined,
         ...(segment.videoResourceId && segment.videoSeconds ? { durationMs: segment.videoSeconds * 1000 } : {}),
         assetCategory: "material",
         dramaRef: ref,
+        dramaBinding: { projectId: input.projectId, kind: "segment", id: segment.id, episodeId: input.episode.id, index: segment.index, field: "videoResourceId", revision: segment.revision, baseline: segment.videoResourceId || "" },
         ...dramaTakeVersions(input.takes, segment.videoResourceId, media, "video"),
     });
-    children.push({ ...videoNode, position: { x, y: contentTop }, width: videoSize.width, height: videoSize.height });
-    x += videoSize.width;
+    children.push({ ...videoNode, width: videoSize.width, height: videoSize.height });
 
-    // 连线顺序就是参考图编号：先按短剧“参考图N”顺序连参考图，首帧最后连，避免首帧挤占编号。
-    for (const node of referenceNodes) connections.push(edge(node.id, videoNode.id));
-    if (firstFrameNode) connections.push(edge(firstFrameNode.id, videoNode.id));
+    // 开场参考在实际附件中排第一。专用首帧独立绑定，不参与参考图编号。
+    if (firstFrameNode && segment.request.tailFrameAsReference) connections.push(edge(firstFrameNode.id, videoNode.id));
+    referenceNodes.forEach((node, index) => {
+        if (references[index].sent && references[index].resourceId) connections.push(edge(node.id, videoNode.id));
+    });
+    if (firstFrameNode && !segment.request.tailFrameAsReference) connections.push(edge(firstFrameNode.id, videoNode.id));
 
-    const rowWidth = x - FRAME_PADDING;
-    const rowHeight = Math.max(PROMPT_HEIGHT, referencesHeight, firstFrameNode?.height || 0, videoSize.height);
-    const segmentShots = input.shots.filter((shot) => shot.segmentIndex === segment.index);
-    const scriptWidth = Math.max(rowWidth, SCRIPT_MIN_WIDTH);
     if (segmentShots.length) {
         const script = createCanvasNode(
             CanvasNodeType.Script,
             { x: 0, y: 0 },
             {
-                storyboard: { rows: segmentShots.map((shot, index) => shotRow(shot, index, input.castById)), visibleColumns: SEGMENT_SCRIPT_COLUMNS, referenceNodeIds: [] },
+                storyboard: { rows: segmentShots.map((shot, index) => dramaShotRow(shot, index, input.castById)), visibleColumns: SEGMENT_SCRIPT_COLUMNS, referenceNodeIds: [] },
+                dramaBinding: {
+                    projectId: input.projectId,
+                    kind: "shots",
+                    id: segment.id,
+                    episodeId: input.episode.id,
+                    index: segment.index,
+                    field: "shots",
+                    revision: input.episode.revision || 0,
+                    baseline: JSON.stringify(segmentShots.map((shot, index) => dramaShotRow(shot, index, input.castById))),
+                },
             },
         );
         script.title = `第 ${segment.index + 1} 段 · 镜头表`;
-        children.push({ ...script, position: { x: FRAME_PADDING, y: contentTop + rowHeight + GROUP_GAP }, width: scriptWidth, height: SCRIPT_HEIGHT });
+        children.push(script);
     }
-    const width = FRAME_PADDING * 2 + Math.max(rowWidth, segmentShots.length ? scriptWidth : 0);
-    const height = contentTop + rowHeight + (segmentShots.length ? GROUP_GAP + SCRIPT_HEIGHT : 0) + FRAME_PADDING;
     const frame = createCanvasNode(
         CanvasNodeType.Frame,
         { x: 0, y: 0 },
         {
             workflowTitle: "剧情段",
-            frame: { collapsed: false, expandedWidth: width, expandedHeight: height },
             dramaRef: ref,
         },
     );
     frame.title = `第 ${input.episode.number} 集 · 第 ${segment.index + 1} 段 · ${segment.title}`;
-    const framed: CanvasNodeData = { ...frame, position: { x: 0, y: 0 }, width, height };
+    const nodes = arrangeDramaSegment([frame, ...children.map((node) => ({ ...node, parentId: frame.id }))], frame.id, references);
     return {
-        nodes: [framed, ...children.map((node) => ({ ...node, parentId: framed.id }))],
+        nodes,
         connections,
-        frameId: framed.id,
+        frameId: frame.id,
         videoNodeId: videoNode.id,
-        size: { width, height },
+        size: { width: nodes[0].width, height: nodes[0].height },
     };
 }
 

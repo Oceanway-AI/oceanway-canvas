@@ -88,6 +88,7 @@ type AnnouncementImageDraft struct {
 }
 
 type Asset struct {
+	HomeSite         string             `json:"homeSite,omitempty" gorm:"size:16;not null;default:'';index"`
 	ID               string             `json:"id" gorm:"primaryKey;size:80"`
 	UserID           string             `json:"userId" gorm:"index;size:36;index:idx_assets_user_updated,priority:1"`
 	FolderID         string             `json:"folderId,omitempty" gorm:"index;size:36"`
@@ -199,24 +200,44 @@ type CharacterVoiceBinding struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
-// Project 是短剧领域聚合根；CanvasProject 仍代表可独立创作的画布文档。
+const (
+	ProjectTypeGeneral    = "general"
+	ProjectTypeShortDrama = "short-drama"
+	ProjectTypeCommerce   = "commerce"
+	ProjectHomeStudio     = "studio"
+	ProjectHomeDrama      = "drama"
+	ProjectHomeCommerce   = "commerce"
+)
+
+// Professional project names are labels; general workspace projects keep unique names.
+const ProjectUniqueNamePredicate = "type <> 'short-drama' AND type <> 'commerce'"
+
+// Project 是三站共用的业务项目；影视字段继续由原领域服务维护。
+// CanvasProject 是独立画布文档，通过 ProjectID 关联项目，不充当项目目录条目。
 type Project struct {
-	ID                string        `json:"id" gorm:"primaryKey;size:36"`
-	UserID            string        `json:"userId" gorm:"index;size:36;uniqueIndex:idx_projects_user_name,priority:1"`
-	Name              string        `json:"name" gorm:"size:240;uniqueIndex:idx_projects_user_name,priority:2"`
-	Type              string        `json:"type" gorm:"size:32;index"`
-	AspectRatio       string        `json:"aspectRatio" gorm:"size:16"`
-	SourceType        string        `json:"sourceType" gorm:"size:32"`
-	Description       string        `json:"description" gorm:"type:text"`
-	CoverResourceID   string        `json:"coverResourceId,omitempty" gorm:"index;size:36"`
-	StylePresetID     string        `json:"stylePresetId" gorm:"size:64"`
-	StyleProfileJSON  string        `json:"styleProfileJson" gorm:"type:text"`
-	DefaultImageModel string        `json:"defaultImageModel,omitempty" gorm:"size:500"`
-	DefaultVideoModel string        `json:"defaultVideoModel,omitempty" gorm:"size:500"`
-	Status            ProjectStatus `json:"status" gorm:"index;size:24"`
-	Revision          int64         `json:"revision"`
-	CreatedAt         time.Time     `json:"createdAt"`
-	UpdatedAt         time.Time     `json:"updatedAt" gorm:"index"`
+	ID                  string        `json:"id" gorm:"primaryKey;size:36"`
+	UserID              string        `json:"userId" gorm:"index;size:36;uniqueIndex:idx_projects_unique_name,priority:1,where:type <> 'short-drama' AND type <> 'commerce'"`
+	PlatformWorkspaceID string        `json:"workspaceId,omitempty" gorm:"size:80;not null;default:''"`
+	HomeSite            string        `json:"homeSite" gorm:"size:16;not null;default:'';index"`
+	MainCanvasID        string        `json:"mainCanvasId,omitempty" gorm:"size:80;not null;default:'';index"`
+	Name                string        `json:"name" gorm:"size:240;uniqueIndex:idx_projects_unique_name,priority:2"`
+	Type                string        `json:"type" gorm:"size:32;index"`
+	AspectRatio         string        `json:"aspectRatio" gorm:"size:16"`
+	SourceType          string        `json:"sourceType" gorm:"size:32"`
+	Description         string        `json:"description" gorm:"type:text"`
+	CoverResourceID     string        `json:"coverResourceId,omitempty" gorm:"index;size:36"`
+	StylePresetID       string        `json:"stylePresetId" gorm:"size:64"`
+	StyleProfileJSON    string        `json:"styleProfileJson" gorm:"type:text"`
+	DefaultImageModel   string        `json:"defaultImageModel,omitempty" gorm:"size:500"`
+	DefaultVideoModel   string        `json:"defaultVideoModel,omitempty" gorm:"size:500"`
+	Status              ProjectStatus `json:"status" gorm:"index;size:24"`
+	Revision            int64         `json:"revision"`
+	CreatedAt           time.Time     `json:"createdAt"`
+	UpdatedAt           time.Time     `json:"updatedAt" gorm:"index"`
+}
+
+func (p Project) AllowsDuplicateName() bool {
+	return p.Type == ProjectTypeShortDrama || p.Type == ProjectTypeCommerce
 }
 
 // StyleProfile 是用户可持续编辑的风格源；项目只保存应用当时的 JSON 快照，避免源对象更新污染历史生成。
@@ -236,6 +257,7 @@ type StyleProfile struct {
 }
 
 type ProjectUnit struct {
+	Revision   int64             `json:"revision" gorm:"not null;default:0"`
 	ID         string            `json:"id" gorm:"primaryKey;size:36"`
 	ProjectID  string            `json:"projectId" gorm:"index;size:36;index:idx_project_units_project_position,priority:1"`
 	ParentID   string            `json:"parentId,omitempty" gorm:"index;size:36"`

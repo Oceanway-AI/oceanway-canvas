@@ -1,6 +1,9 @@
+import { appProduct } from "./app-product";
+
 const PAGE_TITLE_KEYS: Record<string, string> = {
     create: "nav.pageTitles.home",
-    projects: "nav.pageTitles.projects",
+    projects: appProduct === "studio" ? "项目" : "nav.pageTitles.projects",
+    drama: "nav.pageTitles.drama",
     canvas: "nav.pageTitles.canvas",
     tasks: "nav.pageTitles.tasks",
     assets: "nav.pageTitles.assets",

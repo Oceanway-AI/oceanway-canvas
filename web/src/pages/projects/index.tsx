@@ -1,34 +1,61 @@
+import { DramaContentSkeleton } from "@/components/drama/drama-loading";
+import { useDramaApp, DramaFeedbackProvider } from "./studio/feedback-center";
 import { useDeferredValue, useEffect, useRef, useState, type DragEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Dropdown, Input } from "antd";
-import { BookOpenText, ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { Button, Dropdown, Input } from "antd";
+import { ArrowUpRight, ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Trash2 } from "lucide-react";
+import { ListSearchInput } from "@/components/ui/base/list-search-input";
+import { agentCommandRef } from "@/lib/agent-page-controls";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { AppModal } from "@/components/ui/product/app-modal";
 
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
-import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
-import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceNoResultsState } from "@/components/layout/workspace-state";
-import { deleteDrama, listDramas, type DramaListItem, type DramaStatus } from "@/services/api/drama";
+import { PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
+import { WorkspaceErrorState, WorkspaceNoResultsState } from "@/components/layout/workspace-state";
+import { deleteDrama, getDrama, listDramas, type DramaListItem, type DramaStatus } from "@/services/api/drama";
+import { useUserStore } from "@/stores/use-user-store";
+import { submitDramaWorkspaceCommand } from "@/services/drama-workspace-command";
+import { WorkspaceCommandRecovery } from "./studio/workspace-command-recovery";
+import { captureUserSession, assertCurrentUserSession } from "@/lib/user-scope";
 
 import { MediaThumb, STATUS_LABEL } from "./drama-shared";
-import { progressFillStyle } from "@/lib/progress-fill";
+import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
+import { useDramaQueryScope } from "@/lib/drama/drama-query-keys";
+import { useRecommendedDramaSettingsPreset } from "@/lib/drama/platform-preset";
+import { useDramaModelCatalog } from "./drama-model-picker";
+import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import "./drama.css";
 
 const PAGE_SIZES = [24, 48, 96];
-const PIPELINE = ["解析章节", "建立角色、道具与场景", "分集改编与段提示词", "按剧情段生成视频", "合成成片"];
 const STATUS_FILTERS: Array<{ value: DramaStatus | "all"; label: string }> = [
     { value: "all", label: "全部" },
     { value: "running", label: "制作中" },
-    { value: "paused", label: "已暂停" },
+    { value: "waiting", label: "等待下一步" },
     { value: "completed", label: "已完成" },
     { value: "draft", label: "未开始" },
 ];
 const ACCEPT = ".txt,.md,.markdown,text/plain,text/markdown";
 
 export default function DramaListPage() {
+    const scope = useDramaQueryScope();
+    return (
+        <DramaFeedbackProvider key={scope}>
+            <DramaListWorkspace scope={scope} />
+        </DramaFeedbackProvider>
+    );
+}
+
+function DramaListWorkspace({ scope }: { scope: string }) {
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    useDramaModelCatalog();
+    useRecommendedDramaSettingsPreset();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [pasteOpen, setPasteOpen] = useState(searchParams.get("paste") === "1");
+    const [pasteText, setPasteText] = useState("");
     const queryClient = useQueryClient();
-    const { message, modal } = App.useApp();
+    const { message, modal } = useDramaApp();
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [keyword, setKeyword] = useState("");
@@ -37,15 +64,30 @@ export default function DramaListPage() {
     const fileRef = useRef<HTMLInputElement>(null);
     const search = useDeferredValue(keyword.trim());
     useEffect(() => setPage(1), [search, status, pageSize]);
+    useEffect(() => {
+        if (searchParams.get("paste") !== "1") return;
+        setPasteOpen(true);
+        setSearchParams(
+            (current) => {
+                current.delete("paste");
+                return current;
+            },
+            { replace: true },
+        );
+    }, [searchParams, setSearchParams]);
 
     const query = useQuery({
-        queryKey: ["dramas", { page, pageSize, search, status }],
+        queryKey: ["dramas", scope, { page, pageSize, search, status }],
         queryFn: ({ signal }) => listDramas({ page, pageSize, q: search || undefined, status: status === "all" ? undefined : status }, signal),
         placeholderData: keepPreviousData,
         refetchInterval: (state) => (state.state.data?.items.some((item) => item.status === "running") ? 8_000 : false),
     });
     const remove = useMutation({
-        mutationFn: deleteDrama,
+        mutationFn: async ({ projectId, revision }: { projectId: string; revision?: number }) => {
+            if (!platformIdentity) return deleteDrama(projectId);
+            if (revision === undefined) throw new Error("作品读取版本尚未就绪");
+            return submitDramaWorkspaceCommand(projectId, { operation: "project.delete", id: projectId, input: { expectedProductionRevision: revision } });
+        },
         onSuccess: () => {
             message.success("作品已删除");
             void queryClient.invalidateQueries({ queryKey: ["dramas"] });
@@ -57,7 +99,21 @@ export default function DramaListPage() {
     const total = counts.all ?? 0;
     const filtered = Boolean(search || status !== "all");
     const openFile = (file: File) => navigate("/projects/new", { state: { file } });
-    const confirmDelete = (item: DramaListItem) => {
+    const confirmDelete = async (item: DramaListItem) => {
+        const session = captureUserSession();
+        const assertDeleteScope = () => {
+            assertCurrentUserSession(session);
+            const current = useUserStore.getState();
+            if (JSON.stringify([current.user?.id || "guest", current.workspaceContext?.workspaceId || ""]) !== scope) throw new DOMException("付款空间已切换，请重新打开删除确认", "AbortError");
+        };
+        let revision: number | undefined;
+        try {
+            if (platformIdentity) revision = (await getDrama(item.project.id)).production.revision;
+            assertDeleteScope();
+        } catch (reason) {
+            message.error(reason instanceof Error ? reason.message : "作品读取失败");
+            return;
+        }
         modal.confirm({
             title: `删除《${item.project.name}》？`,
             content: "小说原文、剧本、分镜与成片记录都会删除。此操作无法撤销。",
@@ -65,10 +121,13 @@ export default function DramaListPage() {
             okButtonProps: { danger: true },
             cancelText: "取消",
             centered: true,
-            onOk: () => remove.mutateAsync(item.project.id),
+            onOk: () => {
+                assertDeleteScope();
+                return remove.mutateAsync({ projectId: item.project.id, revision });
+            },
         });
     };
-    // 整页都能拖入小说：列表页不再单独放一块上传区占位置。
+    // 拖入文件与上传框使用同一创建入口，不创建临时作品。
     const dragProps = {
         onDragOver: (event: DragEvent) => {
             if (event.dataTransfer.types.includes("Files")) {
@@ -87,45 +146,29 @@ export default function DramaListPage() {
         },
     };
 
-    if (query.isLoading)
-        return (
-            <WorkspacePage className="studio-collection-page">
-                <WorkspaceLoadingState label="正在读取作品" />
-            </WorkspacePage>
-        );
-    if (query.isError && !data)
-        return (
-            <WorkspacePage className="studio-collection-page">
-                <WorkspaceErrorState description="作品列表暂时无法读取。" onRetry={() => void query.refetch()} />
-            </WorkspacePage>
-        );
-
-    const actions = (
-        <div className="collection-header-actions">
-            <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
-                粘贴正文
-            </Button>
-            <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
-                上传小说
-            </Button>
-        </div>
-    );
-
     return (
         <WorkspacePage className="studio-collection-page drama-library">
             <div className="drama-root" {...dragProps}>
-                <div className="studio-band">
-                    <PageHeader title="短剧" description="上传一本小说，流水线自动改编、拆集、建角色、出分镜并合成成片。" meta={<span className="app-projects-header-meta">{total} 部</span>} actions={total ? actions : undefined} />
+                <header className="drama-library-heading">
+                    <h1>影视项目</h1>
+                </header>
+                <ScriptUpload onPick={() => fileRef.current?.click()} onPaste={() => setPasteOpen(true)} dragging={dragging} />
+                {platformIdentity ? <WorkspaceCommandRecovery projectId="" operations={["project.delete"]} onRecovered={() => void query.refetch()} /> : null}
+                <section className="drama-library-projects" aria-labelledby="drama-projects-heading">
+                    <header className="drama-library-projects-heading">
+                        <h2 id="drama-projects-heading">我的项目</h2>
+                        {data ? <span>{total} 个项目</span> : null}
+                    </header>
                     {total ? (
                         <CollectionToolbar
-                            label="短剧浏览工具"
+                            label="影视项目浏览工具"
                             active={filtered}
                             onReset={() => {
                                 setKeyword("");
                                 setStatus("all");
                             }}
                         >
-                            <Input prefix={<Search />} value={keyword} allowClear placeholder="搜索作品名" aria-label="搜索作品名" onChange={(event) => setKeyword(event.target.value)} />
+                            <ListSearchInput value={keyword} placeholder="搜索作品名" aria-label="搜索作品名" onValueChange={setKeyword} />
                             <div className="drama-library-status" role="radiogroup" aria-label="按状态筛选">
                                 {STATUS_FILTERS.map((item) => {
                                     const count = item.value === "all" ? total : counts[item.value] || 0;
@@ -141,50 +184,46 @@ export default function DramaListPage() {
                             </div>
                         </CollectionToolbar>
                     ) : null}
-                </div>
-
-                {!total ? (
-                    <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
-                ) : data?.items.length ? (
-                    <>
-                        <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
-                            {data.items.map((item) => (
-                                <DramaCard key={item.project.id} item={item} onDelete={() => confirmDelete(item)} />
-                            ))}
-                        </div>
-                        <PaginationBar
-                            current={page}
-                            pageSize={pageSize}
-                            total={data.total}
-                            itemLabel="部"
-                            pageSizeOptions={PAGE_SIZES}
-                            onChange={(next, size) => {
-                                setPage(next);
-                                setPageSize(size);
+                    {query.isLoading ? (
+                        <DramaContentSkeleton kind="projects" />
+                    ) : query.isError && !data ? (
+                        <WorkspaceErrorState description="项目列表暂时无法读取。" onRetry={() => void query.refetch()} />
+                    ) : data?.items.length ? (
+                        <>
+                            <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
+                                {data.items.map((item) => (
+                                    <DramaCard key={item.project.id} item={item} onDelete={() => confirmDelete(item)} />
+                                ))}
+                            </div>
+                            <PaginationBar
+                                current={page}
+                                pageSize={pageSize}
+                                total={data.total}
+                                itemLabel="部"
+                                pageSizeOptions={PAGE_SIZES}
+                                onChange={(next, size) => {
+                                    setPage(next);
+                                    setPageSize(size);
+                                }}
+                            />
+                        </>
+                    ) : filtered ? (
+                        <WorkspaceNoResultsState
+                            icon="projects"
+                            query={keyword}
+                            description="换一个作品名，或清除状态筛选。"
+                            onClear={() => {
+                                setKeyword("");
+                                setStatus("all");
                             }}
                         />
-                    </>
-                ) : (
-                    <WorkspaceNoResultsState
-                        icon="projects"
-                        query={keyword}
-                        description="换一个作品名，或清除状态筛选。"
-                        onClear={() => {
-                            setKeyword("");
-                            setStatus("all");
-                        }}
-                    />
-                )}
-
-                {dragging ? (
-                    <div className="drama-library-drop" aria-hidden>
-                        <div>
-                            <FileUp className="size-8" />
-                            <strong>松开即可开始新短剧</strong>
-                            <span>TXT / Markdown，自动识别编码与章节</span>
+                    ) : (
+                        <div className="drama-library-empty">
+                            <Clapperboard className="size-6" aria-hidden />
+                            <p>暂无项目</p>
                         </div>
-                    </div>
-                ) : null}
+                    )}
+                </section>
                 <input
                     ref={fileRef}
                     type="file"
@@ -196,37 +235,42 @@ export default function DramaListPage() {
                         event.target.value = "";
                     }}
                 />
+                <AppModal
+                    open={pasteOpen}
+                    title="粘贴剧本"
+                    onCancel={() => setPasteOpen(false)}
+                    okText="下一步"
+                    cancelText="取消"
+                    okButtonProps={{ disabled: !pasteText.trim() }}
+                    onOk={() => navigate("/projects/new", { state: { prefill: { text: pasteText.trim() } } })}
+                    width={720}
+                    centered
+                >
+                    <Input.TextArea aria-label="剧本文本" placeholder="粘贴小说、剧本或分镜正文" value={pasteText} onChange={(event) => setPasteText(event.target.value)} autoSize={{ minRows: 10, maxRows: 18 }} />
+                </AppModal>
             </div>
         </WorkspacePage>
     );
 }
 
-/** 还没有作品时的上传引导；有作品后整页都可拖入，不再常驻占位。 */
-function UploadHero({ onPick, onPaste }: { onPick: () => void; onPaste: () => void }) {
+function ScriptUpload({ onPick, onPaste, dragging }: { onPick: () => void; onPaste: () => void; dragging: boolean }) {
+    const preload = () => preloadWorkspaceRoute("/projects/new");
     return (
-        <div className="drama-drop drama-library-hero">
-            <span className="drama-drop-icon">
-                <BookOpenText className="size-7" />
-            </span>
-            <h2>拖入一本小说，开始做短剧</h2>
-            <p>支持 TXT / Markdown，最多 600 万字。确认风格、参考图方案和审阅方式后，系统自动改编、拆集、建角色、出分镜并合成成片。</p>
-            <div className="flex flex-wrap justify-center gap-2">
-                <Button type="primary" size="large" icon={<FileUp className="size-4" />} onClick={onPick}>
-                    选择小说文件
+        <section className={`drama-library-upload${dragging ? " is-over" : ""}`} aria-label="上传剧本" onPointerEnter={preload} onFocus={preload}>
+            <button type="button" className="drama-library-upload-target" aria-label="选择剧本文件" onClick={onPick}>
+                <FileUp className="drama-library-upload-icon" aria-hidden />
+                <span className="drama-library-upload-title">{dragging ? "松开上传剧本" : "上传剧本"}</span>
+                <span className="drama-library-upload-formats">TXT / Markdown · 最多 600 万字</span>
+            </button>
+            <div className="drama-library-upload-actions">
+                <Button type="primary" icon={<FileUp className="size-4" />} onClick={onPick}>
+                    选择文件
                 </Button>
-                <Button size="large" icon={<ClipboardPaste className="size-4" />} onClick={onPaste}>
-                    粘贴正文
+                <Button ref={agentCommandRef("pasteScript")} icon={<ClipboardPaste className="size-4" />} onClick={onPaste}>
+                    粘贴文本
                 </Button>
             </div>
-            <div className="drama-drop-steps">
-                {PIPELINE.map((step, index) => (
-                    <span key={step}>
-                        <b>{index + 1}</b>
-                        {step}
-                    </span>
-                ))}
-            </div>
-        </div>
+        </section>
     );
 }
 
@@ -252,39 +296,55 @@ function DramaCover({ item }: { item: DramaListItem }) {
 }
 
 function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => void }) {
-    const progress = item.episodeCount ? Math.round((item.doneCount / item.episodeCount) * 100) : 0;
-    const needsAction = item.status === "paused" && Boolean(item.pauseReason);
+    const queryClient = useQueryClient();
+    const slots = Math.min(20, item.episodeCount);
+    const needsAction = Boolean(item.pauseReason && item.pauseReason !== "local_edit");
     // 保存了创建页表单的草稿回到创建页继续编辑，其余进入制作台。
     const href = item.hasDraftForm ? `/projects/new?draft=${encodeURIComponent(item.project.id)}` : `/projects/${item.project.id}`;
+    const preload = () => {
+        preloadWorkspaceRoute(href);
+        if (!item.hasDraftForm) void queryClient.prefetchQuery(dramaSummaryQuery(item.project.id));
+    };
     const stage = item.episodeCount ? `${item.doneCount}/${item.episodeCount} 集成片` : item.status === "running" ? "正在改编小说" : item.status === "draft" ? "尚未开始" : "等待分集";
     return (
         <article className={`drama-library-card is-${item.status}`}>
-            <Link to={href} className="drama-library-open" aria-label={`打开《${item.project.name}》`}>
+            <Link to={href} viewTransition onPointerEnter={preload} onFocus={preload} onPointerDown={preload} className="drama-library-open" aria-label={`打开《${item.project.name}》，${stage}`}>
                 <DramaCover item={item} />
-                <span className={`drama-chip drama-library-badge is-${needsAction ? "paused" : item.status}`}>
+                <span className={`drama-chip drama-library-badge is-${needsAction ? "waiting" : item.status}`}>
                     <span className="drama-dot" />
                     {needsAction ? "需要处理" : STATUS_LABEL[item.status]}
                 </span>
                 <div className="drama-library-body">
                     <h3 title={item.project.name}>{item.project.name}</h3>
                     <div className="drama-library-meta">
+                        <span>影视</span>
                         {item.styleName ? <span>{item.styleName}</span> : null}
                         <span>{item.aspectRatio}</span>
                         <RelativeTime value={item.updatedAt || item.project.updatedAt} />
                     </div>
                     <div className="drama-library-progress">
-                        <span className="drama-library-progress-bar">
-                            <span style={progressFillStyle(Math.max(progress, item.episodeCount && progress === 0 ? 2 : progress))} />
-                        </span>
                         <span className="drama-library-progress-text">
                             <b>{stage}</b>
                         </span>
+                        {slots > 0 && (
+                            <span className="drama-library-segments" aria-hidden>
+                                {Array.from({ length: slots }, (_, index) => (
+                                    <span key={index}>
+                                        <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, (item.doneCount * slots) / item.episodeCount - index))})` }} />
+                                    </span>
+                                ))}
+                            </span>
+                        )}
                     </div>
                     {needsAction ? (
                         <p className="drama-library-alert" title={item.pauseReason}>
                             {item.pauseReason}
                         </p>
                     ) : null}
+                    <span className="drama-library-entry">
+                        {item.hasDraftForm ? "继续编辑草稿" : "进入制作台"}
+                        <ArrowUpRight className="size-3.5" />
+                    </span>
                 </div>
             </Link>
             <div className="drama-library-menu">
@@ -293,7 +353,15 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
                     placement="bottomRight"
                     menu={{
                         items: [
-                            { key: "open", icon: <ExternalLink className="size-3.5" />, label: <Link to={href}>{item.hasDraftForm ? "编辑草稿" : "打开制作台"}</Link> },
+                            {
+                                key: "open",
+                                icon: <ExternalLink className="size-3.5" />,
+                                label: (
+                                    <Link to={href} viewTransition onPointerEnter={preload} onFocus={preload} onPointerDown={preload}>
+                                        {item.hasDraftForm ? "编辑草稿" : "打开制作台"}
+                                    </Link>
+                                ),
+                            },
                             { type: "divider" },
                             { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "删除作品", onClick: onDelete },
                         ],

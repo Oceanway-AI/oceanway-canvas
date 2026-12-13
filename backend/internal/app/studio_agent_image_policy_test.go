@@ -81,6 +81,7 @@ func studioPolicyBodyRequest(images int) CreateTaskRequest {
 		parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": "resource:fixture"}})
 	}
 	return CreateTaskRequest{Type: "canvas_text", Prompt: "describe", Input: map[string]any{
+		"textOptions":   map[string]any{"maxOutputTokens": 4096},
 		"config":        map[string]any{"channelId": StudioPlatformChannelID},
 		"agentRequests": map[string]any{"canonical": canonicalAgentRequest{Messages: []map[string]any{{"role": "user", "content": parts}}, ToolChoice: "auto"}},
 	}}
@@ -128,6 +129,7 @@ func TestStudioAgentImagePolicyFinalNativeBody(t *testing.T) {
 				t.Fatal("image body accepted without a contract")
 			}
 			plain := CreateTaskRequest{Prompt: "text only", Input: map[string]any{"config": map[string]any{"channelId": StudioPlatformChannelID}}}
+			plain.Input["textOptions"] = map[string]any{"maxOutputTokens": 4096}
 			if _, err := studioTextBody(plain, selected); err != nil {
 				t.Fatalf("missing image policy blocked plain text: %v", err)
 			}

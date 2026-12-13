@@ -84,7 +84,7 @@ func (s *Service) UserAsset(userID string, id string) (json.RawMessage, error) {
 	return ClientAssetPayload(*asset), nil
 }
 
-func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataSummary, error) {
+func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage, homeSite string) (UserDataSummary, error) {
 	asset, err := AssetFromJSON(userID, raw)
 	if err != nil {
 		return UserDataSummary{}, err
@@ -101,6 +101,10 @@ func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataS
 		existing, existingErr := s.repo.AssetForUser(userID, asset.ID)
 		if existingErr != nil && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 			return existingErr
+		}
+		asset.HomeSite = homeSite
+		if existingErr == nil {
+			asset.HomeSite = existing.HomeSite
 		}
 		// 方舟认证分类只由服务端写入认证结果时设置；客户端只能保留已在该分类的素材。
 		if asset.Category == model.AssetCategoryArk && (existing == nil || existing.Category != model.AssetCategoryArk) {
@@ -446,6 +450,9 @@ func (s *Service) applyCanvasOperations(userID, canvasID string, req CanvasOpera
 	if errors.Is(err, repository.ErrCanvasEditLease) {
 		return UserDataSummary{}, canvasMutationError("canvas_edit_lease_conflict", err.Error())
 	}
+	if errors.Is(err, repository.ErrCanvasProjectOwnership) {
+		return UserDataSummary{}, canvasMutationError("canvas_project_ownership", err.Error())
+	}
 	return result, err
 }
 
@@ -515,6 +522,9 @@ func (s *Service) upsertUserCanvasProjectWithHistory(userID string, raw json.Raw
 			return err
 		}
 		if err := SaveDocumentWithHistory(s.repo, existing, &project, reason); err != nil {
+			if errors.Is(err, repository.ErrCanvasProjectOwnership) {
+				return canvasMutationError("canvas_project_ownership", err.Error())
+			}
 			if errors.Is(err, repository.ErrCanvasEditLease) {
 				return canvasMutationError("canvas_edit_lease_conflict", err.Error())
 			}
@@ -544,6 +554,9 @@ func (s *Service) upsertUserCanvasProjectWithHistory(userID string, raw json.Raw
 
 func (s *Service) DeleteUserCanvasProject(userID string, id string) error {
 	err := s.repo.DeleteCanvasProject(userID, id)
+	if errors.Is(err, repository.ErrProjectMainCanvasProtected) {
+		return canvasMutationError("project_main_canvas_protected", err.Error())
+	}
 	if errors.Is(err, repository.ErrCanvasEditLease) {
 		return canvasMutationError("canvas_edit_lease_conflict", err.Error())
 	}

@@ -43,7 +43,7 @@ func cloudAgentHandleCanvasPreflight(repo *repository.Repository, userID string,
 	if err != nil {
 		return nil, err
 	}
-	withModel := args.LogicalModelID != "" || (args.ChannelID != "" && args.ChannelModelKey != "")
+	withModel := s.UsesPlatformIdentity() || args.LogicalModelID != "" || (args.ChannelID != "" && args.ChannelModelKey != "")
 	run, err := repo.CloudAgent(userID, state.RuntimeRunID)
 	if err != nil {
 		return nil, err

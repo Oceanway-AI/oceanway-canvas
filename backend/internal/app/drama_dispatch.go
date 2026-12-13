@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // 派发并发池：文字（作品圣经、分集规划、剧本、段提示词）、参考图、段视频与成片合成各按“同时生成数”计算，
@@ -26,19 +28,20 @@ func dramaDispatchPool(kind string) string {
 		return dramaPoolImage
 	case model.DramaJobSegmentVideo:
 		return dramaPoolVideo
-	case model.DramaJobRender:
+	case model.DramaJobRender, model.DramaJobCompose:
 		return dramaPoolRender
 	}
 	return dramaPoolText
 }
 
-// 作业优先级：作品级工作（圣经、分集规划、参考图）在前；单集工作先按集号排，前面的集整体优先，
+// 作业优先级：作品级工作（圣经、分集规划、后出现设定补全、参考图）在前；单集工作先按集号排，前面的集整体优先，
 // 同一集内再按 成片 > 剧本 > 段提示词 > 段视频。分池以后优先级只在同一池内、以及账号同时任务数
 // 用满时决定谁先提交：例如第 1 集的段提示词排在第 5 集的剧本前面，第 1 集更早进入出片。
 const (
-	dramaPriorityBible     = 30_000_000
-	dramaPriorityPlan      = 20_000_000
-	dramaPriorityCastImage = 10_100_000
+	dramaPriorityBible       = 30_000_000
+	dramaPriorityPlan        = 20_000_000
+	dramaPriorityCastExtract = 10_500_000
+	dramaPriorityCastImage   = 10_100_000
 
 	dramaRankRender = 900
 	dramaRankScript = 800
@@ -72,43 +75,106 @@ func sortDramaJobsForDispatch(jobs []model.DramaJob) {
 	})
 }
 
+func (r *dramaRun) applyPromptDependencies(queued []model.DramaJob, waits map[string]string) error {
+	assetWaits := map[string]string{}
+	for index := range queued {
+		job := &queued[index]
+		if job.Kind == model.DramaJobSegmentPrompt {
+			if _, ok := assetWaits[job.EpisodeID]; !ok {
+				assets, err := loadDramaEpisodeAssets(r.s.repo, job.ProjectID, job.EpisodeID)
+				if err != nil {
+					return err
+				}
+				assetWaits[job.EpisodeID] = ""
+				if !assets.Ready {
+					assetWaits[job.EpisodeID] = assets.message()
+				}
+			}
+			if assetWaits[job.EpisodeID] != "" {
+				waits[job.ID] = assetWaits[job.EpisodeID]
+			}
+		}
+	}
+	return nil
+}
+
 // dramaProductionWait 是作品层面挡住所有提交的原因；空串表示作品在运行。
 func dramaProductionWait(p *model.DramaProduction) string {
 	switch {
-	case p.Status == model.DramaStatusPaused:
-		if reason := strings.TrimSpace(p.PauseReason); reason != "" {
-			return "制作已暂停：" + reason
+	case p.Status == model.DramaStatusWaiting:
+		if p.PauseReason == dramaLocalEditPauseReason {
+			return "等待选择下一制作步骤"
 		}
-		return "制作已暂停"
+		if reason := strings.TrimSpace(p.PauseReason); reason != "" {
+			return "暂时无法执行：" + reason
+		}
+		return "旧队列未获本次执行许可，请查看具体任务"
 	case p.Status != model.DramaStatusRunning:
-		return "制作未在运行，点“继续制作”后开始"
+		return "等待选择本次制作步骤"
 	}
 	return ""
 }
 
+type dramaDispatchWaitSnapshot struct {
+	state      *repository.DramaVideoWaitState
+	castLookup func(string) (model.DramaCast, bool)
+}
+
 // dramaDispatchWaits 说明已排队的作业为什么还没提交，判断与 dispatch 同源：作品状态、账号同时任务上限、
 // 本池同时生成数，以及池内排在它前面的作业。返回的函数对下一轮调度就会提交的作业给出空串。
-func (s *Service) dramaDispatchWaits(p *model.DramaProduction) (func(job DramaJobView) string, error) {
+func (s *Service) dramaDispatchWaits(p *model.DramaProduction, snapshot *dramaDispatchWaitSnapshot) (func(job DramaJobView) string, error) {
+	if s.UsesPlatformIdentity() && !s.StudioDramaRunBudgetEnabled() {
+		return func(job DramaJobView) string {
+			if job.Status == model.DramaJobQueued {
+				return "当前环境未开启模型生成，作业尚未派发"
+			}
+			return ""
+		}, nil
+	}
 	settings := parseDramaSettings(p.SettingsJSON)
 	jobs, err := s.repo.DramaJobsByStatus(p.ProjectID, model.DramaJobQueued, model.DramaJobRunning)
 	if err != nil {
 		return nil, err
 	}
+	run := dramaRun{s: s, production: p, settings: settings, active: map[string]bool{}}
 	running := map[string]int{}
 	queued := make([]model.DramaJob, 0, len(jobs))
 	for _, job := range jobs {
+		if job.Kind == model.DramaJobCastExtract {
+			run.active[dramaJobKey(job.Kind, job.EpisodeID, job.ShotID, job.CastID)] = true
+		}
 		if job.Status == model.DramaJobRunning {
 			running[dramaDispatchPool(job.Kind)]++
 		} else {
 			queued = append(queued, job)
 		}
 	}
+	waits, err := run.queuedVideoWaits(queued, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	if err := run.queuedCastWaits(queued, waits); err != nil {
+		return nil, err
+	}
+	if err := run.applyPromptDependencies(queued, waits); err != nil {
+		return nil, err
+	}
 	sortDramaJobsForDispatch(queued)
 	ahead := make(map[string]int, len(queued))
+	productionWait := dramaProductionWait(p)
 	seen := map[string]int{}
 	for _, job := range queued {
 		pool := dramaDispatchPool(job.Kind)
 		ahead[job.ID] = seen[pool]
+		if job.NextRetryAt != nil && time.Now().Before(*job.NextRetryAt) && job.RetryLimit != nil {
+			waits[job.ID] = fmt.Sprintf("自动重试 %d/%d，将于 %s 继续", job.AutoRetry, *job.RetryLimit, job.NextRetryAt.Format(time.RFC3339))
+		}
+		if !job.RunWhilePaused && job.Kind != model.DramaJobCompose {
+			waits[job.ID] = productionWait
+		}
+		if waits[job.ID] != "" {
+			continue
+		}
 		seen[pool]++
 	}
 	policy, err := s.RuntimePolicy()
@@ -119,15 +185,14 @@ func (s *Service) dramaDispatchWaits(p *model.DramaProduction) (func(job DramaJo
 	if err != nil {
 		return nil, err
 	}
-	productionWait := dramaProductionWait(p)
 	limit := policy.Task.ActiveTaskLimit
 	return func(job DramaJobView) string {
 		position, ok := ahead[job.ID]
 		if job.Status != model.DramaJobQueued || !ok {
 			return ""
 		}
-		if productionWait != "" {
-			return productionWait
+		if wait := waits[job.ID]; wait != "" {
+			return wait
 		}
 		if limit > 0 && active >= int64(limit) {
 			return fmt.Sprintf("等待账号空位：同时排队或运行的任务已达 %d 个上限（含画布等其他任务），有任务完成后自动提交", limit)
@@ -144,8 +209,74 @@ func (s *Service) dramaDispatchWaits(p *model.DramaProduction) (func(job DramaJo
 	}, nil
 }
 
+func (r *dramaRun) queuedVideoWaits(queued []model.DramaJob, snapshot *dramaDispatchWaitSnapshot) (map[string]string, error) {
+	waits := map[string]string{}
+	byEpisode := map[string]map[string]model.DramaJob{}
+	for _, job := range queued {
+		if job.Kind == model.DramaJobSegmentVideo {
+			if byEpisode[job.EpisodeID] == nil {
+				byEpisode[job.EpisodeID] = map[string]model.DramaJob{}
+			}
+			byEpisode[job.EpisodeID][job.ShotID] = job
+		}
+	}
+	if len(byEpisode) == 0 {
+		return waits, nil
+	}
+	lookup := r.castLookup
+	if snapshot != nil {
+		lookup = snapshot.castLookup
+	} else if err := r.loadCasts(); err != nil {
+		return nil, err
+	}
+	episodeIDs := make([]string, 0, len(byEpisode))
+	for episodeID := range byEpisode {
+		if snapshot == nil || snapshot.state.Episode.ID != episodeID {
+			episodeIDs = append(episodeIDs, episodeID)
+		}
+	}
+	states, err := r.s.repo.DramaVideoWaitStates(r.production.ProjectID, episodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot != nil {
+		states[snapshot.state.Episode.ID] = snapshot.state
+	}
+	assetCasts := r.casts
+	if snapshot != nil {
+		assetCasts = nil
+		seen := map[string]bool{}
+		for _, state := range states {
+			for _, ref := range dramaEpisodeAssetReferences(state.Shots, state.Segments, lookup, state.Episode.AssetCastIDsJSON) {
+				if cast, ok := lookup(ref.CastID); ok && !seen[cast.ID] {
+					seen[cast.ID] = true
+					assetCasts = append(assetCasts, cast)
+				}
+			}
+		}
+	}
+	assetReadiness, err := loadDramaEpisodeAssetStates(r.s.repo, states, assetCasts)
+	if err != nil {
+		return nil, err
+	}
+	for episodeID, selected := range byEpisode {
+		state := states[episodeID]
+		extractPending := r.episodeCastExtractPending(episodeID)
+		for index, segment := range state.Segments {
+			if job, ok := selected[segment.ID]; ok {
+				if readiness := assetReadiness[episodeID]; !readiness.Ready {
+					waits[job.ID] = readiness.message()
+					continue
+				}
+				waits[job.ID] = dramaVideoWaitReason(r.settings, r.production, state.Episode, state.Segments, index, state.Shots, lookup, extractPending, job.RunWhilePaused)
+			}
+		}
+	}
+	return waits, nil
+}
+
 // fillDramaJobWaits 为排队中的作业补上等待原因；没有排队作业时不读库。
-func (s *Service) fillDramaJobWaits(p *model.DramaProduction, views ...*DramaJobView) error {
+func (s *Service) fillDramaJobWaits(p *model.DramaProduction, snapshot *dramaDispatchWaitSnapshot, views ...*DramaJobView) error {
 	needed := false
 	for _, view := range views {
 		if view != nil && view.Status == model.DramaJobQueued {
@@ -156,7 +287,7 @@ func (s *Service) fillDramaJobWaits(p *model.DramaProduction, views ...*DramaJob
 	if !needed {
 		return nil
 	}
-	wait, err := s.dramaDispatchWaits(p)
+	wait, err := s.dramaDispatchWaits(p, snapshot)
 	if err != nil {
 		return err
 	}

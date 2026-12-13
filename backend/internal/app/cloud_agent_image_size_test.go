@@ -250,7 +250,7 @@ func TestCloudAgentPixelImageUsesEffectiveResolution(t *testing.T) {
 					doc["nodes"] = []any{map[string]any{"id": a.NodeID, "metadata": map[string]any{"imageResolution": tc.draftResolution}}}
 				}
 				refs := map[string]any{"referenceImages": []map[string]any{{"width": 2752, "height": 1536}}}
-				if err := s.resolveCloudAgentMediaConfiguration(&a, state, agentMediaCall(a).Function.Arguments, doc, refs); err != nil {
+				if err := s.resolveCloudAgentMediaConfiguration("user", &a, state, agentMediaCall(a).Function.Arguments, doc, refs); err != nil {
 					t.Fatal(err)
 				}
 				if a.Size != tc.want || (tc.draftResolution != "" && a.ImageResolution != tc.draftResolution) {

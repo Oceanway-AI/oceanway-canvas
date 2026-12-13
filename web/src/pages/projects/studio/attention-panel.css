@@ -1,0 +1,23 @@
+.drama-attention-trigger {
+    position: relative;
+    overflow: visible;
+}
+.drama-attention-trigger b {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: var(--space-1);
+    border: 2px solid var(--drama-panel, var(--background));
+    border-radius: var(--radius-lg);
+    background: var(--status-error);
+    color: var(--pw-text, var(--foreground));
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}

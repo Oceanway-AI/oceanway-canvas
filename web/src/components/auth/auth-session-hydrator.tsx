@@ -1,3 +1,5 @@
+import { DramaRouteSkeleton } from "@/components/drama/drama-loading";
+import { appProduct } from "@/lib/app-product";
 import type { ReactNode } from "react";
 import { Fragment, useEffect, useState } from "react";
 import { Button } from "antd";
@@ -191,7 +193,7 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
         );
     }
 
-    return startupReady && hydrated ? <Fragment key={userId ?? "guest"}>{children}</Fragment> : <FullScreenLoader />;
+    return startupReady && hydrated ? <Fragment key={userId ?? "guest"}>{children}</Fragment> : appProduct === "drama" ? <DramaRouteSkeleton fullPage /> : <FullScreenLoader />;
 }
 
 async function applyAnonymousSession(payload: AuthSessionPayload) {

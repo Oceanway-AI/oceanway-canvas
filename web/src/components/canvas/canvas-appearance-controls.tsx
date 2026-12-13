@@ -15,6 +15,7 @@ import {
     type CanvasCustomAppearance,
 } from "@/lib/canvas/canvas-appearance";
 import { canvasThemes, type CanvasBackgroundMode, type CanvasColorTheme, type CanvasTheme } from "@/lib/canvas-theme";
+import { useWorkspaceThemeScopeStore } from "@/stores/use-workspace-theme-scope";
 
 export function CanvasAppearanceControls({ appearance, backgroundMode, colorTheme, theme, onAppearanceChange, onSaveAppearanceDefault, onBackgroundModeChange }: {
     appearance: CanvasAppearance;
@@ -26,6 +27,7 @@ export function CanvasAppearanceControls({ appearance, backgroundMode, colorThem
     onBackgroundModeChange: (mode: CanvasBackgroundMode) => void;
 }) {
     const { t } = useTranslation();
+    const scopedTheme = useWorkspaceThemeScopeStore((state) => state.theme);
     const [draft, setDraft] = useState(appearance);
     const [customExpanded, setCustomExpanded] = useState(false);
     const [colorsExpanded, setColorsExpanded] = useState(false);
@@ -46,11 +48,11 @@ export function CanvasAppearanceControls({ appearance, backgroundMode, colorThem
 
     return (
         <div className="mt-2 space-y-2 text-[var(--fs-caption)]">
-            <div className="grid grid-cols-3 gap-1 rounded-[var(--dock-item-radius)] border p-1" role="group" aria-label={t("canvasA.appearance.themeMode")} style={{ background: theme.spatial.surface, borderColor: theme.toolbar.border }}>
+            <div className={`grid ${scopedTheme ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-[var(--dock-item-radius)] border p-1`} role="group" aria-label={t("canvasA.appearance.themeMode")} style={{ background: theme.spatial.surface, borderColor: theme.toolbar.border }}>
                 {([
                     { id: "light", label: t("canvasA.appearance.light"), icon: Sun },
                     { id: "dark", label: t("canvasA.appearance.dark"), icon: Moon },
-                ] as const).map(({ id, label, icon: Icon }) => {
+                ] as const).filter(({ id }) => !scopedTheme || id === scopedTheme).map(({ id, label, icon: Icon }) => {
                     const active = values.baseTheme === id;
                     return <button key={id} type="button" aria-label={t("canvasA.appearance.switchTo", { label })} aria-pressed={active}
                         className="inline-flex min-h-8 items-center justify-center gap-1 rounded-[var(--dock-item-radius)] px-1 font-medium focus-visible:outline focus-visible:outline-2"

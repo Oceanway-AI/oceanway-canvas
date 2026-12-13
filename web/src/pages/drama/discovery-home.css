@@ -1,0 +1,1304 @@
+/* Ported from oceanway-drama e36ff817 DiscoveryHome; source cascade retained. */
+/* Homepage geometry observed with REA at 1422 × 838, 2026-11-07.
+   All overrides stay inside this landing page; the production workspace keeps its shell. */
+.drama-product-root .discovery-home {
+    max-width: 1760px;
+    min-width: 0;
+    margin-inline: auto;
+}
+.drama-product-root .discovery-carousel {
+    padding: 0 48px;
+    position: relative;
+}
+.drama-product-root .discovery-carousel-stage {
+    height: 224px;
+    position: relative;
+    touch-action: pan-y;
+    user-select: none;
+}
+.drama-product-root .discovery-slide {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26.47%;
+    height: 85%;
+    perspective: 600px;
+    transition:
+        left 0.6s cubic-bezier(0.25, 1, 0.5, 1),
+        width 0.6s cubic-bezier(0.25, 1, 0.5, 1),
+        height 0.6s cubic-bezier(0.25, 1, 0.5, 1),
+        transform 0.6s cubic-bezier(0.25, 1, 0.5, 1),
+        opacity 0.4s;
+}
+.drama-product-root .discovery-slide a,
+.drama-product-root .discovery-slide button {
+    position: relative;
+    display: block;
+    border: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--film-radius-card);
+    overflow: hidden;
+    background: var(--film-field-bg);
+    box-shadow: var(--film-shadow-control);
+    cursor: pointer;
+    transition:
+        transform 0.5s cubic-bezier(0.25, 1, 0.5, 1),
+        filter 0.3s;
+}
+.drama-product-root .discovery-slide img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.drama-product-root .discovery-slide-left {
+    left: 0;
+    z-index: 1;
+}
+.drama-product-root .discovery-slide-right {
+    left: 73.53%;
+    z-index: 1;
+}
+.drama-product-root .discovery-slide-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.drama-product-root .discovery-slide-left.discovery-slide-hidden {
+    left: -30%;
+}
+.drama-product-root .discovery-slide-right.discovery-slide-hidden {
+    left: 103.53%;
+}
+.drama-product-root .discovery-slide-left button {
+    transform: rotateY(18deg);
+    filter: brightness(0.65);
+}
+.drama-product-root .discovery-slide-right button {
+    transform: rotateY(-18deg);
+    filter: brightness(0.65);
+}
+.drama-product-root .discovery-slide-center {
+    left: 50%;
+    width: 44.31%;
+    height: 88%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+}
+.drama-product-root .discovery-slide-center a {
+    box-shadow: var(--film-shadow-popover);
+}
+.drama-product-root .discovery-slide:not(.discovery-slide-center) img {
+    object-fit: fill;
+}
+.drama-product-root .discovery-slide a:hover,
+.drama-product-root .discovery-slide button:hover {
+    transform: scale(1.035);
+    filter: brightness(1);
+}
+.drama-product-root .discovery-carousel-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    border: 1px solid color-mix(in srgb, var(--film-white) 7.84%, transparent);
+    width: 32px;
+    height: 32px;
+    border-radius: var(--film-radius-item);
+    background: color-mix(in srgb, var(--film-field-bg) 70.2%, transparent);
+    color: var(--ow-color-text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.drama-product-root .discovery-carousel-arrow:hover {
+    color: var(--ow-color-text);
+    background: var(--ow-color-raised);
+}
+.drama-product-root .discovery-carousel-arrow.previous {
+    left: 0;
+}
+.drama-product-root .discovery-carousel-arrow.next {
+    right: 0;
+}
+.drama-product-root .discovery-carousel-controls {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    height: 28px;
+    margin-top: 0;
+}
+.drama-product-root .discovery-carousel-dots {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 24px;
+}
+.drama-product-root .discovery-carousel-dots button {
+    position: relative;
+    width: 22px;
+    height: 3px;
+    padding: 0;
+    border: 0;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--ow-color-text-muted) 60%, transparent);
+    cursor: pointer;
+}
+.drama-product-root .discovery-carousel-dots button:after {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
+}
+.drama-product-root .discovery-carousel-dots button[aria-pressed="true"] {
+    width: 40px;
+    height: 4px;
+    background: var(--film-white);
+}
+.drama-product-root .discovery-carousel-pause {
+    position: absolute;
+    left: calc(50% + 92px);
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ow-color-text-muted);
+    cursor: pointer;
+}
+.drama-product-root .discovery-heading {
+    text-align: center;
+    min-height: 190px;
+    padding: 26px 0 38px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 24px;
+}
+.drama-product-root .discovery-heading h1 {
+    margin: 0;
+    font-size: 62px;
+    line-height: 1.5;
+    letter-spacing: 0;
+    font-weight: 700;
+    background: none;
+    color: var(--ow-color-text);
+    background-clip: border-box;
+    -webkit-background-clip: border-box;
+}
+.drama-product-root .discovery-heading p {
+    text-wrap: balance;
+    margin: 0;
+    color: var(--film-selection-text);
+    font-size: var(--ow-type-object-size);
+    line-height: 24px;
+    letter-spacing: 0;
+}
+.drama-product-root .discovery-quick-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+.drama-product-root .discovery-quick-card {
+    container-type: inline-size;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    min-height: 114px;
+    padding: 15px 30px;
+    border: 1px solid color-mix(in srgb, var(--film-white) 14.12%, transparent);
+    border-radius: var(--film-radius-card);
+    background: var(--film-card-bg);
+    overflow: hidden;
+    box-shadow: var(--film-shadow-rest);
+    transition:
+        background 0.25s,
+        border-color 0.25s;
+    border-color: var(--ow-color-border);
+}
+.drama-product-root .discovery-quick-card:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--film-white) 3.92%, transparent), transparent 55%);
+}
+.drama-product-root .discovery-quick-card:hover {
+    background-color: var(--ow-color-surface);
+    border-color: var(--film-selection-border);
+    box-shadow: var(--film-shadow-control);
+}
+.drama-product-root .discovery-quick-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    flex-shrink: 0;
+    z-index: 1;
+}
+.drama-product-root .discovery-quick-copy strong {
+    color: var(--ow-color-text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.drama-product-root .discovery-quick-copy > span {
+    color: var(--ow-color-text-muted);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+.drama-product-root .discovery-quick-card > img {
+    width: min(50.4cqw, 183px);
+    min-width: 0;
+    aspect-ratio: 183/88;
+    object-fit: contain;
+    object-position: right center;
+    transition: transform 0.35s ease;
+    flex-shrink: 1;
+}
+.drama-product-root .discovery-quick-arrow {
+    position: absolute;
+    right: 16px;
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+.drama-product-root .discovery-quick-card:hover > img {
+    transform: translateX(-14px);
+}
+.drama-product-root .discovery-quick-card:hover .discovery-quick-arrow {
+    opacity: 1;
+}
+.drama-product-root .discovery-session-error {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--film-white) 14.12%, transparent);
+    border-radius: var(--film-radius-control);
+}
+.drama-product-root .discovery-explore {
+    margin-top: 50px;
+}
+.drama-product-root .discovery-section-tabs {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.drama-product-root .discovery-section-tabs button {
+    position: relative;
+    flex-shrink: 0;
+    padding: 4px 0 12px;
+    border: 0;
+    background: none;
+    color: var(--ow-color-text-secondary);
+    font-size: var(--ow-type-section-size);
+    line-height: 32px;
+    font-weight: 400;
+    cursor: pointer;
+}
+.drama-product-root .discovery-section-tabs button[aria-selected="true"] {
+    font-weight: 700;
+    color: var(--ow-color-text);
+}
+.drama-product-root .discovery-section-tabs button[aria-selected="true"]:after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--film-selection-border);
+}
+.drama-product-root .discovery-filters {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 12px 0 16px;
+}
+.drama-product-root .discovery-categories {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: auto;
+    scrollbar-width: none;
+}
+.drama-product-root .discovery-categories > button {
+    flex-shrink: 0;
+    border: 0;
+    background: none;
+    color: var(--ow-color-text-secondary);
+    font-size: var(--ow-type-ui-size);
+    line-height: 18px;
+    padding: 7px 12px;
+    border-radius: 80px;
+    cursor: pointer;
+}
+.drama-product-root .discovery-categories > button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--film-white) 12.16%, transparent);
+    color: var(--ow-color-text);
+    font-weight: 600;
+}
+.drama-product-root .discovery-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid color-mix(in srgb, var(--film-white) 5.88%, transparent);
+    background: var(--film-field-bg);
+    color: var(--ow-color-text-muted);
+    border-radius: 999px;
+    height: 32px;
+    padding: 0 12px;
+    width: 327px;
+    max-width: 35%;
+    flex-shrink: 0;
+    border-color: var(--film-control-border);
+}
+.drama-product-root .discovery-search input {
+    background: none;
+    border: 0;
+    min-width: 0;
+    width: 100%;
+    color: var(--ow-color-text);
+    font-size: var(--ow-type-ui-size);
+    outline: none;
+}
+.drama-product-root .discovery-search input::placeholder {
+    color: var(--ow-color-text-muted);
+}
+.drama-product-root .discovery-search:focus-within {
+    border-color: var(--film-focus-color);
+}
+.drama-product-root .discovery-search > button {
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--ow-color-text-muted);
+    cursor: pointer;
+}
+.drama-product-root .discovery-work-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 16px;
+}
+.drama-product-root .discovery-work-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    background: none;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.drama-product-root .discovery-work-cover {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16/10;
+    overflow: hidden;
+    border-radius: var(--film-radius-card);
+    background: var(--ow-color-surface);
+}
+.drama-product-root .discovery-work-cover > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+}
+.drama-product-root .discovery-work-card:hover img {
+    transform: scale(1.08);
+}
+.drama-product-root .discovery-work-open {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: color-mix(in srgb, var(--film-black) 33.33%, transparent);
+    color: var(--ow-color-text);
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+.drama-product-root .discovery-work-card:hover .discovery-work-open,
+.drama-product-root .discovery-work-card:focus-visible .discovery-work-open {
+    opacity: 1;
+}
+.drama-product-root .discovery-cover-unavailable {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: var(--ow-type-ui-size);
+    color: var(--ow-color-text-muted);
+}
+.drama-product-root .discovery-work-card > strong {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+.drama-product-root .discovery-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 260px;
+    padding: 36px 16px;
+    gap: 14px;
+    color: var(--ow-color-text-muted);
+}
+.drama-product-root .discovery-empty h2 {
+    font-size: 22px;
+    color: var(--ow-color-text);
+    margin: 0;
+}
+.drama-product-root .discovery-empty p {
+    margin: 0;
+}
+.drama-product-root .discovery-empty > img {
+    width: 160px;
+    height: 78px;
+    object-fit: contain;
+}
+.drama-product-root .discovery-explore .home-showcase {
+    margin-top: 18px;
+}
+.drama-product-root .discovery-explore .home-showcase > header > h2 {
+    display: none;
+}
+.drama-product-root .discovery-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    color: var(--ow-color-text-muted);
+    font-size: var(--ow-type-caption-size);
+    margin-top: 52px;
+    padding: 24px 0;
+    border-top: 1px solid color-mix(in srgb, var(--film-white) 3.92%, transparent);
+}
+.drama-product-root .discovery-preview {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(1100px, calc(100vw - 48px));
+    max-width: none;
+    max-height: calc(100dvh - 48px);
+    padding: 0;
+    background: var(--film-dialog-body-bg);
+    color: var(--ow-color-text);
+    border: 1px solid color-mix(in srgb, var(--film-white) 10.98%, transparent);
+    border-radius: var(--film-dialog-radius);
+    overflow: auto;
+    border-color: var(--film-dialog-border);
+    box-shadow: var(--film-dialog-shadow);
+}
+.drama-product-root .discovery-preview::backdrop {
+    background: var(--film-scrim);
+    backdrop-filter: none;
+}
+.drama-product-root .discovery-preview-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+    min-height: 480px;
+    position: relative;
+}
+.drama-product-root .discovery-preview-close {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    z-index: 2;
+    border: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--ow-color-raised);
+    color: var(--ow-color-text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.drama-product-root .discovery-preview-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--film-preview-bg);
+    min-height: 300px;
+}
+.drama-product-root .discovery-preview-image img {
+    width: 100%;
+    max-height: 70dvh;
+    object-fit: contain;
+}
+.drama-product-root .discovery-preview-info {
+    padding: 48px 28px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.drama-product-root .discovery-preview-info > p {
+    font-size: var(--ow-type-caption-size);
+    color: var(--ow-color-text-muted);
+    margin: 0;
+}
+.drama-product-root .discovery-preview-info h2 {
+    font-size: var(--ow-type-title-size);
+    line-height: 1.4;
+    margin: 0;
+}
+.drama-product-root .discovery-preview-info h3 {
+    font-size: var(--ow-type-body-size);
+    margin: 8px 0 -8px;
+}
+.drama-product-root .discovery-preview-info .discovery-preview-description {
+    font-size: var(--ow-type-body-size);
+    line-height: 1.8;
+    max-height: 34dvh;
+    overflow: auto;
+    white-space: pre-wrap;
+}
+.drama-product-root .discovery-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.drama-product-root .discovery-tags span {
+    font-size: var(--ow-type-caption-size);
+    padding: 4px 10px;
+    border-radius: var(--film-radius-card);
+    background: color-mix(in srgb, var(--film-white) 5.1%, transparent);
+    color: var(--film-link-color);
+}
+.drama-product-root .discovery-preview-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 12px;
+}
+@media (min-width: 1800px) {
+    .drama-product-root .discovery-carousel-stage {
+        height: 300px;
+    }
+    .drama-product-root .discovery-heading {
+        padding-block: 36px 46px;
+    }
+}
+@media (max-width: 1280px) {
+    .drama-product-root .discovery-quick-card {
+        padding: 14px 20px;
+        min-height: 108px;
+        border-radius: var(--film-radius-card);
+        border-color: var(--ow-color-border);
+        background: var(--film-card-bg);
+        box-shadow: var(--film-shadow-rest);
+    }
+    .drama-product-root .discovery-quick-card > img {
+        width: min(43cqw, 104px);
+    }
+    .drama-product-root .discovery-heading h1 {
+        font-size: 50px;
+        background: none;
+        color: var(--ow-color-text);
+        background-clip: border-box;
+        -webkit-background-clip: border-box;
+    }
+    .drama-product-root .discovery-heading {
+        min-height: 180px;
+    }
+    .drama-product-root .discovery-carousel {
+        padding-inline: 32px;
+    }
+    .drama-product-root .discovery-carousel-stage {
+        height: 210px;
+    }
+    .drama-product-root .discovery-quick-copy strong {
+        font-size: var(--ow-type-section-size);
+    }
+}
+@media (max-width: 1050px) {
+    .drama-product-root .discovery-quick-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .drama-product-root .discovery-quick-card > img {
+        width: 120px;
+    }
+    .drama-product-root .discovery-work-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .drama-product-root .discovery-filters {
+        flex-wrap: wrap;
+    }
+    .drama-product-root .discovery-search {
+        width: 100%;
+        max-width: none;
+        background: var(--film-field-bg);
+        border-color: var(--film-control-border);
+    }
+    .drama-product-root .discovery-heading h1 {
+        font-size: 42px;
+        letter-spacing: 0;
+        background: none;
+        color: var(--ow-color-text);
+        background-clip: border-box;
+        -webkit-background-clip: border-box;
+    }
+    .drama-product-root .discovery-heading p {
+        font-size: var(--ow-type-body-size);
+        letter-spacing: 0;
+    }
+    .drama-product-root .discovery-carousel-stage {
+        height: 180px;
+    }
+}
+@media (max-width: 680px) {
+    .drama-product-root .discovery-carousel {
+        padding: 0;
+    }
+    .drama-product-root .discovery-carousel-stage {
+        height: 150px;
+        overflow: hidden;
+    }
+    .drama-product-root .discovery-slide-center {
+        width: 80%;
+        height: 76%;
+    }
+    .drama-product-root .discovery-slide-left {
+        left: -35%;
+        width: 45%;
+        height: 68%;
+    }
+    .drama-product-root .discovery-slide-right {
+        left: 90%;
+        width: 45%;
+        height: 68%;
+    }
+    .drama-product-root .discovery-slide a,
+    .drama-product-root .discovery-slide button {
+        border-radius: var(--film-radius-control);
+        box-shadow: var(--film-shadow-control);
+    }
+    .drama-product-root .discovery-carousel-arrow {
+        width: 28px;
+        height: 28px;
+    }
+    .drama-product-root .discovery-heading {
+        padding: 16px 0 24px;
+        min-height: 145px;
+        gap: 16px;
+    }
+    .drama-product-root .discovery-heading h1 {
+        font-size: 32px;
+        letter-spacing: 0;
+        line-height: 1.4;
+        background: none;
+        color: var(--ow-color-text);
+        background-clip: border-box;
+        -webkit-background-clip: border-box;
+    }
+    .drama-product-root .discovery-heading p {
+        font-size: var(--ow-type-caption-size);
+        line-height: 22px;
+        letter-spacing: 0;
+    }
+    .drama-product-root .discovery-quick-actions {
+        gap: 10px;
+    }
+    .drama-product-root .discovery-quick-card {
+        padding: 14px 12px;
+        min-height: 144px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        border-radius: var(--film-radius-card);
+        border-color: var(--ow-color-border);
+        background: var(--film-card-bg);
+        box-shadow: var(--film-shadow-rest);
+    }
+    .drama-product-root .discovery-quick-copy {
+        gap: 6px;
+    }
+    .drama-product-root .discovery-quick-copy strong {
+        font-size: var(--ow-type-object-size);
+    }
+    .drama-product-root .discovery-quick-copy > span {
+        font-size: var(--ow-type-micro-size);
+        white-space: normal;
+    }
+    .drama-product-root .discovery-quick-card > img {
+        width: 100%;
+        height: 54px;
+        object-position: center;
+    }
+    .drama-product-root .discovery-quick-arrow {
+        display: none;
+    }
+    .drama-product-root .discovery-explore {
+        margin-top: 30px;
+    }
+    .drama-product-root .discovery-section-tabs {
+        gap: 22px;
+    }
+    .drama-product-root .discovery-section-tabs button {
+        font-size: 15px;
+    }
+    .drama-product-root .discovery-work-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px 10px;
+    }
+    .drama-product-root .discovery-work-cover {
+        aspect-ratio: 3/4;
+        border-radius: var(--film-radius-control);
+    }
+    .drama-product-root .discovery-work-card > strong {
+        font-size: var(--ow-type-ui-size);
+    }
+    .drama-product-root .discovery-filters {
+        margin-top: 10px;
+        gap: 12px;
+    }
+    .drama-product-root .discovery-search input {
+        font-size: var(--ow-type-body-size) !important;
+    }
+    .drama-product-root .discovery-categories {
+        width: 100%;
+        gap: 4px;
+    }
+    .drama-product-root .discovery-categories > button {
+        font-size: var(--ow-type-caption-size);
+        padding-inline: 10px;
+    }
+    .drama-product-root .discovery-preview {
+        width: calc(100vw - 24px);
+        max-height: calc(100dvh - 24px);
+        border-radius: var(--film-dialog-radius);
+        background: var(--film-dialog-body-bg);
+        border-color: var(--film-dialog-border);
+        box-shadow: var(--film-dialog-shadow);
+    }
+    .drama-product-root .discovery-preview-content {
+        display: flex;
+        flex-direction: column;
+    }
+    .drama-product-root .discovery-preview-image {
+        min-height: 200px;
+    }
+    .drama-product-root .discovery-preview-image img {
+        max-height: 38dvh;
+    }
+    .drama-product-root .discovery-preview-info {
+        padding: 24px 18px;
+        gap: 12px;
+    }
+    .drama-product-root .discovery-preview-info h2 {
+        font-size: 20px;
+    }
+    .drama-product-root .discovery-preview-info .discovery-preview-description {
+        max-height: 25dvh;
+    }
+    .drama-product-root .discovery-footer {
+        gap: 16px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-product-root .discovery-home *,
+    .drama-product-root .discovery-preview * {
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+    .drama-product-root .discovery-work-card:hover img {
+        transform: none;
+    }
+}
+
+/* Carousel and filter changes use the same Post timing as the workspace. */
+.drama-product-root .post-discovery-home {
+    & .discovery-slide {
+        transition:
+            left var(--post-motion-enter) var(--pw-ease),
+            width var(--post-motion-enter) var(--pw-ease),
+            height var(--post-motion-enter) var(--pw-ease),
+            transform var(--post-motion-enter) var(--pw-ease),
+            opacity var(--post-motion-normal) var(--pw-ease);
+    }
+    & .discovery-slide :is(a, button) {
+        transition:
+            transform var(--post-motion-normal) var(--pw-ease),
+            filter var(--post-motion-normal) var(--pw-ease);
+    }
+    & .discovery-carousel-dots button {
+        transition:
+            width var(--post-motion-normal) var(--pw-ease),
+            background-color var(--post-motion-fast) var(--pw-ease);
+    }
+    & .discovery-section-tabs button::after {
+        transform-origin: left;
+        animation: post-discovery-tab-in var(--post-motion-normal) var(--pw-ease);
+    }
+    & .discovery-categories > button {
+        transition:
+            background-color var(--post-motion-fast) var(--pw-ease),
+            color var(--post-motion-fast) var(--pw-ease);
+    }
+}
+@keyframes post-discovery-tab-in {
+    from {
+        opacity: 0;
+        transform: scaleX(0.65);
+    }
+    to {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drama-product-root .post-discovery-home :is(.discovery-slide, .discovery-slide a, .discovery-slide button, .discovery-carousel-dots button, .discovery-section-tabs button, .discovery-categories > button),
+    .drama-product-root .post-discovery-home .discovery-section-tabs button::after {
+        transition-duration: 0ms !important;
+        animation-duration: 0ms !important;
+    }
+}
+
+/* post-workspace.css discovery presentation */
+.drama-product-root {
+    & .post-discovery-home {
+        max-width: 1480px;
+        padding-top: 18px;
+    }
+    & .post-discovery-entry {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        padding: 38px 32px 24px;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-card);
+        background: var(--post-gradient-atmosphere);
+    }
+    & .post-discovery-heading {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 0 0 36px;
+    }
+    & .post-discovery-heading .pw-eyebrow {
+        color: var(--pw-text);
+        opacity: 0.6;
+        letter-spacing: 0;
+        font: 9px var(--post-font-mono);
+    }
+    & .post-discovery-heading h1 {
+        margin: 16px 0 12px;
+        font-size: 32px;
+        line-height: 1.3;
+        font-weight: 500;
+        letter-spacing: 0;
+        background: var(--post-gradient-title);
+        background-clip: text;
+        -webkit-background-clip: text;
+        color: transparent;
+    }
+    & .post-discovery-heading h1 > span {
+        color: var(--post-light-reflection);
+    }
+    & .post-discovery-heading p {
+        margin: 0;
+        color: var(--pw-text);
+        opacity: 0.7;
+        font-size: 12px;
+        line-height: 1.9;
+        text-wrap: balance;
+    }
+    & .post-discovery-caption {
+        display: grid;
+        gap: 9px;
+        padding-bottom: 4px;
+        text-align: right;
+        color: var(--pw-text);
+        opacity: 0.7;
+    }
+    & .post-discovery-caption > span {
+        font-size: 11px;
+    }
+    & .post-discovery-caption > small {
+        font: 8px var(--post-font-mono);
+        letter-spacing: 0;
+    }
+    & .post-discovery-home .discovery-quick-actions {
+        gap: 1px;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-control);
+        overflow: hidden;
+        background: var(--pw-line);
+    }
+    & .post-discovery-home .discovery-quick-card {
+        min-height: 100px;
+        padding: 20px 18px;
+        border: 0;
+        border-radius: 0;
+        background: color-mix(in srgb, var(--pw-panel) 92%, transparent);
+        gap: 8px;
+        box-shadow: none;
+        color: var(--pw-text);
+        text-decoration: none;
+        transition:
+            background-color var(--post-motion-fast),
+            color var(--post-motion-fast);
+    }
+    & .post-discovery-home .discovery-quick-card:after {
+        background: var(--post-gradient-surface);
+        opacity: 0.5;
+    }
+    & .post-discovery-home .discovery-quick-card:hover {
+        background: var(--pw-raised);
+        box-shadow: none;
+    }
+    & .post-discovery-home .discovery-quick-copy {
+        gap: 8px;
+        flex-shrink: 1;
+    }
+    & .post-discovery-home .discovery-quick-copy strong {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0;
+    }
+    & .post-discovery-home .discovery-quick-copy > span {
+        font-size: 10px;
+        font-weight: 400;
+        color: var(--pw-muted);
+        white-space: normal;
+    }
+    & .post-discovery-home .discovery-quick-card > img {
+        width: 70px;
+        height: 50px;
+        opacity: 0.68;
+        filter: saturate(0.45);
+        transition:
+            opacity var(--post-motion-fast),
+            transform var(--post-motion-normal) var(--pw-ease);
+    }
+    & .post-discovery-home .discovery-quick-card:hover > img {
+        opacity: 1;
+        transform: translateX(-5px);
+    }
+    & .post-discovery-home .discovery-quick-arrow {
+        right: 12px;
+        width: 13px;
+        color: var(--pw-accent);
+    }
+    & .post-discovery-home .discovery-carousel {
+        margin: 28px 0 0;
+        padding: 0 36px;
+    }
+    & .post-discovery-home .discovery-carousel-stage {
+        height: 188px;
+    }
+    & .post-discovery-home .discovery-slide {
+        transition:
+            left var(--post-motion-enter) var(--pw-ease),
+            width var(--post-motion-enter) var(--pw-ease),
+            height var(--post-motion-enter) var(--pw-ease),
+            transform var(--post-motion-enter) var(--pw-ease),
+            opacity var(--post-motion-normal);
+    }
+    & .post-discovery-home .discovery-slide a,
+    & .post-discovery-home .discovery-slide button {
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-control);
+        box-shadow: none;
+        transition:
+            transform var(--post-motion-normal) var(--pw-ease),
+            filter var(--post-motion-normal);
+    }
+    & .post-discovery-home .discovery-carousel-arrow {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--post-radius-item);
+        border-color: var(--pw-line);
+        background: var(--pw-panel);
+    }
+    & .post-discovery-home .discovery-carousel-dots {
+        gap: 6px;
+    }
+    & .post-discovery-home .discovery-carousel-dots button {
+        width: 16px;
+        height: 2px;
+        background: var(--pw-line);
+    }
+    & .post-discovery-home .discovery-carousel-dots button[aria-pressed="true"] {
+        width: 28px;
+        height: 2px;
+        background: var(--pw-accent);
+    }
+    & .post-discovery-home .discovery-carousel-pause {
+        left: calc(50% + 76px);
+    }
+    & .post-discovery-home .discovery-explore {
+        margin-top: 28px;
+    }
+    & .post-discovery-home .discovery-section-tabs {
+        gap: 26px;
+        border-bottom: 1px solid var(--pw-soft-line);
+    }
+    & .post-discovery-home .discovery-section-tabs button {
+        padding: 0 0 12px;
+        font-size: 13px;
+        line-height: 26px;
+        font-weight: 400;
+        color: var(--pw-muted);
+    }
+    & .post-discovery-home .discovery-section-tabs button[aria-selected="true"] {
+        font-weight: 500;
+        color: var(--pw-text);
+    }
+    & .post-discovery-home .discovery-section-tabs button[aria-selected="true"]:after {
+        height: 2px;
+        background: var(--pw-accent);
+    }
+    & .post-discovery-home .discovery-filters {
+        margin: 18px 0;
+        gap: 12px;
+    }
+    & .post-discovery-home .discovery-categories {
+        gap: 4px;
+    }
+    & .post-discovery-home .discovery-categories > button {
+        padding: 7px 10px;
+        font-size: 11px;
+        border: 1px solid transparent;
+        border-radius: var(--post-radius-item);
+        line-height: 16px;
+    }
+    & .post-discovery-home .discovery-categories > button[aria-pressed="true"] {
+        font-weight: 500;
+        background: var(--post-control-selected);
+        border-color: var(--pw-line);
+        color: var(--pw-text);
+    }
+    & .post-discovery-home .discovery-search {
+        height: 34px;
+        width: 280px;
+        border-radius: var(--post-radius-control);
+        border-color: var(--pw-line);
+        background: var(--pw-well);
+    }
+    & .post-discovery-home .discovery-search input {
+        font-size: 11px;
+    }
+    & .post-discovery-home .discovery-work-grid {
+        gap: 22px 16px;
+    }
+    & .post-discovery-home .discovery-work-cover {
+        aspect-ratio: 16/10;
+        border: 1px solid var(--pw-line);
+        border-radius: var(--post-radius-control);
+        background: var(--pw-panel);
+    }
+    & .post-discovery-home .discovery-work-cover > img {
+        transition: transform var(--post-motion-enter) var(--pw-ease);
+    }
+    & .post-discovery-home .discovery-work-card:hover img {
+        transform: scale(1.035);
+    }
+    & .post-discovery-home .discovery-work-card > strong {
+        font-size: 12px;
+        line-height: 22px;
+        font-weight: 500;
+    }
+    & .post-discovery-home .discovery-footer {
+        margin-top: 32px;
+        padding: 20px 0;
+        border-color: var(--pw-soft-line);
+        font-size: 10px;
+    }
+    & .post-discovery-home .discovery-session-error {
+        border-color: var(--film-error-border);
+        color: var(--film-error-text);
+        background: var(--film-error-bg);
+        font-size: 12px;
+    }
+}
+@media (max-width: 1050px) {
+    .drama-product-root {
+        & .post-discovery-caption {
+            display: none;
+        }
+        & .post-discovery-home .discovery-quick-actions {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        & .post-discovery-home .discovery-search {
+            max-width: none;
+            width: 100%;
+        }
+    }
+}
+@media (max-width: 680px) {
+    .drama-product-root {
+        & .post-discovery-home {
+            padding-top: 12px;
+        }
+        & .post-discovery-entry {
+            padding: 24px 16px 16px;
+        }
+        & .post-discovery-heading {
+            padding-bottom: 24px;
+        }
+        & .post-discovery-heading h1 {
+            font-size: 28px;
+            line-height: 1.45;
+            margin-top: 12px;
+        }
+        & .post-discovery-heading p {
+            font-size: 11px;
+            max-width: 260px;
+            text-wrap: wrap;
+        }
+        & .post-discovery-heading .pw-eyebrow {
+            font-size: 8px;
+            letter-spacing: 0;
+        }
+        & .post-discovery-home .discovery-quick-card {
+            min-height: 102px;
+            padding: 16px 12px;
+            flex-direction: row;
+            align-items: flex-start;
+        }
+        & .post-discovery-home .discovery-quick-copy strong {
+            font-size: 12px;
+            white-space: normal;
+        }
+        & .post-discovery-home .discovery-quick-card > img {
+            position: absolute;
+            right: 4px;
+            bottom: 0;
+            width: 52px;
+            height: 36px;
+            opacity: 0.35;
+        }
+        & .post-discovery-home .discovery-quick-copy > span {
+            max-width: 110px;
+            font-size: 9px;
+        }
+        & .post-discovery-home .discovery-carousel {
+            padding: 0;
+            margin-top: 18px;
+        }
+        & .post-discovery-home .discovery-carousel-stage {
+            height: 140px;
+        }
+        & .post-discovery-home .discovery-section-tabs {
+            gap: 20px;
+        }
+        & .post-discovery-home .discovery-section-tabs button {
+            font-size: 12px;
+        }
+        & .post-discovery-home .discovery-work-grid {
+            gap: 18px 12px;
+        }
+        & .post-discovery-home .discovery-work-cover {
+            aspect-ratio: 4/3;
+        }
+    }
+}
+.drama-product-root {
+    & :is(.pw-section-heading h2, .post-showcase-title h2, .post-discovery-caption > span, .discovery-quick-copy strong, .discovery-section-tabs button, .shell-more-menu > .link-button) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    & .discovery-quick-copy strong > svg {
+        flex: none;
+        color: var(--pw-accent);
+        stroke-width: 1.6;
+    }
+    & .discovery-section-tabs button > svg {
+        flex: none;
+        color: var(--pw-muted);
+        transition: color var(--post-motion-fast) var(--pw-ease);
+    }
+    & .discovery-section-tabs button[aria-selected="true"] > svg {
+        color: var(--pw-accent);
+    }
+    & .post-discovery-caption > span > svg {
+        color: var(--pw-accent);
+    }
+    & .discovery-preview-info h3 {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+}
+.drama-product-root {
+    & .post-discovery-artwork {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        align-items: flex-end;
+        overflow: hidden;
+        width: 100%;
+        height: 100%;
+        min-height: 120px;
+        text-align: left;
+        background: radial-gradient(ellipse at 82% 15%, color-mix(in srgb, var(--post-brand-blue) 42%, transparent), transparent 60%), linear-gradient(145deg, var(--pw-raised), var(--pw-bg));
+        color: var(--pw-text);
+    }
+    & .post-discovery-artwork[data-tone="1"] {
+        background: radial-gradient(ellipse at 10% 85%, color-mix(in srgb, var(--post-brand-blue) 38%, transparent), transparent 68%), linear-gradient(125deg, var(--pw-bg), var(--pw-panel));
+    }
+    & .post-discovery-artwork[data-tone="2"] {
+        background: radial-gradient(ellipse at 75% 35%, color-mix(in srgb, var(--post-light-reflection) 22%, transparent), transparent 58%), linear-gradient(155deg, var(--pw-raised), var(--pw-bg));
+    }
+    & .discovery-quick-card {
+        background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--post-brand-blue) 12%, transparent), transparent 70%), var(--pw-panel);
+    }
+    & .discovery-quick-arrow {
+        position: static;
+        flex: none;
+        opacity: 0.5;
+    }
+    & .discovery-preview-image > .post-discovery-artwork {
+        min-height: 320px;
+    }
+    & .discovery-preview-image .post-artwork-symbol {
+        width: 110px;
+        height: 110px;
+        top: 26%;
+    }
+}
+@media (max-width: 700px) {
+    .drama-product-root {
+        & .discovery-preview-image > .post-discovery-artwork {
+            min-height: 220px;
+        }
+    }
+}

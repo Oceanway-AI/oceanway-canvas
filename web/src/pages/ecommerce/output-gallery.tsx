@@ -40,6 +40,9 @@ export function EcommerceOutputGallery({
     generationPending,
     regeneratingIds = new Set<string>(),
     regenerationPreviews = {},
+    historyHasMore = false,
+    historyLoading = false,
+    onLoadMoreHistory,
     stage,
     stageActive = false,
     nextStep,
@@ -65,6 +68,10 @@ export function EcommerceOutputGallery({
     generationPending: boolean;
     regeneratingIds?: Set<string>;
     regenerationPreviews?: Record<string, string>;
+    /** 历史轮次按页读取；还有更早的轮次时显示“加载更多”。 */
+    historyHasMore?: boolean;
+    historyLoading?: boolean;
+    onLoadMoreHistory?: () => void;
     /** 本轮流程：已发送的需求、视觉方向、方案审阅与进度，显示在作品之上。 */
     stage?: ReactNode;
     stageActive?: boolean;
@@ -110,7 +117,7 @@ export function EcommerceOutputGallery({
             src={outputSource(image, tasks) || (pending ? regenerationPreviews[image.id] : undefined)}
             assetId={image.taskId ? imageResultAsset(tasks[image.taskId]) : undefined}
             resourceId={resourceFor(image, tasks)}
-            issues={qualityIssues?.[image.taskId ? imageResultAsset(tasks[image.taskId]) || "" : ""]}
+            issues={qualityIssues?.[(image.taskId ? imageResultAsset(tasks[image.taskId]) : undefined) || resourceFor(image, tasks) || ""]}
             onSelect={() => onSelect(image.id)}
             onPreview={(value) => setPreview(value)}
             onDownload={onDownload}
@@ -189,6 +196,13 @@ export function EcommerceOutputGallery({
                                 <div className="commerce-output-grid">{previous.map(({ image, index }) => card(image, index, false))}</div>
                             </section>
                         ) : null}
+                        {historyHasMore && onLoadMoreHistory ? (
+                            <div className="commerce-output-history-more">
+                                <Button size="small" loading={historyLoading} onClick={onLoadMoreHistory}>
+                                    加载更早的作品
+                                </Button>
+                            </div>
+                        ) : null}
                         {!current.length && !previous.length ? <p className="commerce-output-filter-empty">没有{filters.find(([value]) => value === filter)?.[1]}的作品。</p> : null}
                     </div>
                 )}
@@ -196,7 +210,11 @@ export function EcommerceOutputGallery({
             {preview ? (
                 <AppModal open onCancel={() => setPreview(null)} footer={null} width="min(1120px, calc(100vw - 32px))" title={`${String(preview.index + 1).padStart(2, "0")} · ${labelOf(imageTypes, preview.image.imageType)}`}>
                     <div className="commerce-output-preview">
-                        <CommerceResultImage ratio={commerceCanvasAspect(preview.image.ratio)} src={preview.src || ""} alt={`第 ${preview.index + 1} 张商品图片预览`} />
+                        <CommerceResultImage
+                            ratio={commerceCanvasAspect(preview.image.ratio)}
+                            src={preview.resourceId ? resolveResourceVariantUrl(`resource:${preview.resourceId}`, "preview") : preview.src || ""}
+                            alt={`第 ${preview.index + 1} 张商品图片预览`}
+                        />
                         <section>
                             {preview.image.copy ? <p>{preview.image.copy}</p> : null}
                             <Typography.Text type="secondary">{preview.image.prompt}</Typography.Text>
@@ -216,8 +234,8 @@ export function EcommerceOutputGallery({
                                     </dd>
                                 </div>
                             </dl>
-                            {preview.assetId ? (
-                                <Button type="primary" icon={<ArrowDownToLine size={14} />} onClick={() => onDownload({ image: preview.image, index: preview.index, assetId: preview.assetId!, resourceId: preview.resourceId })}>
+                            {preview.assetId || preview.resourceId ? (
+                                <Button type="primary" icon={<ArrowDownToLine size={14} />} onClick={() => onDownload({ image: preview.image, index: preview.index, assetId: preview.assetId, resourceId: preview.resourceId })}>
                                     下载原图
                                 </Button>
                             ) : null}
@@ -325,12 +343,12 @@ function OutputCard({
                 <Button size="small" type="text" icon={<RotateCcw size={14} />} onClick={onEdit}>
                     修改这张
                 </Button>
-                {assetId && resourceId && onMakeVideo ? (
+                {resourceId && onMakeVideo ? (
                     <Button size="small" type="text" icon={<Clapperboard size={14} />} onClick={() => onMakeVideo(resourceId)}>
                         做成视频
                     </Button>
                 ) : null}
-                {assetId && resourceId ? <Button size="small" type="text" icon={<ArrowDownToLine size={14} />} aria-label={`下载第 ${index + 1} 张`} onClick={() => onDownload({ image, index, assetId, resourceId })} /> : null}
+                {resourceId ? <Button size="small" type="text" icon={<ArrowDownToLine size={14} />} aria-label={`下载第 ${index + 1} 张`} onClick={() => onDownload({ image, index, assetId, resourceId })} /> : null}
                 <Button size="small" type="text" icon={<Trash2 size={14} />} aria-label={`从本轮移除第 ${index + 1} 张`} onClick={onRemove} />
             </footer>
         </article>
