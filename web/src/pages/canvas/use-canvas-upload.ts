@@ -952,6 +952,7 @@ export function useCanvasUpload({
                     naturalHeight: payload.height,
                     durationMs: payload.durationMs,
                     hasAudio: payload.hasAudio,
+                    recreationRunId: payload.recreationRunId,
                     bytes: payload.bytes,
                     mimeType: payload.mimeType || "video/mp4",
                     assetId: payload.assetId,

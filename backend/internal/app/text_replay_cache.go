@@ -18,6 +18,8 @@ func (s *Service) initReadCaches() {
 	s.readCachesOnce.Do(func() {
 		s.concurrencyReadCache = platform.NewBoundedReadCache[string, platform.RuntimeTaskPolicy](1, 1024, 1, 2*time.Second)
 		s.textReplayReadCache = platform.NewBoundedReadCache[textReplayCacheKey, *TextReplayResult](256, 8<<20, 8, 750*time.Millisecond)
+		s.videoObservationCache = platform.NewBoundedReadCache[videoViewKey, []videoObservation](64, 48<<20, 3, 5*time.Minute)
+		s.visionOriginalCache = platform.NewBoundedReadCache[visionOriginalKey, []byte](24, 64<<20, 4, 5*time.Minute)
 		s.routeVersionReadCache = platform.NewBoundedReadCache[string, int64](1, 1024, 1, 250*time.Millisecond)
 	})
 }

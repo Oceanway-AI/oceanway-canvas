@@ -29,6 +29,7 @@ export const AGENT_TOOL_NAMES = [
     "finish_run",
     "generate_media",
     "generate_media_batch",
+    "hypit_direct",
     "image_annotation_render",
     "image_layer_split",
     "image_text_detect",
@@ -36,6 +37,7 @@ export const AGENT_TOOL_NAMES = [
     "memory_update",
     "model_list",
     "plan_update",
+    "recreate_video",
     "skill_market_search",
     "skill_read_file",
     "skill_recommend",
@@ -52,6 +54,8 @@ export type AgentToolMetadataEntry = {
 };
 
 export const AGENT_TOOL_METADATA: Record<string, AgentToolMetadataEntry> = {
+    recreate_video: { summary: "复刻卡片已准备好，尚未提交生成", failureMessage: "未能准备复刻卡片" },
+    hypit_direct: { summary: "已记录复刻制作要求", failureMessage: "复刻制作要求需要调整" },
     canvas_list_node_types: { summary: "已读取可用节点类型", failureMessage: "获取可用节点类型失败" },
     // 清单 ≠ 画面：这个工具只读到节点存在/类型/标题/规模。说成"已读取当前画布"会被读成看过图。
     canvas_get_state: { summary: "已读取画布清单（未查看画面）", failureMessage: "获取画布清单失败" },

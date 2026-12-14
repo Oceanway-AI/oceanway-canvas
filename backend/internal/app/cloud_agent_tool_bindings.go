@@ -9,6 +9,8 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 	return map[string]cloudAgentToolHandler{
 		agenttool.AgentProfileRead:       {Read: cloudAgentHandleAgentProfileRead},
 		agenttool.PlanUpdate:             {Read: cloudAgentHandlePlanUpdate},
+		agenttool.HypitDirect:            {Read: cloudAgentHandleHypitDirect},
+		agenttool.RecreateVideo:          {Read: cloudAgentPrepareRecreation},
 		agenttool.AskUser:                {Read: cloudAgentHandleAskUser},
 		agenttool.PrevisSceneRead:        {Read: cloudAgentHandlePrevisSceneRead},
 		agenttool.PrevisPreview:          {Read: cloudAgentHandlePrevisPreview},

@@ -151,6 +151,26 @@ func (c *Coordinator) Acquire(ctx context.Context, scope string, limit int, ttl 
 	return lease.Release, true, nil
 }
 
+// HasActiveLease observes the same expiry boundary as AcquireLease without
+// briefly claiming a slot during a status read on another instance.
+func (c *Coordinator) HasActiveLease(ctx context.Context, scope string) (bool, error) {
+	now := time.Now()
+	if c.redis == nil {
+		c.localMu.Lock()
+		defer c.localMu.Unlock()
+		for _, deadline := range c.localSlots[scope] {
+			if deadline.After(now) {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, CoordinationTimeout)
+	defer cancel()
+	count, err := c.redis.ZCount(ctx, "canvas:slots:"+scope, "("+strconv.FormatInt(now.UnixMilli(), 10), "+inf").Result()
+	return count > 0, err
+}
+
 func (c *Coordinator) AcquireLease(ctx context.Context, scope string, limit int, ttl time.Duration) (*SlotLease, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err

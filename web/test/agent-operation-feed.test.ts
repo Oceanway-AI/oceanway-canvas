@@ -8,6 +8,11 @@ const kinds = (rows: Row[]) => buildAgentFeedSegments(rows).map((segment) => seg
 const idsOf = (segment: ReturnType<typeof buildAgentFeedSegments<Row>>[number]) => (segment.kind === "activity" ? segment.items.map((item) => item.id) : [segment.item.id]);
 
 describe("Agent operation feed", () => {
+    it("keeps the ready recreation proposal in the chat, separate from tool logs", () => {
+        const result = { proposal: { commandId: "vr-example" } };
+        const card = step("card", "recreate_video", "已准备", {toolName: "recreate_video", result});
+        expect(kinds([step("r", "model_list", "读取"), card, step("e", "recreate_video", "未能准备")])).toEqual(["activity","message","activity"]);
+    });
     it("folds consecutive tool records into one segment keyed by the first step", () => {
         const rows: Row[] = [
             { id: "u1", role: "user", text: "读一下画布" },

@@ -16,7 +16,17 @@ type Sites struct {
 
 func NewSitesFromEnv(getenv func(string) string) (*Sites, error) {
 	sites := &Sites{gateways: make(map[string]*Gateway)}
-	for _, product := range []string{"studio", "drama", "commerce"} {
+	products := []string{"studio", "drama", "commerce"}
+	switch getenv("STUDIO_SITE_MODE") {
+	case "", "suite":
+	case "studio-only":
+		// Isolated Studio installations own a separate database and route.
+		// Never infer isolation from missing peer configuration.
+		products = []string{"studio"}
+	default:
+		return nil, errors.New("invalid STUDIO_SITE_MODE")
+	}
+	for _, product := range products {
 		prefix := strings.ToUpper(product) + "_"
 		gateway, err := NewGatewayFromEnv(func(key string) string {
 			if key == "STUDIO_PLATFORM_PRODUCT" {

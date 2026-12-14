@@ -14,6 +14,40 @@ func studioTestImagePolicy() *platformclient.AgentImagePolicy {
 	return &platformclient.AgentImagePolicy{MaxImagesPerInspection: 16, MaxImageObservationsPerRun: 16, MaxSourceImageBytes: 32 << 20, MaxEncodedImagesBytes: 32 << 20, MaxRequestBytes: 32 << 20}
 }
 
+func TestStudioAgentImageInspectionExposure(t *testing.T) {
+	const name = "canvas_inspect_image"
+	for _, tc := range []struct {
+		name   string
+		canvas bool
+		vision bool
+		want   bool
+	}{
+		{"authorized read-only canvas", true, true, true},
+		{"no image policy", true, false, false},
+		{"no canvas", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := CloudAgentRequest{ChannelID: StudioPlatformChannelID, PermissionMode: "read_only", PlatformImagePolicyRequired: true}
+			if tc.canvas {
+				req.ContextScope = []string{"canvas"}
+			}
+			if tc.vision {
+				req.PlatformImageInputPolicy = studioTestImagePolicy()
+			}
+			req.VisionEnabled = (&Service{}).cloudAgentVisionEnabled(req)
+			declared := false
+			for _, tool := range cloudAgentTools(req) {
+				if tool["function"].(map[string]any)["name"] == name {
+					declared = true
+				}
+			}
+			if allowed := cloudAgentToolAllowed(req, name); declared != tc.want || allowed != tc.want {
+				t.Fatalf("inspect image: declared=%t allowed=%t want=%t", declared, allowed, tc.want)
+			}
+		})
+	}
+}
+
 func TestStudioAgentImagePolicyStages(t *testing.T) {
 	p := studioTestImagePolicy()
 	for _, count := range []int{1, 16} {

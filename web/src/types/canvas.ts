@@ -305,6 +305,7 @@ export type CanvasModelParameters = {
 };
 
 export type CanvasNodeMetadata = {
+    recreationRunId?: string;
     /** Asset card is a presentation frame; its image children retain their business/reference IDs. */
     dramaAssetCard?: { projectId: string; castId: string; selectedCastId: string; memberIds: string[] };
     dramaPresentationKey?: string;
