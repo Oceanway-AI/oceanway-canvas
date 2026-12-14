@@ -69,6 +69,27 @@ class ProductionTests(unittest.TestCase):
             with patch.object(project,"rpc",return_value=dict(task,resultJson=json.dumps({**terminal,**changes}))):
                 self.assertFalse(project.retry_batch([receipt],continuing=True))
 
+    def test_mixed_image_batch_needs_continue_and_confirmed_timeout_failure(self):
+        timeout=dict(status="failed",kind="image",commandId="a",taskId="first",funds="released",
+                     error="请求失败：等待模型服务响应超时，请求未能正常完成。")
+        unavailable=dict(timeout,commandId="b",taskId="second",error="模型服务：模型供应服务暂不可用。")
+        batch=[unavailable,timeout]
+        terminal=dict(executionState="failed",fundsState="released",outputs=[])
+        tasks={r["commandId"]:dict(id=r["taskId"],status="failed",error=r["error"],resultJson=json.dumps(terminal))
+               for r in batch}
+        with patch.object(project,"rpc",side_effect=lambda op,commandId:tasks[commandId]):
+            self.assertFalse(project.retry_batch(batch))
+            self.assertTrue(project.retry_batch(batch,continuing=True))
+            self.assertFalse(project.retry_batch([dict(timeout,funds="reserved")],continuing=True))
+            original=tasks["a"]
+            for change in (dict(id="other"),dict(status="running"),dict(error="结果待确认")):
+                tasks["a"]={**original,**change}
+                self.assertFalse(project.retry_batch(batch,continuing=True))
+            for change in (dict(executionState="running"),dict(fundsState="pending"),dict(settledPoints="25"),
+                           dict(outputs=None),dict(outputs=[{}]),dict(images=[{}]),dict(video={"id":"saved"})):
+                tasks["a"]=dict(original,resultJson=json.dumps({**terminal,**change}))
+                self.assertFalse(project.retry_batch(batch,continuing=True))
+
     def test_invalid_bridge_does_not_propagate_and_bad_offsets_do_not_change_selection(self):
         from schedule import boundary
         from types import SimpleNamespace

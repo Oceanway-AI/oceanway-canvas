@@ -222,9 +222,11 @@ def released_outage(receipt, captures, continuing=False):
             captures[task["id"]]=capture
             return False
         return released_without_output(receipt,task,approved_capture=True)
-    # A generic rejection is not proof of a transient fault. Retry only
-    # on Continue, for this exact terminal command with no media or charge.
-    if continuing and message=="平台服务：平台未接受此次生成请求。" and task.get("error")==message:
+    # A response timeout can happen after dispatch. Like an admission failure,
+    # it needs explicit Continue and matching, uncharged terminal receipts.
+    if message in ("平台服务：平台未接受此次生成请求。","请求失败：等待模型服务响应超时，请求未能正常完成。"):
+        if not continuing or task.get("error")!=message:
+            return False
         raw=json.loads(task.get("resultJson") or "{}")
         return (receipt.get("funds")=="released" and raw.get("executionState")=="failed"
                 and raw.get("outputs")==[] and released_without_output(receipt,task))
