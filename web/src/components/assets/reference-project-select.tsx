@@ -8,6 +8,7 @@ import { CachedResourceImage } from "@/components/cached-resource-image";
 export function ReferenceProjectSelect({ value, onChange, exclude, disabled }: { value: string; onChange: (id: string) => void; exclude?: string; disabled?: boolean }) {
     const scope = useWorkspaceProjectScope();
     const [query, setQuery] = useState("");
+    const [selected, setSelected] = useState<{ scope: string; id: string; label: string }>();
     const projects = useInfiniteQuery({
         queryKey: ["workspace-projects", scope, "short-drama", query.trim()],
         initialPageParam: "",
@@ -30,6 +31,7 @@ export function ReferenceProjectSelect({ value, onChange, exclude, disabled }: {
                 className="w-full"
                 placeholder="搜索影视项目"
                 value={value || undefined}
+                labelRender={({ value: id, label }) => (selected?.scope === scope && selected.id === id ? selected.label : label)}
                 showSearch
                 filterOption={false}
                 onSearch={(q) => {
@@ -37,6 +39,9 @@ export function ReferenceProjectSelect({ value, onChange, exclude, disabled }: {
                     if (q && value) onChange("");
                 }}
                 onChange={(id) => {
+                    const item = options.find((item) => item.value === id);
+                    if (!item || item.disabled) return;
+                    setSelected({ scope, id, label: item.label });
                     setQuery("");
                     onChange(id);
                 }}

@@ -53,3 +53,31 @@ export function createWorkspaceProjectCanvas(projectId: string, input: { title?:
 export function ensureWorkspaceProjectMainCanvas(projectId: string, signal?: AbortSignal) {
     return createWorkspaceProjectCanvas(projectId, { role: "main" }, signal);
 }
+
+export type MaterialUseLocation = {
+    kind: "canvas" | "cast" | "shot" | "segment" | "history" | "source" | "output";
+    name?: string;
+    assetVersionId?: string;
+    canvasId?: string;
+    nodeId?: string;
+    shotId?: string;
+    castId?: string;
+    episodeId?: string;
+    episodeNumber?: number;
+    segmentId?: string;
+    segmentIndex: number;
+    takeId?: string;
+    version?: number;
+    position?: number;
+    resourceId?: string;
+};
+export type MaterialProjectUse = {
+    project: WorkspaceProjectSummary;
+    linked: boolean;
+    locations: MaterialUseLocation[];
+    incomplete?: boolean;
+};
+export type MaterialUsagePage = { items: MaterialProjectUse[]; nextCursor?: string };
+export function getMaterialUsage(assetId: string, cursor?: string, signal?: AbortSignal) {
+    return http.get<MaterialUsagePage>(`/workspace/assets/${encodeURIComponent(assetId)}/usage`, { params: compactApiParams({ cursor, limit: 8 }), signal });
+}

@@ -46,6 +46,7 @@ export function AssetCard({
     onOpen,
     onEdit,
     onAddToProject,
+    onUsage,
     onTag,
     onCopy,
     onDownload,
@@ -65,6 +66,7 @@ export function AssetCard({
     onOpen: () => void;
     onEdit: () => void;
     onAddToProject?: () => void;
+    onUsage?: () => void;
     onTag?: (tag: string) => void;
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
@@ -80,6 +82,7 @@ export function AssetCard({
     const allMenuItems: MenuProps["items"] = isTrash
         ? [{ key: "restore", icon: <RotateCcw className="size-3.5" />, label: "还原到素材库", onClick: onRestore }, { type: "divider" as const }, { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete }]
         : [
+              ...(onUsage ? [{ key: "usage", icon: <FolderOpen className="size-3.5" />, label: "使用位置", onClick: onUsage }] : []),
               ...(onAddToProject ? [{ key: "project-reference", icon: <FolderOpen className="size-3.5" />, label: "加入项目参考", onClick: onAddToProject }] : []),
               ...(asset.metadata?.platformMaterial || ["text", "image", "video", "audio"].includes(asset.kind) ? [{ key: "edit", icon: <PencilLine className="size-3.5" />, label: "编辑", onClick: onEdit }] : []),
               ...(asset.kind === "text" ? [{ key: "copy", icon: <Copy className="size-3.5" />, label: "复制文本", onClick: () => void onCopy(asset) }] : []),

@@ -25,6 +25,14 @@ Studio、Drama、Commerce 使用一个 API、业务数据库和后台执行服�
 
 Drama 的首页与既有影视页面保持其职责，整剧主画布用原人物、分集及片段定位；多画布仅显式扩展。用户主动进入 Studio 后，返回仍指向原 Drama 项目及稳定内容 ID。离开画布前先完成保存；失败保留当前页面。角色卡、素材文件夹与已有影视编辑能力继续按原生项目规则使用。
 
+## 项目参考与使用位置
+
+- `GET /api/workspace/projects?type=short-drama` 在个人可见项目中先按作品类型过滤再翻页。站点和标题仅用于查找。通过 `GET /api/workspace/projects/:id` 读取引用，不触发业务恢复。
+- `GET /api/assets?referenceProjectId=...` 在原素材分页与分类统计前筛选本人项目已加入的参考，排除本作品正式设定与造型。个人素材页不带该参数。空参数返回 400，项目失权返回 404。
+- `POST /api/projects/:id/assets` 加入参考。Studio 通用项目可用 `DELETE /api/projects/:id/assets/:assetId` 移出。已使用时返回依赖提示，重复移出不增加修订。移出保留原文件、版本和其他项目。写入结果未知时只读回查，不重发写入。
+- `GET /api/workspace/assets/:assetId/usage?limit=8&cursor=...` 以当前账号的业务 Asset ID 查个人项目。先校验素材，再按项目 ID 查候选，limit 为 1 到 25。按 `nextCursor` 翻页，过滤误命中的候选后可能有空页。无权或对象不存在均为 404。
+- `items[]` 包含 `project`、项目引用 `linked` 和 `locations[]`。位置类型为 `canvas`、`cast`、`shot`、`segment`、`history`、`source` 或 `output`，携带适用的原对象 ID。段索引和镜头位置从 0 开始，视频版号与历史参考图位置从 1 开始。历史无顺序时省略位置。可核实原任务的生成结果标为 source，仅有视频记录时标为 output。无法核实的关联用 `incomplete` 标明，不能用当前造型反推旧图。只读查询不建立绑定，不返回任务正文和临时下载地址。
+
 ## 本集资产就绪前置
 
 2026-12-05，作品摘要的 `episodes[].assetReadiness` 与分集详情顶层的 `assetReadiness` 返回 `{ ready, total, readyCount, missing }`。`missing` 每项包含 `name/kind/status` 及适用的 `castId/resourceId`。集合按本集镜头实际角色、造型、场景、道具与片段自定义引用去重；已选造型替代其基础形象，不把别集资产加入。资产须为 ready 且当前图片 Resource 存在并为 ready；损坏引用配置保持未就绪。

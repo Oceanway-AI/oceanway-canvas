@@ -12,13 +12,14 @@ import (
 )
 
 type UserAssetPageFilter struct {
-	HomeSite      string
-	Kind          string
-	Category      string
-	FolderID      *string
-	Uncategorized bool
-	Status        string
-	Query         string
+	ReferenceProjectID string
+	HomeSite           string
+	Kind               string
+	Category           string
+	FolderID           *string
+	Uncategorized      bool
+	Status             string
+	Query              string
 }
 
 type UserAssetFacetRow struct {
@@ -38,9 +39,9 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	return assets, total, err
 }
 
-func (r *Repository) UserAssetFacets(userID string, status string, homeSite string) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
+func (r *Repository) UserAssetFacets(userID string, filter UserAssetPageFilter) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
 	base := func() *gorm.DB {
-		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: status, HomeSite: homeSite}, false)
+		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: filter.Status, HomeSite: filter.HomeSite, ReferenceProjectID: filter.ReferenceProjectID}, false)
 	}
 	var kindRows []UserAssetFacetRow
 	if err := base().Select("kind AS key, COUNT(*) AS count").Group("kind").Scan(&kindRows).Error; err != nil {
@@ -58,13 +59,21 @@ func (r *Repository) UserAssetFacets(userID string, status string, homeSite stri
 }
 
 func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+	if filter.ReferenceProjectID != "" {
+		// The production cards are already shown by their own editor.
+		query = query.Where(`EXISTS (
+             SELECT 1 FROM project_asset_links l JOIN projects p ON p.id=l.project_id
+             WHERE l.project_id=? AND l.asset_id=assets.id AND p.user_id=assets.user_id AND p.platform_workspace_id=''
+             AND NOT EXISTS (SELECT 1 FROM drama_casts c WHERE c.asset_id=l.asset_id AND c.project_id=l.project_id)
+         )`, filter.ReferenceProjectID)
+	}
 	if filter.HomeSite != "" {
 		// An explicit reference makes the same Asset visible in the using site.
 		// EXISTS preserves one row/count even when several projects reference it.
 		query = query.Where(`assets.home_site = ? OR EXISTS (
 			SELECT 1 FROM project_asset_links AS link
 			JOIN projects AS project ON project.id = link.project_id
-			WHERE link.asset_id = assets.id AND project.user_id = assets.user_id AND project.home_site = ?
+			WHERE link.asset_id = assets.id AND project.user_id = assets.user_id AND project.platform_workspace_id='' AND project.home_site = ?
 		)`, filter.HomeSite, filter.HomeSite)
 	}
 	if value := strings.TrimSpace(filter.Kind); value != "" {

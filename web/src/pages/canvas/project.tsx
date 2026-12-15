@@ -2941,6 +2941,28 @@ function CanvasViewportPage() {
         setContextMenu(null);
         fitCanvasSelection();
     };
+    // A link from the material library may adjust the viewport, never expand or save a user's frames.
+    const lastMaterialFocus = useRef("");
+    useEffect(() => {
+        const nodeId = searchParams.get("focusNode");
+        if (!nodeId || !projectLoaded || currentProject?.id !== projectId || !engineDomainProjectId || searchParams.get("projectId") !== engineDomainProjectId) return;
+        const key = JSON.stringify([projectId, nodeId]);
+        if (lastMaterialFocus.current === key) return;
+        const frame = requestAnimationFrame(() => {
+            const items = nodesRef.current;
+            const node = items.find((item) => item.id === nodeId);
+            lastMaterialFocus.current = key;
+            if (!node) {
+                message.info("未找到原节点，请检查画布是否已更新");
+                return;
+            }
+            const parent = items.find((item) => item.id === node.parentId);
+            const batch = items.find((item) => item.id === node.metadata?.batchRootId);
+            const target = parent?.metadata?.frame?.collapsed ? parent : batch && isHiddenBatchChild(node, items) ? batch : node;
+            focusDramaNodes([target.id]);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [currentProject?.id, engineDomainProjectId, focusDramaNodes, message, nodesRef, projectId, projectLoaded, searchParams]);
     const createDramaFromStoryboard = useCallback(
         (node: CanvasNodeData) => {
             const source = canvasStoryboardToDramaSource(node);

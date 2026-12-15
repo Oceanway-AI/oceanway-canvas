@@ -28,7 +28,7 @@ function ScopedReference({ asset, onClose, scope }: { asset: LibraryAsset; onClo
             if (scope !== workspaceProjectScope()) return;
             void client.invalidateQueries({ queryKey: ["workspace-project"] });
             void client.invalidateQueries({ queryKey: ["material-usage", scope] });
-            message.success("已加入项目参考，可在作品画布的项目资产中引入");
+            message.success("已加入项目参考，可在作品资产库查看");
             onClose();
         } catch (e) {
             setError(e instanceof Error ? e.message : "加入项目失败");
@@ -47,7 +47,7 @@ function ScopedReference({ asset, onClose, scope }: { asset: LibraryAsset; onClo
                 }}
                 disabled={busy}
             />
-            <p className="mt-3 text-sm text-muted-foreground">加入参考后可在项目画布中使用；镜头或角色的当前采用保持不变。</p>
+            <p className="mt-3 text-sm text-muted-foreground">加入后可在作品内查看，保留镜头和角色的当前用图。</p>
             {error ? (
                 <p role="alert" className="text-destructive">
                     {error}

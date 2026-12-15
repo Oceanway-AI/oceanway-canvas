@@ -25,13 +25,14 @@ type UserAssetPage struct {
 }
 
 type UserAssetPageFilter struct {
-	HomeSite      string
-	Kind          string
-	Category      string
-	FolderID      *string
-	Uncategorized bool
-	Status        string
-	Query         string
+	ReferenceProjectID string
+	HomeSite           string
+	Kind               string
+	Category           string
+	FolderID           *string
+	Uncategorized      bool
+	Status             string
+	Query              string
 }
 
 type CreateAssetFolderRequest struct {
@@ -49,9 +50,20 @@ type MoveUserAssetsRequest struct {
 
 func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter UserAssetPageFilter) (UserAssetPage, error) {
 	page, pageSize = normalizeProjectPage(page, pageSize, 120)
+	if filter.ReferenceProjectID != "" {
+		if _, err := s.repo.ProjectForUser(userID, filter.ReferenceProjectID); err != nil {
+			if IsProjectNotFound(err) {
+				return UserAssetPage{}, NotFound("项目不存在或无权访问")
+			}
+			return UserAssetPage{}, err
+		}
+		// A project can explicitly reference a file from another product.
+		filter.HomeSite = ""
+	}
 	repoFilter := repository.UserAssetPageFilter{
-		HomeSite: filter.HomeSite,
-		Kind:     filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
+		ReferenceProjectID: filter.ReferenceProjectID,
+		HomeSite:           filter.HomeSite,
+		Kind:               filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
 		Uncategorized: filter.Uncategorized, Status: filter.Status, Query: filter.Query,
 	}
 	assets, total, err := s.repo.UserAssetsPage(userID, page, pageSize, repoFilter)
@@ -69,7 +81,7 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 		}
 		rawAssets = append(rawAssets, payload)
 	}
-	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status, filter.HomeSite)
+	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, repoFilter)
 	if err != nil {
 		return UserAssetPage{}, err
 	}

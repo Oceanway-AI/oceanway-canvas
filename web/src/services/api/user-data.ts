@@ -88,10 +88,23 @@ export function listRemoteAssets() {
     return http.get<{ assets: RemoteUserDataSummary[] }>("/assets");
 }
 
-export function listRemoteAssetsPage(options: { page: number; pageSize: number; kind?: string; category?: string; folderId?: string; uncategorized?: boolean; status?: string; query?: string; site?: AssetSiteScope; signal?: AbortSignal }) {
+export function listRemoteAssetsPage(options: {
+    referenceProjectId?: string;
+    page: number;
+    pageSize: number;
+    kind?: string;
+    category?: string;
+    folderId?: string;
+    uncategorized?: boolean;
+    status?: string;
+    query?: string;
+    site?: AssetSiteScope;
+    signal?: AbortSignal;
+}) {
     return http.get<RemoteAssetPage>("/assets", {
         signal: options.signal,
         params: compactApiParams({
+            referenceProjectId: options.referenceProjectId,
             page: options.page,
             pageSize: options.pageSize,
             kind: options.kind,

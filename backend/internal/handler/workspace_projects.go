@@ -10,6 +10,17 @@ import (
 // RegisterWorkspaceProjectRoutes is shared by the three site shells. Site is a
 // directory filter only; every object is authorized by the current owner.
 func RegisterWorkspaceProjectRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.GET("/workspace/assets/:assetId/usage", dramaRoute(svc, 0, func(c *gin.Context, user string) (any, error) {
+		limit, err := parsePositiveQueryInt(c.Query("limit"), 8)
+		if err != nil {
+			return nil, service.BadAuthRequest("素材查询范围无效")
+		}
+		page, err := svc.WorkspaceMaterialUsage(user, c.Param("assetId"), c.Query("cursor"), limit)
+		if service.IsProjectNotFound(err) {
+			return nil, service.NotFound("素材不存在或无权访问")
+		}
+		return page, err
+	}))
 	r.GET("/workspace/projects", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

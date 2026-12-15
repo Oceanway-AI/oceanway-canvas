@@ -1,6 +1,8 @@
 import { DramaContentSkeleton } from "@/components/drama/drama-loading";
 import { loadPlatformLibraryPage, uploadLibraryMaterial } from "@/services/platform-library-assets";
 import { appProduct } from "@/lib/app-product";
+import { MaterialUsageModal } from "@/components/assets/material-usage";
+import { useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
 import { AddToDramaProject } from "./add-to-drama-project";
 import { deletePlatformMaterial, patchPlatformMaterial, platformMaterialFileURL } from "@/services/api/platform-materials";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -127,9 +129,10 @@ type AssetFolderFilter = "all" | "uncategorized" | string;
 export default function AssetsPage() {
     const userId = useUserStore((state) => state.user?.id);
     const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const projectScope = useWorkspaceProjectScope();
     const [creativeLibrary, setCreativeLibrary] = useState(true);
     const sharedFiles = platformIdentity && !creativeLibrary;
-    return <AssetLibrary key={JSON.stringify([userId, sharedFiles])} platform={sharedFiles} onSwitchLibrary={() => setCreativeLibrary(!creativeLibrary)} />;
+    return <AssetLibrary key={JSON.stringify([userId, sharedFiles, projectScope])} platform={sharedFiles} onSwitchLibrary={() => setCreativeLibrary(!creativeLibrary)} />;
 }
 
 function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwitchLibrary: () => void }) {
@@ -177,6 +180,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const [pageSize, setPageSize] = useState(40);
     const [gridDensity, setGridDensity] = useState<AssetGridDensity>(readAssetGridDensity);
     const [editingAsset, setEditingAsset] = useState<LibraryAsset | null>(null);
+    const [usageAsset, setUsageAsset] = useState<LibraryAsset | null>(null);
     const [referenceAsset, setReferenceAsset] = useState<LibraryAsset | null>(null);
     const [isAssetOpen, setIsAssetOpen] = useState(false);
     const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
@@ -1148,6 +1152,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                                             : undefined
                                                     }
                                                     onEdit={() => void openEdit(asset)}
+                                                    onUsage={!platform && viewMode !== "trash" && !asset.metadata?.platformMaterial ? () => setUsageAsset(asset) : undefined}
                                                     onAddToProject={appProduct === "drama" && viewMode !== "trash" && ["image", "video", "audio", "text"].includes(asset.kind) ? () => setReferenceAsset(asset) : undefined}
                                                     onCopy={copyAssetText}
                                                     onDownload={downloadImage}
@@ -1363,6 +1368,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
             </Modal>
 
             {sharedLibraryOpen && <PlatformMaterialPicker open onClose={() => setSharedLibraryOpen(false)} onInsert={adoptSharedFiles} title="从共享文件库采用" confirmLabel={() => "采用"} />}
+            {usageAsset ? <MaterialUsageModal asset={usageAsset} onClose={() => setUsageAsset(null)} /> : null}
             {referenceAsset ? <AddToDramaProject asset={referenceAsset} onClose={() => setReferenceAsset(null)} /> : null}
             <AssetDrawer
                 asset={previewAsset}

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Popconfirm, Tag } from "antd";
 import { FileText, Image as ImageIcon, Music2, Plus, Video } from "lucide-react";
 import { Link } from "react-router";
 
+import { MaterialUsageModal } from "@/components/assets/material-usage";
 import { AssetLibraryPickerModal, type AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CollectionGrid } from "@/components/layout/workspace-page";
@@ -15,6 +16,13 @@ import { saveProjectReference } from "@/services/project-reference-write";
 import { workspaceProjectScope } from "./project-presentation";
 
 export function ProjectMaterials({ materials, projectId, editable, onChanged, scope }: { materials: ProjectAsset[]; projectId: string; editable: boolean; onChanged: () => Promise<void>; scope: string }) {
+    const client = useQueryClient();
+    const [usage, setUsage] = useState<ProjectAsset>();
+    const refresh = async () => {
+        if (scope !== workspaceProjectScope()) return;
+        void client.invalidateQueries({ queryKey: ["material-usage", scope] });
+        await onChanged();
+    };
     const [pickerOpen, setPickerOpen] = useState(false);
     const remove = useMutation({
         mutationFn: async (assetId: string) => {
@@ -24,9 +32,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
             await saveProjectReference(scope, session, projectId, assetId, false, () => unlinkProjectAsset(projectId, assetId, session.signal));
             assertCurrentUserSession(session);
         },
-        onSuccess: async () => {
-            if (scope === workspaceProjectScope()) await onChanged();
-        },
+        onSuccess: refresh,
     });
     const addMaterial = async (ids: string[], items: AssetLibraryPickerItem[] = []) => {
         const session = captureUserSession();
@@ -40,7 +46,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
         assertCurrentUserSession(session);
         if (scope !== workspaceProjectScope()) return;
         setPickerOpen(false);
-        await onChanged();
+        await refresh();
     };
     return (
         <section aria-label="项目素材">
@@ -82,8 +88,11 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
                                     <h2 className="mb-2 truncate font-medium" title={asset.title}>
                                         {asset.title}
                                     </h2>
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1">
                                         <Tag>{ASSET_CATEGORY_LABELS[normalizeAssetCategory(asset.category)]}</Tag>
+                                        <Button type="text" size="small" onClick={() => setUsage(asset)}>
+                                            使用位置
+                                        </Button>
                                         {editable ? (
                                             <Popconfirm title="将此素材移出项目？" description="素材库中的文件会保留。" okText="移出项目" cancelText="取消" onConfirm={() => remove.mutate(asset.id)}>
                                                 <Button type="text" loading={remove.isPending && remove.variables === asset.id} disabled={remove.isPending && remove.variables !== asset.id}>
@@ -100,6 +109,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
             ) : (
                 <WorkspaceState compact title="还没有项目素材" description={editable ? "从素材库选择已有素材，加入当前项目。" : "该项目引用的素材会显示在这里。"} />
             )}
+            {usage ? <MaterialUsageModal asset={usage} onClose={() => setUsage(undefined)} /> : null}
             {pickerOpen ? (
                 <AssetLibraryPickerModal
                     open
@@ -113,7 +123,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
                     title="添加项目素材"
                     eyebrow="项目素材"
                     confirmLabel={() => "添加到项目"}
-                    footerNote="只引用所选素材；角色和镜头的正式采用仍在专业工作台中确认。"
+                    footerNote="加入项目参考后，可在专业工作台选择角色和镜头使用的素材。"
                     remoteItemDisabledReason={(asset) => (materials.some((item) => item.id === asset.id) ? "已在当前项目中" : asset.metadata?.platformMaterial ? "请先将素材加入创作素材库" : undefined)}
                     onClose={() => setPickerOpen(false)}
                     onConfirm={addMaterial}

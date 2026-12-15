@@ -53,6 +53,28 @@ func TestStudioProjectMaterialRemove(t *testing.T) {
 	if err := f.db.Create(&model.CanvasProject{ID: "aux", Title: "辅助画布", ProjectID: "own", UserID: "101", PayloadJSON: `{"nodes":[{"id":"manual","metadata":{"assetId":"ref"}}]}`}).Error; err != nil {
 		t.Fatal(err)
 	}
+	const usage = "/api/workspace/assets/ref/usage"
+	f.request(t, "GET", usage, "", "", 401)
+	f.request(t, "GET", usage, "platform_session=bob", "", 404)
+	f.request(t, "GET", usage+"?limit=30", actor, "", 400)
+	f.request(t, "GET", usage+"?limit=bad", actor, "", 400)
+	response := f.request(t, "GET", usage, actor, "", 200)
+	var data struct {
+		Data struct {
+			Items []struct {
+				Project   struct{ ID string }
+				Linked    bool
+				Locations []struct{ Kind, CanvasID, NodeID string }
+			}
+		}
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil || len(data.Data.Items) != 2 {
+		t.Fatal(response.Body.String())
+	}
+	film, general := data.Data.Items[0], data.Data.Items[1]
+	if film.Project.ID != "film" || !film.Linked || len(film.Locations) != 0 || !general.Linked || len(general.Locations) != 1 || general.Locations[0].Kind != "canvas" || general.Locations[0].CanvasID != "aux" || general.Locations[0].NodeID != "manual" || strings.Contains(response.Body.String(), "hello") {
+		t.Fatal(response.Body.String())
+	}
 	got := f.request(t, "DELETE", path+"/ref", actor, "", 400)
 	if !strings.Contains(got.Body.String(), "辅助画布") {
 		t.Fatal("missing blocking location")
