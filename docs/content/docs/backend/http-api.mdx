@@ -14,7 +14,7 @@ Studio、Drama、Commerce 使用一个 API、业务数据库和后台执行服�
 - `GET /api/sites` 返回 `{studio,drama,commerce}` 的完整入口地址，包含开发前缀。站点切换和主动进入 Studio 使用这个配置。
 - `GET /api/workspace/projects?site=all|studio|drama|commerce&query=&cursor=&limit=` 返回当前用户的 `{items,nextCursor?}`；项目摘要含 `id,name,type,homeSite,status,revision,updatedAt,coverResourceId?,mainCanvasId?`。
 - `POST /api/workspace/projects` 接收 `{name,type:"general"}`，只创建通用项目，不创建画布。
-- `GET /api/workspace/projects/:id` 返回 `{project,canvases,content,materials,canvasUnitLinks}`；读取不创建记录。项目内容、素材引用和画布各有自己的对象 ID。
+- `GET /api/workspace/projects/:id` 返回 `{project,canvases,content,materials,canvasUnitLinks,materialSync?}`；读取不创建记录。项目内容、素材引用和画布各有自己的对象 ID。
 - `POST /api/workspace/projects/:id/canvases` 接收 `{title?,role:"main"|"auxiliary"}`，返回 `{id,projectId,title,role,revision,updatedAt}`。主画布在事务中读取或创建，同项目重复操作返回同一 ID；辅助画布不替换主画布。主画布不得从独立画布入口删除或解除归属。
 - `GET /api/dramas/:id/canvas` 只读取 `Project.mainCanvasId`。三站直接挂载同一个原生编辑器，均使用同库 CanvasProject，不使用 iframe、peer 签名、交接票据或复制数据库。
 - `GET /api/suite/canvases/:id` 返回共同项目的 `{bound,snapshot?}`，不返回远程编辑器地址；`GET /api/suite/projects/:id` 返回同库专业内容及采用槽。这里的 suite 路径只承载既有候选领域接口，不再调用其他站点。
@@ -32,6 +32,10 @@ Drama 的首页与既有影视页面保持其职责，整剧主画布用原人�
 - `POST /api/projects/:id/assets` 加入参考。Studio 通用项目可用 `DELETE /api/projects/:id/assets/:assetId` 移出。已使用时返回依赖提示，重复移出不增加修订。移出保留原文件、版本和其他项目。写入结果未知时只读回查，不重发写入。
 - `GET /api/workspace/assets/:assetId/usage?limit=8&cursor=...` 以当前账号的业务 Asset ID 查个人项目。先校验素材，再按项目 ID 查候选，limit 为 1 到 25。按 `nextCursor` 翻页，过滤误命中的候选后可能有空页。无权或对象不存在均为 404。
 - `items[]` 包含 `project`、项目引用 `linked` 和 `locations[]`。位置类型为 `canvas`、`cast`、`shot`、`segment`、`history`、`source` 或 `output`，携带适用的原对象 ID。段索引和镜头位置从 0 开始，视频版号与历史参考图位置从 1 开始。历史无顺序时省略位置。可核实原任务的生成结果标为 source，仅有视频记录时标为 output。无法核实的关联用 `incomplete` 标明，不能用当前造型反推旧图。只读查询不建立绑定，不返回任务正文和临时下载地址。
+
+- 主辅画布保留各自的 `canvasId` 和 `nodeId`。同一分页在项目之后返回独立的 `freeCanvases?: {id,title,nodes,materialSync?}[]`。自由画布用原 ID 及节点定位，不生成项目。调用方原样传回游标。
+- 项目详情、使用位置的项目和自由画布可返回 `materialSync`。值为 `pending`、`synced`、`failed` 或 `conflict`，只描述素材目录的投递状态，缺省表示没有可确认的同步记录。刷新仅读取本地状态。
+- 新的 Platform 媒体命令由后端核实任务的站点、权属和预算后填入顶层 `project_id`。无项目时省略。原始创作任务保留画布 ID，素材目录聚合不改变任务或模型输入。跨端成员同步使用单独的素材授权与 `PUT /internal/materials/projects/:id`。
 
 ## 本集资产就绪前置
 

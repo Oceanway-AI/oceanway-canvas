@@ -104,7 +104,11 @@ function ProjectDetail({ projectId, scope }: { projectId: string; scope: string 
                 className="mt-5"
                 items={[
                     { key: "content", label: `内容 (${detail.data.content.length})`, children: <ProjectContent detail={detail.data} editable={general} onChanged={refresh} scope={scope} /> },
-                    { key: "materials", label: `素材 (${detail.data.materials.length})`, children: <ProjectMaterials materials={detail.data.materials} projectId={project.id} editable={general} onChanged={refresh} scope={scope} /> },
+                    {
+                        key: "materials",
+                        label: `素材 (${detail.data.materials.length})`,
+                        children: <ProjectMaterials materialSync={detail.data.materialSync} materials={detail.data.materials} projectId={project.id} editable={general} onChanged={refresh} scope={scope} />,
+                    },
                     {
                         key: "canvases",
                         label: `画布 (${canvases.length})`,

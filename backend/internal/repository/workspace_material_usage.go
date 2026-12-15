@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 )
 
@@ -9,7 +10,7 @@ import (
 func (r *Repository) MaterialUsageProjects(user, asset, resource, after string, limit int) ([]model.Project, error) {
 	links := r.db.Model(&model.ProjectAssetLink{}).Select("project_id").Where("asset_id=?", asset)
 	shots := r.db.Table("shot_asset_references r").Select("s.project_id").Joins("JOIN shots s ON r.shot_id=s.id JOIN asset_versions v ON v.id=r.asset_version_id").Where("v.asset_id=?", asset)
-	canvases := r.db.Model(&model.CanvasProject{}).Select("project_id").Where("user_id=? AND platform_workspace_id='' AND position(? in payload_json)>0", user, asset)
+	canvases := r.materialCanvasCandidates(user, asset, resource).Select("project_id")
 	candidates := r.db.Where("id IN (?) OR id IN (?) OR id IN (?)", links, shots, canvases)
 	if resource != "" {
 		casts := r.db.Table("drama_casts c").Select("c.project_id").
@@ -60,5 +61,19 @@ func (r *Repository) DramaMaterialUsage(project string) (DramaMaterialUses, erro
 	}
 	err := r.db.Select("id", "owner_id", "version", "task_id", "resource_id").Where("project_id=? AND kind='video'", project).
 		Order("owner_id, version DESC,id").Find(&rows.Takes).Error
+	return rows, err
+}
+
+func (r *Repository) materialCanvasCandidates(user, asset, resource string) *gorm.DB {
+	q := r.db.Model(&model.CanvasProject{}).Where("user_id=? AND platform_workspace_id=''", user)
+	if resource == "" {
+		return q.Where("position(? in payload_json)>0", asset)
+	}
+	return q.Where("(position(? in payload_json)>0 OR position(? in payload_json)>0)", asset, resource)
+}
+
+func (r *Repository) FreeMaterialCanvases(user, asset, resource, after string, limit int) ([]model.CanvasProject, error) {
+	var rows []model.CanvasProject
+	err := r.materialCanvasCandidates(user, asset, resource).Select("id,title,payload_json").Where("project_id='' AND id>?", after).Order("id").Limit(limit).Find(&rows).Error
 	return rows, err
 }

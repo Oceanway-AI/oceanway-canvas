@@ -23,7 +23,10 @@ export type WorkspaceCanvasSummary = {
     updatedAt: string;
 };
 
+export type MaterialSync = "pending" | "synced" | "conflict" | "failed";
+
 export type WorkspaceProjectDetail = {
+    materialSync?: MaterialSync;
     project: WorkspaceProjectSummary;
     canvases: WorkspaceCanvasSummary[];
     content: Array<ProjectUnit & { parentId?: string; revision: number }>;
@@ -72,12 +75,13 @@ export type MaterialUseLocation = {
     resourceId?: string;
 };
 export type MaterialProjectUse = {
+    materialSync?: MaterialSync;
     project: WorkspaceProjectSummary;
     linked: boolean;
     locations: MaterialUseLocation[];
     incomplete?: boolean;
 };
-export type MaterialUsagePage = { items: MaterialProjectUse[]; nextCursor?: string };
+export type MaterialUsagePage = { items: MaterialProjectUse[]; freeCanvases?: { id: string; title: string; nodes: string[]; materialSync?: MaterialSync }[]; nextCursor?: string };
 export function getMaterialUsage(assetId: string, cursor?: string, signal?: AbortSignal) {
     return http.get<MaterialUsagePage>(`/workspace/assets/${encodeURIComponent(assetId)}/usage`, { params: compactApiParams({ cursor, limit: 8 }), signal });
 }

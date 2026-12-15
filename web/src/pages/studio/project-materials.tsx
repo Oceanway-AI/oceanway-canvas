@@ -13,9 +13,11 @@ import { ASSET_CATEGORY_LABELS, normalizeAssetCategory } from "@/lib/asset-categ
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { linkProjectAsset, unlinkProjectAsset, type ProjectAsset } from "@/services/api/projects";
 import { saveProjectReference } from "@/services/project-reference-write";
+import { materialSyncLabel } from "@/lib/material-usage";
+import type { MaterialSync } from "@/services/api/workspace-projects";
 import { workspaceProjectScope } from "./project-presentation";
 
-export function ProjectMaterials({ materials, projectId, editable, onChanged, scope }: { materials: ProjectAsset[]; projectId: string; editable: boolean; onChanged: () => Promise<void>; scope: string }) {
+export function ProjectMaterials({ materialSync, materials, projectId, editable, onChanged, scope }: { materialSync?: MaterialSync; materials: ProjectAsset[]; projectId: string; editable: boolean; onChanged: () => Promise<void>; scope: string }) {
     const client = useQueryClient();
     const [usage, setUsage] = useState<ProjectAsset>();
     const refresh = async () => {
@@ -51,7 +53,15 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
     return (
         <section aria-label="项目素材">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted-foreground">项目引用的素材保留原文件，可用于画布创作。</p>
+                <p className="text-sm text-muted-foreground">
+                    项目引用的素材保留原文件，可用于画布创作。
+                    {materialSync && <span role="status">{materialSyncLabel(materialSync)}</span>}
+                    {materialSync && materialSync !== "synced" && (
+                        <Button type="link" size="small" onClick={() => void onChanged()}>
+                            刷新状态
+                        </Button>
+                    )}
+                </p>
                 <div className="flex items-center gap-3">
                     <Link to="/assets" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
                         查看素材库

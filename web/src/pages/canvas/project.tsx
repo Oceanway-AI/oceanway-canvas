@@ -1,4 +1,5 @@
 import { CanvasWorkspacePanel } from "@/components/canvas/canvas-workspace-panel";
+import { materialFocusNode } from "@/lib/material-usage";
 import { useSuiteCanvasSource } from "@/components/suite/canvas-context";
 import { flushSuiteCanvas, registerSuiteCanvasFlush } from "@/services/suite-canvas-bridge";
 import { suiteSourceContext } from "@/services/suite-source-context";
@@ -2944,9 +2945,9 @@ function CanvasViewportPage() {
     // A link from the material library may adjust the viewport, never expand or save a user's frames.
     const lastMaterialFocus = useRef("");
     useEffect(() => {
-        const nodeId = searchParams.get("focusNode");
-        if (!nodeId || !projectLoaded || currentProject?.id !== projectId || !engineDomainProjectId || searchParams.get("projectId") !== engineDomainProjectId) return;
-        const key = JSON.stringify([projectId, nodeId]);
+        const nodeId = materialFocusNode(searchParams, engineDomainProjectId);
+        if (!nodeId || !projectLoaded || currentProject?.id !== projectId) return;
+        const key = JSON.stringify([engineDomainProjectId, projectId, nodeId]);
         if (lastMaterialFocus.current === key) return;
         const frame = requestAnimationFrame(() => {
             const items = nodesRef.current;

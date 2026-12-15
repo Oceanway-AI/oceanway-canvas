@@ -41,6 +41,7 @@ type WorkspaceCanvasSummary struct {
 }
 
 type WorkspaceProjectDetail struct {
+	MaterialSync    string                   `json:"materialSync,omitempty"`
 	Project         WorkspaceProjectSummary  `json:"project"`
 	Canvases        []WorkspaceCanvasSummary `json:"canvases"`
 	Content         []model.ProjectUnit      `json:"content"`
@@ -147,6 +148,10 @@ func (s *Service) WorkspaceProjectDetail(userID, projectID string) (WorkspacePro
 		return detail, err
 	}
 	detail.Project = workspaceProjectSummary(*project)
+	detail.MaterialSync, err = s.repo.MaterialProjectState(userID, project.HomeSite, projectID)
+	if err != nil {
+		return detail, err
+	}
 	canvases, err := s.repo.ProjectCanvasSummaries(userID, projectID)
 	if err != nil {
 		return detail, err

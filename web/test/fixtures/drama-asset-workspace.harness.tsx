@@ -221,12 +221,16 @@ beforeEach(() => {
         } else if (config.url === "/sites") data = { studio: "https://studio.example", drama: "https://drama.example/drama", commerce: "https://shop.example" };
         else if (config.url === "/workspace/assets/asset-look/usage")
             data = {
+                freeCanvases: [{ id: "solo", title: "合成作品", nodes: ["hand"], materialSync: "pending" }],
                 items: [
                     {
-                        project: { id: "work", homeSite: "drama", name: "合成作品" },
+                        materialSync: "failed",
+                        project: { id: "work", homeSite: "drama", name: "合成作品", mainCanvasId: "main" },
                         linked: true,
                         locations: [
                             { kind: "cast", name: "陈观 · 夜行", castId: "look" },
+                            { kind: "canvas", name: "同名", canvasId: "aux", nodeId: "m1" },
+                            { kind: "canvas", name: "同名", canvasId: "main", nodeId: "m2" },
                             { kind: "history", version: 1, position: 2, segmentIndex: 1, episodeNumber: 1, episodeId: "e", segmentId: "s" },
                         ],
                     },
@@ -274,6 +278,11 @@ test("look usage opens the exact card or segment without replacing the edited pa
     await flush();
     expect(reads).toContain("/workspace/assets/asset-look/usage");
     expect(document.querySelector('a[href="https://drama.example/drama/projects/work?view=cast&cast=look"]')).toBeTruthy();
+    expect(document.querySelector('a[href="https://studio.example/canvas/solo?focusNode=hand"]')).toBeTruthy();
+    expect(document.querySelector('a[href="https://drama.example/drama/canvas/aux?projectId=work&drama=work&focusNode=m1"]')?.textContent).toContain("辅助画布 · 同名 · m1");
+    expect(document.querySelector('a[href*="focusNode=m2"]')?.textContent).toContain("主画布 · 同名 · m2");
+    expect(document.body.textContent).toContain("目录待同步");
+    expect(document.body.textContent).toContain("目录同步失败");
     expect(document.querySelector('a[href*="segmentId=s"]')?.textContent).toContain("视频 V1 · 参考图 2");
     expect(router.state.location.search).toContain("cast=look");
 });
