@@ -67,6 +67,8 @@ export function EpisodeRewriteModal({
     const [prompt, setPrompt] = useState(() => defaultStep(settings, "prompt"));
     const baseInput = { revision: readVersion.episode, prompt: { model: prompt.model, skill: canUseSkills && prompt.skill ? prompt.skill : null } };
     const rewriteInput: RewriteDramaEpisodeInput = scope === "prompts" ? { ...baseInput, scope } : { ...baseInput, scope, script: { model: script.model, skill: canUseSkills && script.skill ? script.skill : null } };
+    const detail = useQuery({ queryKey: dramaKeys.episode(projectId, episode.id), queryFn: ({ signal }) => getDramaEpisode(projectId, episode.id, signal) });
+    const assetsReady = episode.assetReadiness?.ready !== false && detail.data?.assetReadiness?.ready === true;
     const textCommand = useDramaTextCommand(
         projectId,
         `rewrite:${episode.id}`,
@@ -74,9 +76,8 @@ export function EpisodeRewriteModal({
             void queryClient.invalidateQueries({ queryKey: dramaKeys.episode(projectId, episode.id) });
             onQueued();
         },
-        platformIdentity && readVersion.production !== undefined ? { operation: "episode.rewrite", episodeId: episode.id, input: { ...rewriteInput, expectedProductionRevision: readVersion.production } } : null,
+        platformIdentity && assetsReady && readVersion.production !== undefined ? { operation: "episode.rewrite", episodeId: episode.id, input: { ...rewriteInput, expectedProductionRevision: readVersion.production } } : null,
     );
-    const detail = useQuery({ queryKey: dramaKeys.episode(projectId, episode.id), queryFn: ({ signal }) => getDramaEpisode(projectId, episode.id, signal) });
     const rewrite = useMutation({
         mutationFn: async (input: RewriteDramaEpisodeInput) => {
             if (platformIdentity) {
@@ -97,6 +98,7 @@ export function EpisodeRewriteModal({
     const source = detail.data;
     const count = source?.segments.length ?? 0;
     const canSubmit = Boolean(
+        assetsReady &&
         source &&
         !detail.isError &&
         !detail.isFetching &&
@@ -134,6 +136,7 @@ export function EpisodeRewriteModal({
                 <strong>
                     第 {episode.number} 集 · {episode.title}
                 </strong>
+                {source && !assetsReady ? <p role="status">重写前请先在本集必备清单中补齐素材。已有镜头与手写稿仍可编辑。</p> : null}
                 {source ? (
                     <p className="text-muted-foreground">
                         {full ? `当前 ${source.shots.length} 镜、${count} 段。新分镜成功后会替换本集镜头、剧情段及段内编辑，再按新分段撰写提示词。` : `保留分镜与手写稿，为 ${count} 段分别重写 AI 版提示词。已有段视频保留供对照。`}

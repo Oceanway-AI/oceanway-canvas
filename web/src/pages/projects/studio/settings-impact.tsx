@@ -1,7 +1,7 @@
 import { useState } from "react";
 import localforage from "localforage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "antd";
+import { Button, Select } from "antd";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { dramaSettingsEpisodeImpact, dramaSettingsImpactScope } from "@/lib/drama/settings-impact";
 import { STUDIO_STORAGE_NAME } from "@/lib/studio-identity";
@@ -49,8 +49,9 @@ export function SettingsImpactObjects({
 }) {
     const scope = dramaSettingsImpactScope(before, after, cast);
     const assets = cast.filter((item) => scope.assetIds.includes(item.id));
-    const [expanded, setExpanded] = useState("");
+    const [selectedId, setSelectedId] = useState("");
     const possible = episodes.filter((item) => (scope.shots && item.shotCount > 0) || ((scope.prompts || scope.shots || scope.videos || assets.length > 0) && item.stats.segments > 0));
+    const selected = possible.find((item) => item.id === selectedId) ?? possible[0];
     return (
         <div className="drama-settings-objects">
             {scope.descriptions && cast.length > 0 && <p>资产描述：{cast.map((item) => item.name).join("、")}。仅需应用新的提取规则时重新整理。</p>}
@@ -68,18 +69,12 @@ export function SettingsImpactObjects({
                     <small>仅列已有图片；是否采用新方案由你在资产中决定。</small>
                 </div>
             )}
-            {possible.length > 0 && (
-                <div>
-                    <strong>检查具体分镜与视频</strong>
-                    <p>展开分集按当前镜头和实际参考图引用核对；单段指定模型仍以该段为准。</p>
-                    {possible.map((episode) => (
-                        <div key={episode.id} className="drama-settings-impact-episode">
-                            <button type="button" aria-expanded={expanded === episode.id} onClick={() => setExpanded(expanded === episode.id ? "" : episode.id)}>
-                                第 {episode.number} 集 · {episode.title}
-                            </button>
-                            {expanded === episode.id && <EpisodeImpact projectId={projectId} episode={episode} scope={scope} onLocate={onLocate} />}
-                        </div>
-                    ))}
+            {selected && (
+                <div className="drama-settings-impact-episode">
+                    <strong>核对受影响的分镜与视频</strong>
+                    <p>按本集实际引用核对，单段指定模型仍以该段为准。</p>
+                    <Select className="w-full" aria-label="选择受影响的分集" value={selected.id} onChange={setSelectedId} options={possible.map(({ id, number, title }) => ({ value: id, label: `第 ${number} 集 · ${title}` }))} />
+                    <EpisodeImpact key={selected.id} projectId={projectId} episode={selected} scope={scope} onLocate={onLocate} />
                 </div>
             )}
             {!scope.descriptions && !assets.length && !possible.length && <p>当前没有需要重做的已有结果；后续任务会使用新配置。</p>}

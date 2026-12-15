@@ -7,13 +7,30 @@ import { dramaChoiceKey, dramaChoiceKeys, dramaChoiceToModel, dramaVideoRatioIss
 import { cn } from "@/lib/utils";
 import type { DramaCapability, DramaModelChoice } from "@/services/api/drama";
 import { dramaModelCatalogQuery } from "@/lib/drama/model-catalog-query";
+import { appProduct } from "@/lib/app-product";
+import { refreshSystemChannels } from "@/lib/user-session";
+import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 
-export function useDramaModelCatalog(enabled = true) {
+export function useDramaModelCatalog(enabled = true, capability?: DramaCapability) {
     const userId = useUserStore((state) => state.user?.id);
     const context = useUserStore((state) => state.workspaceContext);
-    return useQuery({ ...dramaModelCatalogQuery(userId, context), enabled: Boolean(userId) && enabled });
+    const platform = useUserStore((state) => state.platformIdentity);
+    const shared = context?.dramaPicker || (platform && appProduct === "drama" && !context);
+    const legacy = useQuery({ ...dramaModelCatalogQuery(userId, context), enabled: Boolean(userId) && enabled && !shared });
+    const catalog = useModelCatalogStore((state) => state.drama);
+    const text = useModelCatalogStore((state) => state.text);
+    const media = useModelCatalogStore((state) => state.media);
+    if (!shared) return legacy;
+    // A single picker can open as soon as its own domain is ready. A whole
+    // project estimate needs both verified sets of defaults.
+    const domain = capability === "text" ? text : capability ? media : undefined;
+    const issue = domain ? domain.error : text.error || media.error;
+    const verified = domain ? domain.verified : text.verified && media.verified;
+    const data = userId && context?.userId === userId && verified ? catalog : undefined;
+    if (issue) return { data: undefined, isError: true as const, error: new Error(issue), isPending: false, isSuccess: false, refetch: () => refreshSystemChannels({ reusePagination: true }) };
+    return { data, isError: false as const, error: null, isPending: !data, isSuccess: Boolean(data), refetch: refreshSystemChannels };
 }
 
 /**
@@ -49,7 +66,7 @@ export function DramaModelPicker({
     popoverClassName?: string;
 }) {
     const config = useEffectiveConfig();
-    const catalogQuery = useDramaModelCatalog();
+    const catalogQuery = useDramaModelCatalog(true, capability);
     const allowed = useMemo(() => {
         const options = catalogQuery.data?.options[capability] || [];
         return new Map(options.map((option) => [dramaChoiceKey(option.choice), option]));

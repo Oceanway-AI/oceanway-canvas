@@ -284,7 +284,7 @@ test("shot saves use the original read version then the authoritative save respo
     expect(patches[1]).toEqual({ action: "坐下", expectedEpisodeRevision: 5, expectedSegmentRevision: 6, expectedSegmentId: "seg1" });
 });
 
-const scene = { id: "scene", projectId: "p", kind: "scene", name: "大厅", appearance: "宽阔大厅", aliasesJson: "[]", category: "室内", voiceInstructions: "", revision: 3, imageStatus: "draft", locked: false } as api.DramaCast;
+const scene = { id: "scene", projectId: "p", kind: "scene", name: "大厅", appearance: "宽阔大厅", imagePrompt: "大厅参考图", aliasesJson: "[]", category: "室内", voiceInstructions: "", revision: 3, imageStatus: "draft", locked: false } as api.DramaCast;
 async function castForm() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const barrier = new DramaEditBarrier();
@@ -320,20 +320,20 @@ async function castForm() {
 }
 test("asset polling retains dirty fields and exposes the version conflict", async () => {
     const { client, render } = await castForm();
-    await typeText("环境描述", "本地新大厅");
-    await render({ ...scene, revision: 4, appearance: "远端大厅" });
-    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="环境描述"]')?.value).toBe("本地新大厅");
+    await typeText("生成提示词", "本地新大厅");
+    await render({ ...scene, revision: 4, imagePrompt: "远端大厅" });
+    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="生成提示词"]')?.value).toBe("本地新大厅");
     expect(host.textContent).toContain("该设定已有新版本");
     expect(document.querySelector<HTMLButtonElement>('[aria-label="保存设定"]')?.disabled).toBe(true);
     client.clear();
 });
 test("asset edit barrier submits the frozen version without starting image generation", async () => {
-    const write = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...scene, revision: 4, appearance: "本地新大厅" } });
+    const write = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...scene, revision: 4, imagePrompt: "本地新大厅" } });
     const generate = spyOn(api, "regenerateDramaCast");
     const { client, barrier } = await castForm();
-    await typeText("环境描述", "本地新大厅");
+    await typeText("生成提示词", "本地新大厅");
     await act(async () => barrier.flush());
-    expect(write.mock.calls[0][2]).toMatchObject({ expectedRevision: 3, appearance: "本地新大厅" });
+    expect(write.mock.calls[0][2]).toMatchObject({ expectedRevision: 3, imagePrompt: "本地新大厅" });
     expect(generate).not.toHaveBeenCalled();
     expect(barrier.changed()).toBe(false);
     client.clear();
@@ -345,18 +345,19 @@ test("platform asset form advances its baseline only from the command result", a
         async (_project, _id, input) =>
             ({
                 command: { state: "applied" },
-                cast: { ...scene, appearance: input.appearance, revision: input.expectedRevision! + 1 },
+                cast: { ...scene, imagePrompt: input.imagePrompt, revision: input.expectedRevision! + 1 },
                 supersededSinceApply: false,
             }) as api.DramaEditCommandResult,
     );
-    const legacy = spyOn(api, "updateDramaCast");
+    const legacy = spyOn(api, "updateDramaCast").mockRejectedValue(new Error("禁止走旧版保存"));
     const generate = spyOn(api, "regenerateDramaCast");
     const { client, barrier } = await castForm();
-    await typeText("环境描述", "本地大厅一");
+    await typeText("生成提示词", "本地大厅一");
     await act(async () => barrier.flush());
-    await typeText("环境描述", "本地大厅二");
+    await typeText("生成提示词", "本地大厅二");
     await act(async () => barrier.flush());
     expect(write.mock.calls.map((call) => call[2].expectedRevision)).toEqual([3, 4]);
+    expect(write.mock.calls.map((call) => call[2].imagePrompt)).toEqual(["本地大厅一", "本地大厅二"]);
     expect(write.mock.calls[0][2].commandId).not.toBe(write.mock.calls[1][2].commandId);
     expect(legacy).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
@@ -366,13 +367,14 @@ test("platform asset form advances its baseline only from the command result", a
 test("platform superseded asset save retains dirty input for comparison", async () => {
     setActiveUserScope("alice");
     useUserStore.setState({ platformIdentity: true, features: { ...useUserStore.getState().features, dramaEditor: { ...useUserStore.getState().features.dramaEditor!, commandOperations: ["cast.edit"] } } });
-    spyOn(api, "updateDramaCastCommand").mockResolvedValue({ command: { state: "applied" }, cast: { ...scene, revision: 5, appearance: "别人的大厅" }, supersededSinceApply: true } as api.DramaEditCommandResult);
+    spyOn(api, "updateDramaCast").mockRejectedValue(new Error("禁止走旧版保存"));
+    spyOn(api, "updateDramaCastCommand").mockResolvedValue({ command: { state: "applied" }, cast: { ...scene, revision: 5, imagePrompt: "别人的大厅" }, supersededSinceApply: true } as api.DramaEditCommandResult);
     const { client, barrier } = await castForm();
-    await typeText("环境描述", "本机待比较大厅");
+    await typeText("生成提示词", "本机待比较大厅");
     await act(async () => {
         await expect(barrier.flush()).rejects.toThrow("内容随后再次变化");
     });
-    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="环境描述"]')?.value).toBe("本机待比较大厅");
+    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="生成提示词"]')?.value).toBe("本机待比较大厅");
     expect(barrier.changed()).toBe(true);
     client.clear();
 });
@@ -397,7 +399,7 @@ test("new episode modal keeps its opening revision and recovers an unknown creat
     await render(3);
     await typeText("本集原文", "第一场：大厅。主角走进来。");
     await render(9);
-    await click("添加并开始拆镜");
+    await click("添加分集");
     expect(send.mock.calls[0][1].expectedProductionRevision).toBe(3);
     spyOn(api, "getDramaCommand").mockResolvedValue({ state: "applied" } as api.DramaCommandReceipt);
     await click("查询结果");
@@ -486,7 +488,7 @@ test("closing and reopening unsaved episode text restores its original productio
     await render(true, 9);
     await click("恢复并核对");
     expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="本集原文"]')?.value).toBe("待恢复的新一集正文。");
-    await click("添加并开始拆镜");
+    await click("添加分集");
     expect(send.mock.calls[0][1]).toMatchObject({ expectedProductionRevision: 3, text: "待恢复的新一集正文。" });
     client.clear();
 });

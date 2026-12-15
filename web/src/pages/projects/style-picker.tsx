@@ -9,7 +9,6 @@ import {
     findDramaStyle,
     getDramaStyleComposition,
     parseDramaStyleId,
-    styleCoverBackground,
     updateDramaStyleComposition,
     type DramaStyleCategory,
     type DramaStyleFormId,
@@ -22,6 +21,32 @@ import "./style-composition.css";
 type CategoryKey = "all" | "hot" | DramaStyleCategory;
 export type StyleCompositionPickerProps = { value: string; onChange: (id: string) => void; disabled?: boolean; compact?: boolean; quiet?: boolean };
 
+export function StyleFormOptions({ value, onChange, disabled }: StyleCompositionPickerProps) {
+    const formId = getDramaStyleComposition(value)?.formId;
+    return (
+        <div className="drama-visual-options" role="group" aria-label="表现形式">
+            {DRAMA_STYLE_FORMS.map((form) => (
+                <button
+                    key={form.id}
+                    type="button"
+                    className="drama-visual-option"
+                    disabled={disabled}
+                    aria-pressed={formId === form.id}
+                    title={disabled ? "正在保存或生成，请稍候再调整风格" : form.description}
+                    onClick={() => onChange(updateDramaStyleComposition(value, { formId: form.id }))}
+                >
+                    <img src={form.cover} data-form={form.id} alt="" />
+                    <span>
+                        {form.name}
+                        {formId === form.id && <Check size={14} aria-hidden />}
+                    </span>
+                    <small>{form.description}</small>
+                </button>
+            ))}
+        </div>
+    );
+}
+
 /** 紧凑模式供造型编辑复用；受控值仍是可持久化的 styleId，不保存额外的轴状态。 */
 export function StyleCompositionPicker({ value, onChange, disabled = false, compact = true, quiet = false }: StyleCompositionPickerProps) {
     const composition = getDramaStyleComposition(value);
@@ -33,7 +58,7 @@ export function StyleCompositionPicker({ value, onChange, disabled = false, comp
 
     return (
         <div className={`drama-style-composition${compact ? " is-compact" : ""}`}>
-            {preset && !quiet ? <p className="drama-style-composition-note">当前使用预设「{selected?.name}」。下方为对应的组合起点，修改任一项后应用新的自由组合。</p> : null}
+            {compact && preset && !quiet ? <p className="drama-style-composition-note">当前使用预设「{selected?.name}」。下方为对应的组合起点，修改任一项后应用新的自由组合。</p> : null}
             {compact ? (
                 <div className="drama-style-composition-fields">
                     <label className="drama-style-composition-field" title={disabledReason}>
@@ -69,14 +94,7 @@ export function StyleCompositionPicker({ value, onChange, disabled = false, comp
                         <legend>
                             表现形式 <span>决定画面如何呈现</span>
                         </legend>
-                        <div className="drama-style-composition-forms" role="group" aria-label="表现形式">
-                            {DRAMA_STYLE_FORMS.map((form) => (
-                                <button key={form.id} type="button" className="drama-style-composition-form" aria-pressed={composition?.formId === form.id} disabled={disabled} title={disabledReason || form.description} onClick={() => selectForm(form.id)}>
-                                    <strong>{form.name}</strong>
-                                    <span>{form.description}</span>
-                                </button>
-                            ))}
-                        </div>
+                        <StyleFormOptions value={value} onChange={onChange} disabled={disabled} />
                     </fieldset>
                     <fieldset className="drama-style-composition-axis" disabled={disabled}>
                         <legend>
@@ -100,7 +118,7 @@ export function StyleCompositionPicker({ value, onChange, disabled = false, comp
                     </fieldset>
                 </>
             )}
-            {(!quiet || preset) && (
+            {compact && (!quiet || preset) && (
                 <p className="drama-style-composition-selection" role="status">
                     {selected ? (
                         <>
@@ -115,7 +133,7 @@ export function StyleCompositionPicker({ value, onChange, disabled = false, comp
     );
 }
 
-/** 自由组合是主入口，预设库保留为折叠的快捷入口。 */
+/** 自由组合和预设共用当前选中的 styleId。 */
 export function DramaStylePicker({ value, onChange, disabled = false }: Omit<StyleCompositionPickerProps, "compact">) {
     const [category, setCategory] = useState<CategoryKey>("hot");
     const [query, setQuery] = useState("");
@@ -126,10 +144,16 @@ export function DramaStylePicker({ value, onChange, disabled = false }: Omit<Sty
     return (
         <section className="drama-styles">
             <div className="drama-styles-head">
-                <div className="min-w-0">
-                    <h2>视觉风格</h2>
-                    <p>表现形式与题材可分别选择，统一全剧角色、场景和镜头的画风</p>
-                </div>
+                <h2>视觉风格</h2>
+                <p role="status">
+                    {selected ? (
+                        <>
+                            当前{parseDramaStyleId(value) ? "组合" : "预设"} <b>{selected.name}</b>
+                        </>
+                    ) : (
+                        "选择表现形式与题材"
+                    )}
+                </p>
                 {selected ? (
                     <button type="button" className="drama-styles-detail-link" onClick={() => setDetailId(selected.id)}>
                         查看风格详情
@@ -137,11 +161,9 @@ export function DramaStylePicker({ value, onChange, disabled = false }: Omit<Sty
                 ) : null}
             </div>
             <StyleCompositionPicker value={value} onChange={onChange} disabled={disabled} compact={false} />
-            <details className="drama-style-presets">
-                <summary>
-                    风格预设 <span>可选快捷入口</span>
-                </summary>
-                <div className="drama-style-presets-body">
+            <section className="drama-style-presets" aria-label="风格预设">
+                <div className="drama-style-presets-head">
+                    <h3>风格预设</h3>
                     <label className="drama-search drama-styles-search">
                         <Search className="size-3.5 shrink-0 opacity-40" />
                         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索预设，如 霸总、仙侠" aria-label="搜索风格预设" />
@@ -151,63 +173,59 @@ export function DramaStylePicker({ value, onChange, disabled = false }: Omit<Sty
                             </button>
                         ) : null}
                     </label>
-                    <div className="drama-styles-tabs" role="tablist" aria-label="风格预设分类">
-                        {DRAMA_STYLE_CATEGORIES.map((item) => (
-                            <button
-                                key={item.key}
-                                type="button"
-                                role="tab"
-                                aria-selected={!query && category === item.key}
-                                className="drama-styles-tab"
-                                onClick={() => {
-                                    setQuery("");
-                                    setCategory(item.key);
-                                }}
-                            >
-                                {item.key === "hot" ? <Flame className="size-3.5" /> : null}
-                                {item.label}
-                                <span>{counts[item.key]}</span>
-                            </button>
-                        ))}
-                    </div>
-                    <div className="drama-style-grid thin-scrollbar" role="group" aria-label="风格预设">
-                        {styles.map((style) => {
-                            const active = style.id === value;
-                            return (
-                                <div key={style.id} className="drama-style" data-active={active || undefined}>
-                                    <button type="button" aria-pressed={active} className="drama-style-pick" disabled={disabled} onClick={() => onChange(style.id)} title={disabled ? "正在保存，请稍候再调整风格" : style.description}>
-                                        <span className="drama-style-swatch" style={{ background: styleCoverBackground(style) }}>
-                                            {!style.cover ? (
-                                                <span className="drama-style-glyph" aria-hidden>
-                                                    {style.name.replace(/^3D\s*/, "").slice(0, 2)}
-                                                </span>
-                                            ) : null}
-                                            {style.hot ? (
-                                                <span className="drama-style-hot" title="爆款">
-                                                    <Flame className="size-2.5" />
-                                                </span>
-                                            ) : null}
-                                            {active ? (
-                                                <span className="drama-style-check">
-                                                    <Check className="size-3" />
-                                                </span>
-                                            ) : null}
-                                            <span className="drama-style-overlay">
-                                                <span className="drama-style-name">{style.name}</span>
-                                                <span className="drama-style-tags">{style.tags.join(" · ")}</span>
-                                            </span>
-                                        </span>
-                                    </button>
-                                    <button type="button" className="drama-style-info" aria-label={`查看“${style.name}”详情`} title="查看详情" onClick={() => setDetailId(style.id)}>
-                                        <Info className="size-3" />
-                                    </button>
-                                </div>
-                            );
-                        })}
-                        {!styles.length ? <div className="col-span-full py-10 text-center text-[var(--fs-label)] text-foreground/45">没有找到“{query}”相关的风格</div> : null}
-                    </div>
                 </div>
-            </details>
+                <div className="drama-styles-tabs" role="tablist" aria-label="风格预设分类">
+                    {DRAMA_STYLE_CATEGORIES.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={!query && category === item.key}
+                            className="drama-styles-tab"
+                            onClick={() => {
+                                setQuery("");
+                                setCategory(item.key);
+                            }}
+                        >
+                            {item.key === "hot" ? <Flame className="size-3.5" /> : null}
+                            {item.label}
+                            <span>{counts[item.key]}</span>
+                        </button>
+                    ))}
+                </div>
+                <div className="drama-style-grid" role="group" aria-label="风格预设">
+                    {styles.map((style) => {
+                        const active = style.id === value;
+                        return (
+                            <div key={style.id} className="drama-style" data-active={active || undefined}>
+                                <button type="button" aria-pressed={active} className="drama-style-pick" disabled={disabled} onClick={() => onChange(style.id)} title={disabled ? "正在保存，请稍候再调整风格" : style.description}>
+                                    <span className="drama-style-swatch">
+                                        <img loading="lazy" decoding="async" src={style.cover} alt="" />
+                                        {style.hot ? (
+                                            <span className="drama-style-hot" title="爆款">
+                                                <Flame className="size-2.5" />
+                                            </span>
+                                        ) : null}
+                                        {active ? (
+                                            <span className="drama-style-check">
+                                                <Check className="size-3" />
+                                            </span>
+                                        ) : null}
+                                        <span className="drama-style-overlay">
+                                            <span className="drama-style-name">{style.name}</span>
+                                            <span className="drama-style-tags">{style.tags.join(" · ")}</span>
+                                        </span>
+                                    </span>
+                                </button>
+                                <button type="button" className="drama-style-info" aria-label={`查看“${style.name}”详情`} title="查看详情" onClick={() => setDetailId(style.id)}>
+                                    <Info className="size-3" />
+                                </button>
+                            </div>
+                        );
+                    })}
+                    {!styles.length ? <div className="col-span-full py-10 text-center text-[var(--fs-label)] text-foreground/45">没有找到“{query}”相关的风格</div> : null}
+                </div>
+            </section>
             <DramaStyleDetailModal
                 styleId={detailId}
                 selectedId={value}

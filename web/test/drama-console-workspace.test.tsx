@@ -5,6 +5,6 @@ test("episode production console preserves the original segment workflow", () =>
     const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/drama-console-workspace.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 60000 });
     const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
     expect(result.exitCode, output).toBe(0);
-    expect(output).toContain("22 pass");
+    expect(output).toContain("27 pass");
     expect(output).toContain("0 fail");
 }, 65000);

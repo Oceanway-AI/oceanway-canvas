@@ -138,15 +138,22 @@ func loadDramaMediaContract(ctx context.Context, s *Service, sess platformclient
 }
 
 func studioDramaMediaFromDetail(detail platformclient.ModelDetail) (studioDramaMediaModel, error) {
+	out, err := studioDramaPlanningMedia(detail)
+	if err == nil && len(out.Variants) == 0 {
+		return out, BadAuthRequest("未发布受管媒体变体：" + detail.Model.ModelName)
+	}
+	return out, err
+}
+
+// Planning can still count shots for a saved model that is no longer
+// executable. Price previews and actual work must require managed variants.
+func studioDramaPlanningMedia(detail platformclient.ModelDetail) (studioDramaMediaModel, error) {
 	var out studioDramaMediaModel
 	out.CapRevision, out.Connection = detail.CapabilityRevision, detail.ConnectionRevision
 	if out.CapRevision == "" || out.Connection <= 0 {
 		return out, BadAuthRequest("受管模型缺少发布版本")
 	}
 	out.Variants = studioDramaManagedVariants(detail.Model)
-	if len(out.Variants) == 0 {
-		return out, BadAuthRequest("未发布受管媒体变体：" + detail.Model.ModelName)
-	}
 	pub := studioCatalogPublicModel(detail.Model, nil)
 	b, _ := json.Marshal(pub.CapabilityConfig)
 	if err := json.Unmarshal(b, &out.Caps); err != nil {

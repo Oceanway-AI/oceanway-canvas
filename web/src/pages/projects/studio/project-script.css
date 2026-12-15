@@ -159,6 +159,25 @@
 .drama-script-reader-muted {
     color: var(--drama-muted);
 }
+.drama-script-progress {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    min-height: var(--space-10);
+    --oceanway-loader-size: 2.25rem;
+}
+.drama-script-progress svg {
+    flex-shrink: 0;
+}
+.drama-script-progress.is-running {
+    color: var(--drama-run);
+}
+.drama-script-progress.is-waiting {
+    color: var(--drama-warn);
+}
+.drama-script-progress.is-failed {
+    color: var(--drama-err);
+}
 .drama-script-reader-synopsis {
     padding-bottom: 20px;
     border-bottom: 1px solid var(--drama-line);

@@ -36,6 +36,23 @@ func studioWorkspaceFixture(f *studioFixture, selection string) *[]string {
 	return &paths
 }
 
+func TestDramaWorkspaceUsesPersonalPicker(t *testing.T) {
+	f := newStudioFixtureWithProduct(t, "", "drama")
+	studioWorkspaceFixture(f, "unset")
+	response := f.request(t, "GET", "/api/auth/workspace-context", "platform_session=alice", "", 200)
+	var result struct {
+		Data struct {
+			Supported           bool   `json:"supported"`
+			CompleteMediaPicker bool   `json:"completeMediaPicker"`
+			DramaPicker         bool   `json:"dramaPicker"`
+			PickerSession       string `json:"pickerSession"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || !result.Data.Supported || result.Data.PickerSession == "" || !result.Data.CompleteMediaPicker || !result.Data.DramaPicker {
+		t.Fatal("Drama must use the shared complete personal picker in its own product scope")
+	}
+}
+
 func TestStudioWorkspaceEntryResolvesBeforePersonalData(t *testing.T) {
 	t.Setenv("STUDIO_PERSONAL_PICKER_ENABLED", "false")
 	for _, tt := range []struct {

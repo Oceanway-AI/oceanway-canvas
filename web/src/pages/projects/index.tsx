@@ -21,8 +21,7 @@ import { captureUserSession, assertCurrentUserSession } from "@/lib/user-scope";
 import { MediaThumb, STATUS_LABEL } from "./drama-shared";
 import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
 import { useDramaQueryScope } from "@/lib/drama/drama-query-keys";
-import { useRecommendedDramaSettingsPreset } from "@/lib/drama/platform-preset";
-import { useDramaModelCatalog } from "./drama-model-picker";
+import { prefetchDramaCreation } from "@/lib/drama/price-queries";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import "./drama.css";
@@ -48,13 +47,16 @@ export default function DramaListPage() {
 
 function DramaListWorkspace({ scope }: { scope: string }) {
     const platformIdentity = useUserStore((state) => state.platformIdentity);
-    useDramaModelCatalog();
-    useRecommendedDramaSettingsPreset();
+    const userId = useUserStore((state) => state.user?.id);
+    const workspace = useUserStore((state) => state.workspaceContext);
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const [pasteOpen, setPasteOpen] = useState(searchParams.get("paste") === "1");
     const [pasteText, setPasteText] = useState("");
     const queryClient = useQueryClient();
+    useEffect(() => {
+        if (userId && (!platformIdentity || workspace)) prefetchDramaCreation(queryClient, userId, workspace);
+    }, [platformIdentity, queryClient, userId, workspace]);
     const { message, modal } = useDramaApp();
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
@@ -299,7 +301,7 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
     const queryClient = useQueryClient();
     const slots = Math.min(20, item.episodeCount);
     const needsAction = Boolean(item.pauseReason && item.pauseReason !== "local_edit");
-    // 保存了创建页表单的草稿回到创建页继续编辑，其余进入制作台。
+    // 有创建表单的草稿回到原表单，其余打开作品总览。
     const href = item.hasDraftForm ? `/projects/new?draft=${encodeURIComponent(item.project.id)}` : `/projects/${item.project.id}`;
     const preload = () => {
         preloadWorkspaceRoute(href);
@@ -342,7 +344,7 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
                         </p>
                     ) : null}
                     <span className="drama-library-entry">
-                        {item.hasDraftForm ? "继续编辑草稿" : "进入制作台"}
+                        {item.hasDraftForm ? "继续编辑草稿" : "打开作品"}
                         <ArrowUpRight className="size-3.5" />
                     </span>
                 </div>
@@ -358,7 +360,7 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
                                 icon: <ExternalLink className="size-3.5" />,
                                 label: (
                                     <Link to={href} viewTransition onPointerEnter={preload} onFocus={preload} onPointerDown={preload}>
-                                        {item.hasDraftForm ? "编辑草稿" : "打开制作台"}
+                                        {item.hasDraftForm ? "继续编辑草稿" : "打开作品"}
                                     </Link>
                                 ),
                             },

@@ -1,3 +1,4 @@
+import { referenceStatus } from "@/lib/drama/reference-plan";
 import { AlertCircle, Check, Film, Loader2 } from "lucide-react";
 import { initialCutOutMs } from "@/lib/drama/episode-cut";
 
@@ -30,6 +31,7 @@ export function videoWaitLabel(wait: string) {
 
 /** 剧情段当前处于哪一步，以及用户下一步该做什么。detail 是需要悬停查看的完整原因。 */
 export function segmentState(segment: DramaSegment): { tone: SegmentTone; label: string; detail?: string } {
+    if (segment.videoJob?.preparingTail) return { tone: "busy", label: segment.videoJob.taskStage || "正在准备尾帧" };
     if (segment.promptStatus === "review") return { tone: "blocked", label: "AI 新稿待采用", detail: segment.promptError };
     if (segment.promptStatus === "conflict") return { tone: "blocked", label: "提示词待核对", detail: segment.promptError };
     const writing = segment.promptStatus === "queued" || segment.promptStatus === "running";
@@ -38,6 +40,7 @@ export function segmentState(segment: DramaSegment): { tone: SegmentTone; label:
     if (segment.videoStatus === "failed") return segment.videoReprocessable ? { tone: "failed", label: "视频后处理失败" } : { tone: "failed", label: "视频生成失败" };
     // 撰写作业已排队但还没提交（同时生成数或账号上限已满）：显示真实原因，不冒充“撰写中”。
     if (writing && segment.promptJob?.status === "queued" && segment.promptJob.wait) return { tone: "blocked", label: videoWaitLabel(segment.promptJob.wait), detail: segment.promptJob.wait };
+    if (segment.promptJob?.queueState === "held" && !segment.videoPrompt) return { tone: "blocked", label: "提示词未放行", detail: "保留旧任务，可手工编辑提示词。" };
     if (segment.promptStatus === "queued") return { tone: "busy", label: "提示词已排队" };
     if (writing) return { tone: "busy", label: "撰写提示词中" };
     if (segment.promptStatus === "skipped") return { tone: "idle", label: "已撤出撰写队列" };
@@ -93,7 +96,7 @@ export function SegmentVideo({ segment, aspectRatio, className = "", previewReso
             ) : (
                 <span className={`drama-sg-video-empty ${state.tone === "busy" ? "is-busy" : ""}`}>
                     <Film className="size-5" aria-hidden />
-                    <span>{segmentTailWait(segment) || state.label}</span>
+                    <span role="status">{segmentTailWait(segment) || state.label}</span>
                     <small>
                         {secondsLabel(segment.durationMs)} · {segment.request.generateAudio === true ? "视频模型同步生成对白与音效" : segment.request.generateAudio === false ? "当前视频不含模型生成的对白与音效" : "声音能力尚未确定"}
                     </small>
@@ -132,7 +135,7 @@ export function SegmentInputs({ segment, castById, thumbnailsVisible }: { segmen
                     <span key={ref.castId || ref.resourceId} className="drama-sg-input" title={title}>
                         <span className={`drama-sg-thumb is-wide ${ref.sent ? "" : "is-missing"}`}>
                             {resourceId ? <StoryboardThumbnail resourceId={resourceId} alt={ref.name} visible={thumbnailsVisible} /> : <span className="drama-sg-thumb-empty">{CAST_KIND_LABEL[ref.kind]}</span>}
-                            <em>{request.referenceAttachmentsOnly ? ref.name : ref.label.replace("参考图", "图")}</em>
+                            <em>{!ref.sent ? referenceStatus(request, ref) : request.referenceAttachmentsOnly ? ref.name : ref.label.replace("参考图", "图")}</em>
                         </span>
                     </span>
                 );

@@ -1,30 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-    AlertCircle,
-    Box,
-    Check,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    Download,
-    Expand,
-    History,
-    Image as ImageIcon,
-    Images,
-    LayoutGrid,
-    ListChecks,
-    MapPin,
-    Network,
-    Pencil,
-    Plus,
-    RefreshCw,
-    Sparkles,
-    SquarePen,
-    Upload,
-    UserRound,
-    Waves,
-} from "lucide-react";
+import { Box, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Expand, History, Images, LayoutGrid, ListChecks, MapPin, Network, Pencil, Plus, RefreshCw, Sparkles, SquarePen, Upload, UserRound, Waves } from "lucide-react";
+import { AssetImage, type ImageJobs } from "./asset-image";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import type { DramaCastGroup } from "@/lib/drama/cast-groups";
@@ -46,6 +23,7 @@ export type AssetWorkspaceActions = {
 };
 
 type Props = {
+    imageJobs?: ImageJobs;
     projectId: string;
     cast: DramaCast;
     group: DramaCastGroup;
@@ -62,34 +40,7 @@ type Props = {
 
 const categoryIcons = { character: UserRound, scene: MapPin, prop: Box };
 
-function AppearanceImage({ cast, resourceId = cast.imageResourceId, alt = cast.lookName || cast.name }: { cast: DramaCast; resourceId?: string; alt?: string }) {
-    if (resourceId)
-        return (
-            <MediaThumb
-                resourceId={resourceId}
-                alt={alt}
-                loading={
-                    <span className={styles.emptyPreview} role="status">
-                        正在读取图片
-                    </span>
-                }
-                failed={
-                    <span className={styles.emptyPreview}>
-                        <AlertCircle size={28} />
-                        图片读取失败
-                    </span>
-                }
-            />
-        );
-    return (
-        <span className={styles.emptyPreview}>
-            <ImageIcon size={32} />
-            <span>{mediaBusy(cast.imageStatus) ? "生成中" : cast.imageStatus === "failed" ? "生成失败" : "暂无图片"}</span>
-        </span>
-    );
-}
-
-export function AssetWorkspaceDetail({ projectId, cast, group, groups, editor, onSelect, onKind, onAddLook, tools, ratio, actions, busy = false }: Props) {
+export function AssetWorkspaceDetail({ projectId, cast, group, groups, imageJobs, editor, onSelect, onKind, onAddLook, tools, ratio, actions, busy = false }: Props) {
     const { message } = useDramaApp();
     const [mode, setMode] = useState<"grid" | "tree">("grid");
     const [leftWidth, setLeftWidth] = useState(66);
@@ -131,7 +82,7 @@ export function AssetWorkspaceDetail({ projectId, cast, group, groups, editor, o
         return (
             <article key={item.id} className={`${styles.appearanceCard} drama-asset-appearance-card ${tree ? styles.treeCard : ""} ${cast.id === item.id ? styles.activeCard : ""}`} data-cast-id={item.id}>
                 <button type="button" className={styles.cardPreview} aria-label={`${multiple ? "选择" : "切换到"}${name}`} aria-pressed={multiple ? selectedIds.includes(item.id) : cast.id === item.id} disabled={busy} onClick={() => pick(item)}>
-                    <AppearanceImage cast={item} alt={name} />
+                    <AssetImage cast={item} job={imageJobs?.get(item.id)} emptyClass={styles.emptyPreview} alt={name} />
                     <span className={styles.srOnly}>{item.id === base.id ? "主形象" : item.parentId ? "子形象" : "形象"}</span>
                     {multiple ? (
                         <i aria-hidden className={selectedIds.includes(item.id) ? styles.checked : undefined}>
@@ -179,7 +130,7 @@ export function AssetWorkspaceDetail({ projectId, cast, group, groups, editor, o
     };
     const preview = (
         <div className={`${styles.mediaPreview} drama-asset-preview`} style={{ "--asset-preview-ratio": ratio.replace(":", " / ") } as CSSProperties}>
-            <AppearanceImage cast={cast} resourceId={previewResource} alt={historical ? `${appearanceName(cast)} · V${selectedHistory?.version}` : appearanceName(cast)} />
+            <AssetImage cast={cast} job={imageJobs?.get(cast.id)} emptyClass={styles.emptyPreview} resourceId={previewResource} alt={historical ? `${appearanceName(cast)} · V${selectedHistory?.version}` : appearanceName(cast)} />
             {previewResource ? (
                 <button type="button" className={styles.expand} aria-label="放大资产图片" title="放大资产图片" onClick={() => setFullScreen(true)}>
                     <Expand size={17} />
@@ -305,7 +256,7 @@ export function AssetWorkspaceDetail({ projectId, cast, group, groups, editor, o
                 <section className={styles.assetPane} aria-label="资产预览与造型">
                     <header className={`${styles.assetHeading} drama-asset-visual-head`}>
                         <button type="button" className={styles.assetThumbnail} disabled={busy || !actions?.editAsset} title="编辑资料" aria-label="编辑资产资料" onClick={actions?.editAsset}>
-                            <AppearanceImage cast={base} />
+                            <AssetImage cast={base} job={imageJobs?.get(base.id)} emptyClass={styles.emptyPreview} />
                             <Pencil className={styles.thumbnailEdit} size={13} />
                         </button>
                         <div className={styles.assetSummary}>

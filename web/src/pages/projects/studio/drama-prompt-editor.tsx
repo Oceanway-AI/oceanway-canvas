@@ -18,11 +18,12 @@ import {
     normalizeDramaDuration,
     parseDramaPrompt,
 } from "@/lib/drama/prompt-document";
+import type { DramaPromptReference } from "@/lib/drama/asset-references";
 import "./drama-prompt-editor.css";
 
 export type DramaPromptEditorProps = {
     value: string;
-    references: CanvasResourceReference[];
+    references: DramaPromptReference[];
     readOnly: boolean;
     onChange: (value: string) => void;
     onBlur?: () => void;
@@ -291,7 +292,7 @@ export function DramaPromptEditor(props: DramaPromptEditorProps) {
         setMention({ from: from - match[1].length - 1, to: from, query: match[1], left: Math.max(8, Math.min(coords.left, window.innerWidth - 260)), top: Math.min(coords.bottom + 4, window.innerHeight - 240) });
         setActiveMention(0);
     };
-    const selectReference = (reference: CanvasResourceReference) => {
+    const selectReference = (reference: DramaPromptReference) => {
         const editor = editorRef.current,
             range = mentionRef.current;
         if (!editor || !range || latest.current.props.readOnly || latest.current.composing) return;
@@ -300,7 +301,7 @@ export function DramaPromptEditor(props: DramaPromptEditorProps) {
         editor
             .chain()
             .focus()
-            .insertContentAt({ from: range.from, to: range.to }, [dramaPromptReferenceNode(reference), { type: "text", text: " " }])
+            .insertContentAt({ from: range.from, to: range.to }, [dramaPromptReferenceNode(reference, reference.textOnly ? dramaPromptReferenceName(reference) : undefined), { type: "text", text: " " }])
             .run();
         setMention(null);
     };
@@ -421,7 +422,7 @@ export function DramaPromptEditor(props: DramaPromptEditorProps) {
                                 {reference.previewUrl ? <img src={reference.previewUrl} alt="" /> : <ImageIcon aria-hidden />}
                                 <span>
                                     {dramaPromptReferenceName(reference)}
-                                    <small>{reference.label}</small>
+                                    <small>{reference.textOnly ? "仅文字" : reference.label}</small>
                                 </span>
                             </button>
                         ))}

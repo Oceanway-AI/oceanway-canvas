@@ -157,8 +157,18 @@
     justify-content: center;
     align-items: center;
     gap: var(--space-2);
-    color: var(--drama-faint);
+    color: var(--drama-muted);
     font-size: var(--fs-label);
+    --oceanway-loader-size: 2.75rem;
+}
+.drama-asset-card-looks .drama-asset-image-empty {
+    --oceanway-loader-size: 1.5rem;
+    gap: var(--space-1);
+    font-size: var(--fs-tiny);
+}
+.drama-asset-card-looks .drama-asset-image-empty svg {
+    width: var(--space-5);
+    height: var(--space-5);
 }
 .drama-asset-card-image > .cached-resource-image-shell,
 .drama-asset-card-looks button > span > .cached-resource-image-shell {
@@ -174,6 +184,7 @@
     object-fit: contain;
 }
 .drama-asset-state {
+    --oceanway-loader-size: 1rem;
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -184,11 +195,23 @@
     font-size: var(--fs-tiny);
     white-space: nowrap;
 }
-.drama-asset-state.is-failed {
+.drama-asset-state.is-ready {
+    color: var(--drama-ok);
+}
+:is(.drama-asset-state, .drama-asset-image-empty).is-failed {
     color: var(--drama-err);
 }
-.drama-asset-state:is(.is-queued, .is-running) {
+:is(.drama-asset-state, .drama-asset-image-empty):is(.is-queued, .is-stale) {
+    color: var(--drama-warn);
+}
+:is(.drama-asset-state, .drama-asset-image-empty):is(.is-running, .is-reading) {
     color: var(--drama-run);
+}
+.drama-asset-image-empty:is(.is-running, .is-queued, .is-failed) {
+    background: radial-gradient(ellipse at center, color-mix(in srgb, currentColor 9%, transparent), transparent 80%);
+}
+.drama-asset-image-empty.is-reading {
+    --oceanway-loader-size: 1.5rem;
 }
 .drama-asset-model {
     display: flex;

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
@@ -74,7 +75,7 @@ func TestStudioDramaMediaEstimateUsesReadOnlySample(t *testing.T) {
 			original, _ := json.Marshal(cfg)
 			response := &platformclient.Response{Header: make(http.Header)}
 			media := studioDramaMediaModel{Variants: []platformintegration.ModelSelection{selected}, CapRevision: "cap-1", Connection: 7}
-			cache := map[string]*big.Rat{}
+			cache := newDramaEstimatePrices()
 			amount, priced, err := s.studioDramaMediaEstimate(t.Context(), platformclient.SessionContext{Cookie: "session=estimate", Host: "studio.example", Origin: "https://studio.example"}, "user", platformclient.ModelDetail{Model: platformclient.Model{Price: selectedModelPrice(t, selected)}}, media, cfg, response, cache)
 			if (err != nil) != tc.wantErr || priced != tc.priced {
 				t.Fatalf("priced=%t err=%v", priced, err)
@@ -136,8 +137,16 @@ func TestStudioDramaEstimateCompleteNativeRangeAndMissingPrice(t *testing.T) {
 			video.MediaGenerationProfile, _ = json.Marshal(videoProfile)
 			source, _ := json.Marshal(map[string]any{"success": true, "data": map[string]any{"items": []platformclient.Model{text, image, video}}})
 			previews, otherWrites := 0, 0
+			var reads, fullReads, summaries atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if catalogtest.Route(r.URL.Path) {
+					reads.Add(1)
+					if strings.HasSuffix(r.URL.Path, "/model-catalog/summaries") {
+						summaries.Add(1)
+					}
+					if strings.HasSuffix(r.URL.Path, "/models") {
+						fullReads.Add(1)
+					}
 					catalogtest.Write(t, w, r, source)
 					return
 				}
@@ -178,7 +187,7 @@ func TestStudioDramaEstimateCompleteNativeRangeAndMissingPrice(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, _, err := s.studioPriceDramaEstimate(t.Context(), platformclient.SessionContext{Host: "studio.example", Origin: "https://studio.example", Cookie: "test=estimate"}, "user", req, settings, profile, work, nil)
+			got, _, err := s.studioPriceDramaEstimate(t.Context(), platformclient.SessionContext{Host: "studio.example", Origin: "https://studio.example", Cookie: "test=estimate"}, "user", req, settings, profile, work, nil, newDramaEstimatePrices())
 			wantPreviews := 1
 			if tc.unavailableMedia {
 				wantPreviews = 0
@@ -197,8 +206,53 @@ func TestStudioDramaEstimateCompleteNativeRangeAndMissingPrice(t *testing.T) {
 				if got.Priced || got.MaxMicrocredits != 0 || !strings.Contains(got.Note, "尚无法完整估价") {
 					t.Fatalf("partial quote advertised as whole budget: %+v", got)
 				}
-			} else if !got.Priced || got.Episodes != 2 || got.Videos != 24 || got.TextCalls != 27 || got.MinMicrocredits != 754803900 || got.MaxMicrocredits != 1174139400 || got.SampleMicrocredit != 570422000 {
-				t.Fatalf("native range changed: %+v", got)
+			} else if !got.Priced || got.Episodes != 2 || got.Videos != 24 || got.TextCalls != 27 || got.MinMicrocredits != 752105880 || got.MaxMicrocredits != 1169942480 || got.SampleMicrocredit != 568923100 || got.Breakdown == nil || got.Breakdown.Text != "55.6732" || got.Breakdown.Total != "835.6732" {
+				t.Fatalf("expected 1250 input tokens for extraction, 625 per episode and 53 per prompt: %+v", got)
+			}
+			if tc.unavailableMedia {
+				unavailable, _, err := s.StudioDramaEstimate(t.Context(), platformclient.SessionContext{Host: "studio.example", Origin: "https://studio.example", Cookie: "test=unsupported"}, "user", req)
+				if err != nil || unavailable.Priced || unavailable.Videos != got.Videos || !strings.Contains(unavailable.Note, "暂不可用于") {
+					t.Fatalf("saved unsupported model lost its work count: %+v %v", unavailable, err)
+				}
+			}
+			if tc.name == "complete" {
+				session := platformclient.SessionContext{Host: "studio.example", Origin: "https://studio.example", Cookie: "test=estimate"}
+				// A direct project link can price its saved choices before the picker arrives.
+				first, _, err := s.StudioDramaEstimate(t.Context(), session, "user", req)
+				if err != nil || first.MaxMicrocredits != got.MaxMicrocredits || fullReads.Load() != 0 {
+					t.Fatalf("unexpected full catalog reads=%d or different price: %+v %v", fullReads.Load(), first, err)
+				}
+				cold, quotes := reads.Load(), previews
+				req.ChapterCount = 25
+				next, _, err := s.StudioDramaEstimate(t.Context(), session, "user", req)
+				if err != nil || !next.Priced || next.MaxMicrocredits <= first.MaxMicrocredits || reads.Load() != cold || previews != quotes || otherWrites != 0 {
+					t.Fatalf("repeated upstream reads or stale amount: %v", err)
+				}
+				// An ordinary interactive session already has the exact versions from
+				// its text domain and media delta. No general or filtered summaries.
+				session.Cookie = "test=picker"
+				s.rememberDramaTextVersions(t.Context(), session, "user", platformclient.ModelSummaryPage{CatalogRevision: "text-1", Items: []platformclient.ModelSummary{{Model: text, PriceVersion: "text-p", TextCapabilityComplete: true}}})
+				delta := platformclient.MediaPickerDelta{Revision: "media-1"}
+				for _, model := range []platformclient.Model{image, video} {
+					delta.Upsert = append(delta.Upsert, platformclient.MediaPickerItem{Submission: "workbench", ModelName: model.ModelName, ModelType: model.ModelType, Price: model.Price, CapabilityRevision: strings.Repeat("a", 64), ConnectionRevision: 7})
+				}
+				s.rememberDramaPickerVersions(t.Context(), session, "user", delta)
+				start, prior := reads.Load(), summaries.Load()
+				warm, _, err := s.StudioDramaEstimate(t.Context(), session, "user", req)
+				if err != nil || warm.MaxMicrocredits != next.MaxMicrocredits || summaries.Load() != prior || reads.Load() != start+2 || fullReads.Load() != 0 {
+					t.Fatalf("picker price mismatch: reads=%d summaries=%d err=%v", reads.Load()-start, summaries.Load()-prior, err)
+				}
+				delta.Revision = "media-2"
+				delta.Upsert[1].Price = json.RawMessage(`{"version":"price-changed"}`)
+				s.rememberDramaPickerVersions(t.Context(), session, "user", delta)
+				if bad, _, err := s.StudioDramaEstimate(t.Context(), session, "user", req); err == nil || bad.Priced {
+					t.Fatal("stale price reused after picker revision change")
+				}
+				cold, quotes = reads.Load(), previews
+				session.Cookie = "test=another"
+				if _, _, err := s.StudioDramaEstimate(t.Context(), session, "user", req); err != nil || reads.Load() == cold || previews == quotes {
+					t.Fatal("unrelated sessions shared prices", err)
+				}
 			}
 		})
 	}

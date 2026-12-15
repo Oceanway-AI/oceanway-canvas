@@ -68,7 +68,7 @@ func newStudioFixtureWithProduct(t *testing.T, base, product string) *studioFixt
 		f.mu.Lock()
 		f.requests++
 		f.mu.Unlock()
-		if f.picker != nil && r.URL.Path == "/api/platform/v1/products/studio/model-catalog/media-snapshot" {
+		if f.picker != nil && r.URL.Path == "/api/platform/v1/products/"+product+"/model-catalog/media-snapshot" {
 			f.picker(w, r)
 			return
 		}

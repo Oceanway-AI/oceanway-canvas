@@ -4,7 +4,7 @@ import { Button } from "antd";
 import { Check, ChevronLeft, ChevronRight, Copy, Flame, X } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { DRAMA_STYLE_CATEGORIES, DRAMA_STYLE_FORMS, findDramaStyle, parseDramaStyleId, styleCoverBackground } from "@/lib/drama/drama-styles";
+import { DRAMA_STYLE_CATEGORIES, DRAMA_STYLE_FORMS, findDramaStyle, parseDramaStyleId } from "@/lib/drama/drama-styles";
 
 const DETAIL_ROWS = [
     { key: "medium", label: "画面媒介" },
@@ -67,12 +67,8 @@ export function DramaStyleDetailModal({
         <AppModal open={Boolean(style)} onCancel={onClose} footer={null} title={null} closable={false} flush centered width="min(880px, calc(100vw - 48px))" rootClassName="drama-root" aria-label="风格详情">
             {style ? (
                 <div className="drama-style-detail">
-                    <div className="drama-style-detail-cover" style={{ background: styleCoverBackground(style) }}>
-                        {!style.cover ? (
-                            <span className="drama-style-detail-glyph" aria-hidden>
-                                {style.name.replace(/^3D\s*/, "").slice(0, 2)}
-                            </span>
-                        ) : null}
+                    <div className="drama-style-detail-cover">
+                        <img src={style.cover} alt={`${style.name}风格示意图`} />
                         <div className="drama-style-detail-palette" aria-label="主色">
                             {style.palette.map((color) => (
                                 <span key={color} style={{ background: color }} title={color} />
@@ -124,7 +120,7 @@ export function DramaStyleDetailModal({
                                 <dd className="is-prompt">{style.prompt}</dd>
                             </div>
                         </dl>
-                        <p className="drama-style-detail-note">生成时使用画面媒介和色彩光影。具体场景、服饰与道具以剧本和角色设定为准。{style.cover ? "" : "该风格暂无样图，左侧为主色示意。"}</p>
+                        <p className="drama-style-detail-note">图片仅示意画风。生成时使用画面媒介和色彩光影，具体场景、服饰与道具以剧本和角色设定为准。</p>
                         <footer className="drama-style-detail-foot">
                             <Button icon={<ChevronLeft className="size-4" />} disabled={!prevId} onClick={() => prevId && onNavigate(prevId)} aria-label="上一个风格" />
                             <Button icon={<ChevronRight className="size-4" />} disabled={!nextId} onClick={() => nextId && onNavigate(nextId)} aria-label="下一个风格" />

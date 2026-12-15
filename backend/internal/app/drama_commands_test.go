@@ -49,6 +49,11 @@ type dramaCommandProvider struct {
 
 func newDramaCommandTestService(t *testing.T) (*Service, *gorm.DB, platformclient.SessionContext, *dramaCommandProvider) {
 	t.Helper()
+	return newDramaCommandTestServiceForProduct(t, "studio")
+}
+
+func newDramaCommandTestServiceForProduct(t *testing.T, product string) (*Service, *gorm.DB, platformclient.SessionContext, *dramaCommandProvider) {
+	t.Helper()
 	s, db, _, _ := creationTestService(t)
 	if err := db.AutoMigrate(&model.DramaCommand{}, &model.StudioExecution{}); err != nil {
 		t.Fatal(err)
@@ -85,7 +90,7 @@ func newDramaCommandTestService(t *testing.T) (*Service, *gorm.DB, platformclien
 				var req platformclient.BindingRequest
 				_ = json.NewDecoder(r.Body).Decode(&req)
 				kind := provider.mediaKind.Load().(string)
-				binding := platformclient.Binding{BindingID: "binding-" + kind, AssetID: "result-" + kind, VersionID: "version-" + kind, TargetApp: "studio", TargetType: req.TargetType, TargetID: req.TargetID, Slot: req.Slot, State: "pending"}
+				binding := platformclient.Binding{BindingID: "binding-" + kind, AssetID: "result-" + kind, VersionID: "version-" + kind, TargetApp: product, TargetType: req.TargetType, TargetID: req.TargetID, Slot: req.Slot, State: "pending"}
 				provider.bound.Store(binding)
 				_ = json.NewEncoder(w).Encode(binding)
 				return
@@ -132,13 +137,15 @@ func newDramaCommandTestService(t *testing.T) (*Service, *gorm.DB, platformclien
 		}
 		var data any
 		switch r.URL.Path {
+		case "/api/platform/v1/account/summary":
+			data = platformclient.AccountSummary{Version: platformclient.AccountSummaryVersion, Product: product, User: platformclient.User{ID: 1, Status: 1}, Workspace: platformclient.WorkspaceContext{ID: workspace, Kind: "personal", Status: "active", ActorUserID: 1, Actions: []string{"workspace:read"}}}
 		case "/api/platform/v1/me/workspace-selection":
 			data = platformclient.WorkspaceSelection{ActorUserID: 1, State: "unset"}
 		case "/api/platform/v1/me/workspaces":
 			data = platformclient.WorkspacePage{PersonalWorkspaceID: workspace}
 		case "/api/platform/v1/workspaces/" + workspace + "/context":
 			data = platformclient.WorkspaceContext{ID: workspace, Kind: "personal", Status: "active", ActorUserID: 1, Actions: []string{"workspace:read"}}
-		case "/api/platform/v1/products/studio/media/price-preview":
+		case "/api/platform/v1/products/" + product + "/media/price-preview":
 			var req platformclient.MediaPriceEstimateRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				t.Error(err)
@@ -153,7 +160,7 @@ func newDramaCommandTestService(t *testing.T) (*Service, *gorm.DB, platformclien
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				t.Errorf("decode original admission: %v", err)
 			}
-			_ = json.NewEncoder(w).Encode(platformclient.ExecutionAuthorization{AuthorizationID: "exb_" + strings.Repeat("a", 48), Product: "studio", TaskReference: req.Task, RunBudgetID: "budget-original", ExpiresAt: time.Now().Add(time.Hour).Unix()})
+			_ = json.NewEncoder(w).Encode(platformclient.ExecutionAuthorization{AuthorizationID: "exb_" + strings.Repeat("a", 48), Product: product, TaskReference: req.Task, RunBudgetID: "budget-original", ExpiresAt: time.Now().Add(time.Hour).Unix()})
 			return
 		case "/internal/relay/run-budget":
 			value := provider.budget.Load()
@@ -198,7 +205,7 @@ func newDramaCommandTestService(t *testing.T) (*Service, *gorm.DB, platformclien
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})
 	}))
 	t.Cleanup(server.Close)
-	env := map[string]string{"STUDIO_PLATFORM_ORIGIN": server.URL, "STUDIO_PLATFORM_PRODUCT_KEY": "fixture-only", "STUDIO_PUBLIC_ORIGIN": "https://studio.example.test", "STUDIO_PLATFORM_SESSION_HOSTS": "studio.example.test", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://studio.example.test"}
+	env := map[string]string{"STUDIO_PLATFORM_PRODUCT": product, "STUDIO_PLATFORM_ORIGIN": server.URL, "STUDIO_PLATFORM_PRODUCT_KEY": "fixture-only", "STUDIO_PUBLIC_ORIGIN": "https://studio.example.test", "STUDIO_PLATFORM_SESSION_HOSTS": "studio.example.test", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://studio.example.test"}
 	gateway, err := platformintegration.NewGatewayFromEnv(func(key string) string { return env[key] })
 	if err != nil {
 		t.Fatal(err)

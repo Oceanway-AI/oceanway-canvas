@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 
 	"github.com/gin-gonic/gin"
 )
@@ -125,6 +126,36 @@ func TestStudioNativeDraftMaterialsAndPresets(t *testing.T) {
 	}
 }
 
+func TestStudioDramaRemainingQuoteRoute(t *testing.T) {
+	t.Setenv("STUDIO_NATIVE_WORKSPACE_DRAFTS", "true")
+	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "false")
+	f := newStudioFixture(t)
+	studioWorkspaceFixture(f, "unset")
+	const alice = "platform_session=alice"
+	draft := f.request(t, "POST", "/api/dramas", alice, `{"name":"估价","commandId":"quote-draft","sourceFormat":"script","start":false,"chapters":[{"text":"合成文本"}]}`, 200)
+	var created struct {
+		Data struct{ Project struct{ ID string } }
+	}
+	if err := json.Unmarshal(draft.Body.Bytes(), &created); err != nil || created.Data.Project.ID == "" {
+		t.Fatalf("create draft: %v", err)
+	}
+	path := "/api/dramas/" + created.Data.Project.ID + "/remaining-estimate"
+	f.request(t, "POST", path, alice, "{}", http.StatusBadRequest)
+	f.request(t, "POST", path, "platform_session=bob", `{"version":"obsolete"}`, http.StatusNotFound)
+	r := httptest.NewRequest("POST", "https://studio.example.test"+path, strings.NewReader(`{"version":"obsolete"}`))
+	r.Header.Set("Cookie", alice)
+	r.Header.Set("Origin", "https://studio.example.test")
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Studio-Identity-Version", "platform-id-v1")
+	r.Header.Set("X-Studio-Actor-ID", "101")
+	r.Header.Set(dramaEditorContractHeader, "1")
+	w := httptest.NewRecorder()
+	f.router.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || w.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("stale quote: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestStudioDramaFreeEditingDoesNotDispatch(t *testing.T) {
 	t.Setenv("STUDIO_NATIVE_WORKSPACE_DRAFTS", "true")
 	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "false")
@@ -194,8 +225,10 @@ func TestStudioDramaFreeEditingDoesNotDispatch(t *testing.T) {
 	}
 	castEdit["commandId"], castEdit["previewId"] = "free-edit-cast-name", checked.Data.PreviewID
 	request("PATCH", base+"/cast/"+cast.ID, castEdit, 200)
-	if err := f.db.First(&cast, "id = ?", cast.ID).Error; err != nil || cast.Name != "新角色名" || cast.ImageStatus != model.DramaMediaDraft {
-		t.Fatalf("cast edit not persisted as a draft: %+v %v", cast, err)
+	// The name lives on the native asset. Read the same projection as a reopened project.
+	savedCast, err := repository.NewStudio(f.db).DramaCast(projectID, cast.ID)
+	if err != nil || savedCast.AssetID == "" || savedCast.AssetID != cast.AssetID || savedCast.Name != "新角色名" || savedCast.ImageStatus != model.DramaMediaDraft {
+		t.Fatalf("cast edit not persisted as a draft: %+v %v", savedCast, err)
 	}
 	var chapter model.ProjectUnit
 	if err := f.db.Where("project_id = ? AND kind = ?", projectID, model.ProjectUnitKindChapter).First(&chapter).Error; err != nil {

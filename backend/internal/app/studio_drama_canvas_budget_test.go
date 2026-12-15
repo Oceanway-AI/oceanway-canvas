@@ -32,7 +32,7 @@ func dramaCanvasMediaModel(t *testing.T, kind string) platformclient.Model {
 
 func prepareDramaCanvas(t *testing.T) promptCandidateFixture {
 	t.Helper()
-	f := newPromptCandidateFixture(t, model.DramaStatusWaiting)
+	f := newPromptCandidateFixtureForProduct(t, model.DramaStatusWaiting, model.ProjectHomeDrama)
 	f.provider.catalog.Store(dramaCanvasTextCatalog)
 	if err := f.db.Create(&model.CanvasProject{ID: "refine-canvas", UserID: "1", ProjectID: f.project, Revision: 1, PayloadJSON: `{"nodes":[],"connections":[]}`}).Error; err != nil {
 		t.Fatal(err)
@@ -326,6 +326,18 @@ func TestStudioDramaCanvasAgentManagedMediaSharesRoot(t *testing.T) {
 
 func assertDramaCanvasMediaResult(t *testing.T, f promptCandidateFixture, task *model.Task, kind string) {
 	t.Helper()
+	if kind == "video" {
+		stored, err := f.s.repo.DramaTakeTasks("1", []string{task.ID}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if images := dramaTakeImages(stored[task.ID].InputJSON); images == nil || len(*images) != 0 {
+			t.Fatal("text-only video lost its explicit empty image snapshot")
+		}
+		if strings.Contains(task.InputJSON, "referenceImages") {
+			t.Fatal("raw input leaked into the public task response")
+		}
+	}
 	asset := platformclient.Asset{AssetID: "result-" + kind, Version: platformclient.AssetVersion{VersionID: "version-" + kind}}
 	id := studioMaterialResourceID("1", asset)
 	resource, err := f.s.StudioResource(t.Context(), "1", id)

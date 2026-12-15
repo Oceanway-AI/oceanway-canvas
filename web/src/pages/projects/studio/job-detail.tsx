@@ -11,6 +11,9 @@ import { getDramaJob, type DramaJob, type DramaJobAttempt, type DramaJobTask } f
 
 import { MediaThumb, useResourceMediaUrl } from "../drama-shared";
 import { dramaFundsState, dramaSettledPoints } from "@/lib/drama/funds-display";
+import { useUserStore } from "@/stores/use-user-store";
+import { jobCharge, jobLocationLabel, jobStatus } from "./job-presentation";
+import { dramaFeedback } from "./command-feedback";
 
 const FAILURE_STAGE_LABEL: Record<string, string> = {
     submission: "提交模型请求",
@@ -41,7 +44,10 @@ export const JOB_KIND_LABEL: Record<DramaJob["kind"], string> = {
 
 export const JOB_STATUS_LABEL: Record<string, string> = {
     queued: "排队中",
-    running: "生成中",
+    dependency: "等待依赖",
+    held: "未放行",
+    submitted: "已提交",
+    running: "执行中",
     succeeded: "已完成",
     failed: "失败",
     canceled: "已取消",
@@ -121,16 +127,26 @@ const PARAM_LABEL: Record<string, string> = {
     videoGenerateAudio: "同步生成声音",
 };
 
-export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectId: string; job?: DramaJob; onClose: () => void; onLocate: (job: DramaJob) => void }) {
+export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectId: string; job?: DramaJob; onClose: () => void; onLocate?: (job: DramaJob) => void }) {
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
     const query = useQuery({
         queryKey: dramaKeys.resource(projectId, "job", job?.id),
         queryFn: ({ signal }) => getDramaJob(projectId, job!.id, signal),
         enabled: Boolean(job),
-        refetchInterval: (state) => (state.state.data?.job.status === "running" || state.state.data?.job.status === "queued" ? 3_000 : false),
+        refetchInterval: ({ state: { data } }) => {
+            if (!data) return false;
+            const status = jobStatus(data.job);
+            if (status === "held" || status === "dependency") return 12_000;
+            return data.job.status === "running" || status === "queued" ? 3_000 : false;
+        },
     });
     const detail = query.data;
     const current = detail?.job || job;
-    const status = current?.cancelable ? "queued" : current?.status;
+    const status = current && jobStatus(current);
+    const location = current && jobLocationLabel(current);
+    const resultFailed = status === "failed" && detail?.attempts[0]?.task?.status === "succeeded";
+    const failure = status === "failed" && dramaFeedback(new Error(current?.error || detail?.attempts[0]?.error), "未收到具体失败原因，请核对下方调用记录。");
+    const waiting = current && (current.status === "queued" || status === "submitted") ? current.wait || current.taskStage : undefined;
     return (
         <AppModal open={Boolean(job)} onCancel={onClose} footer={null} width={760} flush title={null} centered>
             {current && status ? (
@@ -147,7 +163,7 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                                 {detail?.target ? ` · ${detail.target}` : ""}
                             </p>
                         </div>
-                        {current.episodeId ? (
+                        {location && onLocate ? (
                             <Button
                                 size="small"
                                 icon={<Crosshair className="size-3.5" />}
@@ -156,7 +172,7 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                                     onClose();
                                 }}
                             >
-                                定位到镜头
+                                {location}
                             </Button>
                         ) : null}
                     </header>
@@ -181,11 +197,22 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                             <dd>{detail ? detail.attempts.length : "—"}</dd>
                         </div>
                         <div>
-                            <dt>实际结算</dt>
-                            <dd>{dramaSettledPoints(current.settledPoints, current.fundsState)}</dd>
+                            <dt>本次费用</dt>
+                            <dd>{jobCharge(current, platformIdentity)}</dd>
                         </div>
                     </dl>
                     <div className="drama-jobd-body thin-scrollbar">
+                        {failure && (
+                            <div className="drama-jobd-error">
+                                <AlertCircle className="size-4 shrink-0" />
+                                <p>
+                                    <strong>{resultFailed ? (current.kind === "segment_video" ? "视频已生成，后处理失败" : "模型调用已完成，结果处理失败") : "任务失败"}</strong>
+                                    <br />
+                                    {failure}
+                                </p>
+                            </div>
+                        )}
+                        {waiting && <p className="text-sm">{waiting}</p>}
                         {query.isError ? (
                             <div className="drama-jobd-empty" role="alert">
                                 调用记录读取失败，已显示的内容可能不是最新。
@@ -195,7 +222,7 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                             </div>
                         ) : null}
                         {query.isLoading ? <DramaContentSkeleton kind="tasks" /> : null}
-                        {detail && !detail.attempts.length ? <div className="drama-jobd-empty">{status === "queued" ? "还没有提交过请求，正在排队。" : "没有请求记录。"}</div> : null}
+                        {detail && !detail.attempts.length && !waiting ? <div className="drama-jobd-empty">{current.unattempted ? "尚未发起调用" : "没有请求记录。"}</div> : null}
                         {detail?.attempts.map((attempt, index) => (
                             <AttemptCard key={`${attempt.taskId || "rejected"}-${attempt.at}`} attempt={attempt} index={detail.attempts.length - index} latest={index === 0} />
                         ))}
@@ -220,7 +247,7 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
                 <span className="drama-jobd-attempt-index">第 {index} 次</span>
                 <JobStatusIcon status={attempt.status} />
                 <strong>{JOB_STATUS_LABEL[attempt.status] || attempt.status}</strong>
-                {task && attempt.status !== "succeeded" ? <span className="drama-jobd-muted">{formatDramaTaskActivity(task)}</span> : null}
+                {task && (attempt.status === "running" || attempt.status === "queued") ? <span className="drama-jobd-muted">{formatDramaTaskActivity(task)}</span> : null}
                 <span className="ml-auto drama-jobd-muted">
                     {formatJobTime(task?.createdAt || attempt.at)}
                     {elapsed(task?.startedAt, task?.completedAt) ? ` · ${elapsed(task?.startedAt, task?.completedAt)}` : ""}
@@ -272,23 +299,15 @@ function AttemptCard({ attempt, index, latest }: { attempt: DramaJobAttempt; ind
                 </div>
             ) : null}
             {task?.prompt ? (
-                <details className="drama-disclosure">
-                    <summary>
+                <section className="min-w-0">
+                    <h4 className="flex items-center gap-2 p-3 text-sm">
                         提示词<span className="drama-jobd-muted">{task.prompt.length} 字</span>
-                        <Button
-                            size="small"
-                            type="text"
-                            className="!ml-auto"
-                            icon={<Copy className="size-3.5" />}
-                            aria-label="复制提示词"
-                            onClick={(event) => {
-                                event.preventDefault();
-                                copy(task.prompt);
-                            }}
-                        />
-                    </summary>
-                    <pre className="drama-jobd-pre thin-scrollbar">{task.prompt}</pre>
-                </details>
+                        <Button size="small" type="text" className="!ml-auto" icon={<Copy className="size-3.5" />} aria-label="复制提示词" onClick={() => copy(task.prompt)} />
+                    </h4>
+                    <pre tabIndex={0} className="drama-jobd-pre thin-scrollbar">
+                        {task.prompt}
+                    </pre>
+                </section>
             ) : null}
             {task ? <AttemptResult task={task} /> : null}
         </article>
@@ -299,12 +318,14 @@ function AttemptResult({ task }: { task: DramaJobTask }) {
     const ids = task.resourceIds || [];
     if (task.resultText) {
         return (
-            <details className="drama-disclosure">
-                <summary>
+            <section className="min-w-0">
+                <h4 className="flex items-center gap-2 p-3 text-sm">
                     返回结果<span className="drama-jobd-muted">{task.resultText.length} 字</span>
-                </summary>
-                <pre className="drama-jobd-pre thin-scrollbar">{task.resultText}</pre>
-            </details>
+                </h4>
+                <pre tabIndex={0} className="drama-jobd-pre thin-scrollbar">
+                    {task.resultText}
+                </pre>
+            </section>
         );
     }
     if (!ids.length) return task.mediaStage ? <p className="drama-jobd-muted">结果保存阶段：{task.mediaStage}</p> : null;

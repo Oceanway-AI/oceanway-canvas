@@ -379,7 +379,7 @@ func cloudAgentAllToolSchemas() []map[string]any {
 	}, "snapshotHash", "storyboardNodeId")
 	add("canvas_preflight", "批量生成前只读体检，参数同 generate_media_batch：检查节点能否提交、提示词、参考就绪与 @标签；带模型时再做无扣费准入，核对能力、报价和剩余预算。返回失败/警告数与逐条问题。", batchProperties(), "mode", "items")
 	// 短剧工具只在画布关联了短剧作品时出现（RequiresDrama），放在最后，不改变普通画布的工具前缀。
-	add("drama_get_context", "读取本轮固定作品及当前选区，无需先打开画布。返回当前版本、制作阶段、原预算、资产、分集与提示词。只读；普通提问只读取，不启动制作。传 episodeId 或 episodeNumber 可读取同一作品指定集。", map[string]any{
+	add("drama_get_context", "读取本轮固定作品及当前选区，无需先打开画布。返回当前版本、制作阶段、原预算、资产、分集与提示词。videoInput.referencePlan 是段附图预演，sent=true 才附图，其他仅文字。编辑编号和实际发送顺序分开。待就绪的尾帧已预留一个位置。只读；普通提问只读取，不启动制作。传 episodeId 或 episodeNumber 可读取同一作品指定集。", map[string]any{
 		"episodeId":     str("可选：集 ID"),
 		"episodeNumber": map[string]any{"type": "integer", "minimum": 1, "description": "可选：第几集"},
 		"chapterId":     str("可选：读取当前作品某章完整原文和修订，章 ID 取自 chapters"),
@@ -392,7 +392,7 @@ func cloudAgentAllToolSchemas() []map[string]any {
 		"expectedProductionRevision": map[string]any{"type": "integer", "minimum": 0},
 		"expectedEpisodes":           map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"id": str("集 ID"), "revision": map[string]any{"type": "integer", "minimum": 0}}, "required": []string{"id", "revision"}}},
 	}, "action", "expectedProductionRevision", "episodeIds", "expectedEpisodes")
-	add("drama_edit", "保存本轮作品的文字与属性，直接同步制作页和画布，不产生模型任务。先读取当前版本。kind=cast 的 patch 可含 expectedRevision/name/appearance/description；episode 可含 expectedRevision/title；chapter 可含 expectedRevision/text；segment 需 episodeId/index，patch 含 expectedRevision/expectedSegmentId/videoPromptOverride；shot 的 patch 含 expectedEpisodeRevision/expectedSegmentRevision/expectedSegmentId 及 action/dialogue/speaker/imagePrompt/videoPrompt/camera/shotSize/durationSeconds。不得借此重生成或替换媒体。", map[string]any{
+	add("drama_edit", "保存本轮作品的文字与属性，直接同步制作页和画布，不产生模型任务。先读取当前版本。kind=cast 的 patch 可含 expectedRevision/name/appearance/description；episode 可含 expectedRevision/title；chapter 可含 expectedRevision/text；segment 需 episodeId/index，patch 必含 expectedRevision/expectedSegmentId。改稿用 videoPromptOverride。调整附图时按 referencePlan 使用完整有序的 referenceCastIds，保留造型 ID，附加图片 referenceImages 使用原 resourceId、name、从 1 开始的 position。恢复自动取图用 autoReferences=true，不能超过模型限额或删除未要求移除的关联；shot 的 patch 含 expectedEpisodeRevision/expectedSegmentRevision/expectedSegmentId 及 action/dialogue/speaker/imagePrompt/videoPrompt/camera/shotSize/durationSeconds。不得借此重生成或替换媒体。", map[string]any{
 		"kind": map[string]any{"type": "string", "enum": []string{"cast", "episode", "chapter", "segment", "shot"}},
 		"id":   str("目标对象 ID"), "episodeId": str("片段所属集"), "index": map[string]any{"type": "integer", "minimum": 0},
 		"patch": map[string]any{"type": "object", "additionalProperties": true},

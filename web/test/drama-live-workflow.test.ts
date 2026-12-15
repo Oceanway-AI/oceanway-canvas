@@ -3,6 +3,7 @@ import { canAdoptCanvasMedia, dramaReferenceMap } from "@/lib/canvas/drama-refer
 import { arrangeDramaSegment, encloseDramaSegment } from "@/lib/canvas/drama-segment-layout";
 import { mergeDramaConnections } from "@/lib/canvas/drama-live-binding";
 import { segmentLookPatch } from "@/lib/drama/segment-looks";
+import { prioritizeReference, referenceSummary, removeReference } from "@/lib/drama/reference-plan";
 import { segmentTailWait } from "@/lib/drama/drama-format";
 import { canonicalize } from "json-canonicalize";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
@@ -83,6 +84,43 @@ test("production sections preserve bindings, manual nodes, versions and refresh 
     expect(dramaCanvasAgentContext("film", nodes, [script.id])).toMatchObject({ episodeId: "ep", segmentId: "seg" });
 });
 
+test("capacity changes move only generated input links, preserving existing assets and user wiring", () => {
+    const base = detail.segments[0];
+    const extra = { castId: "", resourceId: "upload", name: "手绘场景", kind: "image" as const, label: "参考图2", sent: false };
+    const planned = { ...base, request: { ...base.request, operation: "reference_to_video" as const, references: [base.request.references[0], extra], firstFramePending: true, tailFrameAsReference: true, modelMaxImages: 2, referenceCapacity: 1 } };
+    const data = { ...detail, segments: [planned] };
+    const input = { projectId: "film", details: [data], cast: [cast], settings, media };
+    const first = reconcileDramaCanvas({ ...input, nodes: [] });
+    const before = dramaReferenceMap("film", first.nodes, input.cast, [data]);
+    const photo = [...before.references.values()].find((r) => r.reference?.resourceId === extra.resourceId)!;
+    const hero = [...before.references.values()].find((r) => r.reference?.castId === cast.id)!;
+    expect(first.connections.some((edge) => edge.fromNodeId === photo.node.id)).toBe(false);
+    const manual = { ...first.connections.find((edge) => edge.fromNodeId === hero.node.id)!, id: "hand-wired" };
+    const current = [...first.connections, manual];
+    expect(prioritizeReference(planned, hero.reference!)).toMatchObject({ referenceCastIds: ["hero"], referenceImages: [{ name: "手绘场景", resourceId: "upload", position: 1 }] });
+    const mixed = { ...planned, referenceMode: "custom" as const, request: { ...planned.request, references: [hero.reference!, extra, { ...hero.reference!, castId: "other" }] } };
+    expect(removeReference(mixed, { ...hero.reference! })).toEqual({ referenceCastIds: ["other"], referenceImages: [{ name: "手绘场景", resourceId: "upload", position: 1 }] });
+    const updated = {
+        ...planned,
+        referenceMode: "custom" as const,
+        request: {
+            ...planned.request,
+            firstFramePending: false,
+            firstFrameResourceId: "tail",
+            references: [
+                { ...extra, sent: true, label: "参考图1" },
+                { ...planned.request.references[0], sent: false, label: "参考图2" },
+            ],
+        },
+    };
+    expect(referenceSummary(updated.request).summary).toBe("图片位 2/2 · 附图 2 · 含尾帧 1 · 仅文字 1");
+    const changed = reconcileDramaCanvas({ ...input, nodes: first.nodes, connections: current, details: [{ ...data, segments: [updated] }] });
+    const merged = mergeDramaConnections(current, changed);
+    expect(merged).toContain(manual);
+    expect(merged.some((edge) => edge.fromNodeId === photo.node.id)).toBe(true);
+    expect(merged.filter((edge) => edge.fromNodeId === hero.node.id)).toEqual([manual]);
+    expect(changed.nodes.find((node) => node.id === photo.node.id)?.position).toEqual(photo.node.position);
+});
 test("segment look replacement keeps manual edges, selected scope and only current generated inputs", () => {
     const look = { ...cast, id: "evening", parentId: cast.id, lookName: "晚装", imageResourceId: "evening-image" };
     const missing = { ...cast, id: "bag", kind: "prop" as const, imageResourceId: undefined, imageStatus: "failed" as const };
@@ -361,5 +399,7 @@ test("one next action follows assets, prompts, videos and export without approva
     row.nextAction.action = "release_media";
     expect(dramaProductionStep(row).label).toBe("生成本集视频");
     row.nextAction.action = "edit_final";
-    expect(dramaProductionStep(row).label).toBe("整理与导出");
+    expect(dramaProductionStep(row).label).toBe("剪辑与导出");
+    expect(dramaProductionStep({ ...row, finalResourceId: "ready", finalStale: false }).label).toBe("查看成片");
+    expect(dramaProductionStep({ ...row, finalResourceId: "ready", finalStale: true }).label).toBe("剪辑与导出");
 });

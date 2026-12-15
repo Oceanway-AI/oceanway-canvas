@@ -82,6 +82,20 @@ func TestDramaEpisodeAssetsReadyRequiresWholeEpisode(t *testing.T) {
 	}
 }
 
+func TestDramaEpisodeQueueKeepsReadyCastIdentities(t *testing.T) {
+	cast := model.DramaCast{ID: "look", ParentID: "base", ImageStatus: model.DramaMediaReady, ImageResourceID: "image"}
+	state, err := dramaEpisodeAssets(nil, nil, func(id string) (model.DramaCast, bool) {
+		return cast, id == cast.ID
+	}, nil, `["look","other","look"]`)
+	if err != nil || state.ReadyCount != 1 || len(state.Missing) != 1 {
+		t.Fatalf("unexpected asset state: %+v %v", state, err)
+	}
+	data, err := json.Marshal(state)
+	if err != nil || !strings.Contains(string(data), `"castIds":["look","other"]`) {
+		t.Fatalf("expected both ready and missing identities, once per look: %s %v", data, err)
+	}
+}
+
 func TestDramaEpisodeAssetsMalformedReferencesFailClosed(t *testing.T) {
 	lookup := func(string) (model.DramaCast, bool) { return model.DramaCast{}, false }
 	for _, raw := range []string{`[`, `null`, `[1]`, `[""]`} {

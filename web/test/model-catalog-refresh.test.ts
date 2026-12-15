@@ -44,7 +44,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         storage.delete(key);
     };
     const { apiClient } = await import("@/services/api/request");
-    const { refreshSystemChannels, applyUserSession, ensurePlatformModelDetail, loadRemainingModelCatalog } = await import("@/lib/user-session");
+    const { refreshFeatureAvailability, refreshSystemChannels, applyUserSession, ensurePlatformModelDetail, loadRemainingModelCatalog } = await import("@/lib/user-session");
     const { useConfigStore, createModelChannel, normalizeConfigSnapshot, CONFIG_STORE_KEY } = await import("@/stores/use-config-store");
     const { useUserStore } = await import("@/stores/use-user-store");
     const { useModelCatalogStore } = await import("@/stores/use-model-catalog-store");
@@ -171,6 +171,19 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         };
     };
 
+    test("switching routes shares only an in-flight feature check", async () => {
+        const features = useUserStore.getState().features;
+        apiClient.defaults.adapter = async (config) => {
+            expect(config.url).toBe("/features");
+            requests++;
+            return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data: { features } } };
+        };
+        await Promise.all([refreshFeatureAvailability(), refreshFeatureAvailability()]);
+        expect(requests).toBe(1);
+        await refreshFeatureAvailability();
+        expect(requests).toBe(2);
+    });
+
     test("creation preferences finish synchronous initial hydration", () => {
         expect(useCreationPreferencesStore.persist.hasHydrated()).toBe(true);
         expect(useCreationPreferencesStore.getState().hydrated).toBe(true);
@@ -272,6 +285,8 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
         loadCatalog = async (cursor) => (cursor === "video" ? third.promise : cursor === "image" ? second.promise : { ...textCatalog("text-first"), hasMore: true, nextCursor: "image" });
         await refreshSystemChannels();
         const loading = loadRemainingModelCatalog();
+        // Entering the workspace while the second page loads must not restart pagination.
+        const mounted = refreshSystemChannels({ reusePagination: true });
         function Picker() {
             const config = useConfigStore((state) => state.config);
             return createElement(ModelPicker, { config, capability: "video", onChange: () => {} });
@@ -290,7 +305,7 @@ if (process.env.MODEL_CATALOG_REFRESH_CHILD !== "1") {
                 Object.assign(image.channels[0].models[0].platform, { model_type: "image" });
                 second.resolve({ ...image, hasMore: true, nextCursor: "video" });
                 third.resolve(mediaCatalog("video-last"));
-                await loading;
+                await Promise.all([loading, mounted]);
             });
             expect(modelNames()).toEqual(["text-first", "image-later", "video-last", "custom-text"]);
             expect(useModelCatalogStore.getState().hasMore).toBe(false);

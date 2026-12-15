@@ -344,6 +344,13 @@ func (s *Service) recoverUnknownDramaRetry(repo *repository.Repository, owner st
 
 func (s *Service) inspectOriginalDramaRetry(repo *repository.Repository, owner string, job *model.DramaJob) (*model.Task, string, error) {
 	if job.TaskID == "" {
+		if job.Kind == model.DramaJobSegmentVideo {
+			var attempts []DramaJobAttempt
+			_ = json.Unmarshal([]byte(job.AttemptsJSON), &attempts)
+			if slices.ContainsFunc(attempts, func(attempt DramaJobAttempt) bool { return attempt.Status == string(model.TaskStatusSucceeded) }) {
+				return nil, "", NewAppError(409, "原视频已生成，原任务标识缺失，请先核对结果，不能重复生成")
+			}
+		}
 		return nil, "regenerate", nil
 	}
 	task, err := repo.Task(job.TaskID)

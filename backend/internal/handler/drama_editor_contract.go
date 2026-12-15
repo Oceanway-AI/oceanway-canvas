@@ -65,7 +65,7 @@ func validateDramaEditorContract(c *gin.Context) error {
 	if c.Request.Method == http.MethodPatch && (strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId/segments/:index") || strings.HasSuffix(path, "/dramas/:id/shots/:shotId") || strings.HasSuffix(path, "/dramas/:id/chapters/:chapterId") || strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId")) {
 		return nil
 	}
-	if c.Request.Method == http.MethodPost && (strings.HasSuffix(path, "/dramas/:id/actions/preview") || strings.HasSuffix(path, "/dramas/:id/cast/:castId/regenerate") || strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId/segments/generate")) {
+	if c.Request.Method == http.MethodPost && (strings.HasSuffix(path, "/dramas/:id/actions/preview") || strings.HasSuffix(path, "/dramas/:id/remaining-estimate") || strings.HasSuffix(path, "/dramas/:id/cast/:castId/regenerate") || strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId/segments/generate")) {
 		return nil
 	}
 	if c.Request.Method == http.MethodPost && (strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId/segments/prompts") || strings.HasSuffix(path, "/dramas/:id/episodes/:episodeId/rewrite")) {

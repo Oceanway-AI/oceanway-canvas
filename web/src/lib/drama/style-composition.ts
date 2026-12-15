@@ -1,3 +1,4 @@
+import { appURL } from "@/lib/app-path";
 import type { DramaStyle, DramaStyleCategory } from "./drama-styles";
 
 export type DramaStyleFormId = "2d" | "3d" | "realistic" | "semi-realistic";
@@ -6,6 +7,7 @@ export type DramaStyleComposition = { formId: DramaStyleFormId; themeId: DramaSt
 
 type StyleForm = {
     id: DramaStyleFormId;
+    cover: string;
     name: string;
     description: string;
     category: DramaStyleCategory;
@@ -22,10 +24,14 @@ type StyleTheme = {
     palette: DramaStyle["palette"];
 };
 
-// 表现形式不携带题材；题材不指定渲染媒介。换一轴时重新组合，不能叠加旧预设的 prompt。
+export const styleSample = (name: string) => appURL(`/short-drama-styles/${name}.jpg`);
+
+// 表现形式和题材独立选择，切换时重新组合，避免叠加旧预设的 prompt。
+
 export const DRAMA_STYLE_FORMS: readonly StyleForm[] = [
     {
         id: "2d",
+        cover: styleSample("chinese-2d"),
         name: "2D 动画",
         description: "清晰线稿、平面上色",
         category: "2d",
@@ -34,6 +40,7 @@ export const DRAMA_STYLE_FORMS: readonly StyleForm[] = [
     },
     {
         id: "3d",
+        cover: styleSample("three-d-cartoon"),
         name: "3D 动画",
         description: "立体建模、材质光照",
         category: "3d",
@@ -42,6 +49,7 @@ export const DRAMA_STYLE_FORMS: readonly StyleForm[] = [
     },
     {
         id: "realistic",
+        cover: styleSample("urban-live-action"),
         name: "写实",
         description: "真人质感、自然细节",
         category: "live",
@@ -50,6 +58,7 @@ export const DRAMA_STYLE_FORMS: readonly StyleForm[] = [
     },
     {
         id: "semi-realistic",
+        cover: styleSample("painterly-epic"),
         name: "半写实",
         description: "真实比例、绘画塑形",
         category: "art",
@@ -202,6 +211,7 @@ for (const form of DRAMA_STYLE_FORMS) {
             id,
             name: `${form.name} · ${theme.name}`,
             category: form.category,
+            cover: form.cover,
             tags: [form.name, theme.name],
             description: `${form.description}；${theme.description}`,
             palette: theme.palette,

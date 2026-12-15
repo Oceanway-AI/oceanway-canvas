@@ -121,8 +121,8 @@ func TestDramaSelectedCastKeepsPausedWorkAndOldMedia(t *testing.T) {
 func TestDramaLocalEditNextActionIsNotFailedRetry(t *testing.T) {
 	summary := DramaSummary{Production: DramaProductionView{Status: model.DramaStatusWaiting, PauseReason: dramaLocalEditPauseReason}}
 	action := dramaNextAction(summary)
-	if action.Action != DramaNextActionResume || !action.RequiresConfirmation || action.RecoverableCount != 0 {
-		t.Fatalf("local edit must not be a failed retry: %+v", action)
+	if action.Action != DramaNextActionWait || action.RequiresConfirmation || action.RecoverableCount != 0 {
+		t.Fatalf("manual editing must not require project resume, confirmation or retry: %+v", action)
 	}
 	summary.JobCounts = map[string]int64{model.DramaJobQueued: 1}
 	if action := dramaNextAction(summary); action.Action != DramaNextActionWait {
@@ -142,15 +142,21 @@ func TestDramaCompletedEditWaitsForNewFinalWithoutResuming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, episode := range summary.Episodes {
-		saveTestDramaFinal(t, svc, fake, projectID, episode)
-	}
-	runDramaTicks(t, svc, projectID, 2)
-	p := mustDramaProduction(t, svc, projectID)
-	if p.Status != model.DramaStatusCompleted {
-		t.Fatalf("fixture not completed: %+v", p)
+	if len(summary.Episodes) < 2 || summary.Production.Status != model.DramaStatusWaiting {
+		t.Fatalf("expected automatic production to wait for local finals, got %d episodes in %s", len(summary.Episodes), summary.Production.Status)
 	}
 	before := len(fake.requests)
+	for i, episode := range summary.Episodes {
+		saveTestDramaFinal(t, svc, fake, projectID, episode)
+		if i < len(summary.Episodes)-1 && mustDramaProduction(t, svc, projectID).Status != model.DramaStatusWaiting {
+			t.Fatal("saving a partial set of finals must not complete or resume production")
+		}
+	}
+	p := mustDramaProduction(t, svc, projectID)
+	if p.Status != model.DramaStatusCompleted || p.Stage != model.DramaStageDone || len(fake.requests) != before {
+		t.Fatalf("final save must complete without dispatch: status=%s stage=%s", p.Status, p.Stage)
+	}
+	runDramaTicks(t, svc, projectID, 2)
 	if err := svc.reopenDrama(p); err != nil {
 		t.Fatal(err)
 	}

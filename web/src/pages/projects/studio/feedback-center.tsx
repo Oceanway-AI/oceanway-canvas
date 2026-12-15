@@ -4,12 +4,17 @@ import type { MessageInstance, ArgsProps } from "antd/es/message/interface";
 import { create } from "zustand";
 import { useUserStore } from "@/stores/use-user-store";
 
-type Entry = { key: string | number; content: ReactNode; type: ArgsProps["type"] };
+type Entry = { key: string | number; content: ReactNode };
 const EMPTY: Entry[] = [];
-const useFeedback = create<{ scopes: Record<string, Entry[]>; record: (scope: string, entry: Entry) => void; clear: (scope: string) => void }>((set) => ({
+const useFeedback = create<{ scopes: Record<string, Entry[]>; record: (scope: string, entry: Entry) => void; clear: (scope: string, key: Entry["key"]) => void }>((set) => ({
     scopes: {},
     record: (scope, entry) => set(({ scopes }) => ({ scopes: { ...scopes, [scope]: [entry, ...(scopes[scope] || []).filter((item) => item.key !== entry.key)].slice(0, 20) } })),
-    clear: (scope) => set(({ scopes }) => ({ scopes: { ...scopes, [scope]: [] } })),
+    clear: (scope, key) =>
+        set((state) => {
+            const entries = state.scopes[scope];
+            if (!entries?.some((item) => item.key === key)) return state;
+            return { scopes: { ...state.scopes, [scope]: entries.filter((item) => item.key !== key) } };
+        }),
 }));
 const FeedbackContext = createContext<{ scope: string; message: MessageInstance } | null>(null);
 
@@ -20,8 +25,10 @@ export function DramaFeedbackProvider({ children, scope = "" }: { children: Reac
     const scoped = `${identity}:${scope}`;
     const message = useMemo(() => {
         const open: MessageInstance["open"] = (config) => {
-            if (config.type === "error" || config.type === "warning") {
-                useFeedback.getState().record(scoped, { key: config.key ?? (typeof config.content === "string" ? config.content : Date.now()), content: config.content, type: config.type });
+            // 只有能按对象和操作追踪恢复的提示才计入需处理。普通校验与服务端业务问题不再重复留存。
+            if (config.key != null) {
+                if (config.type === "error" || config.type === "warning") useFeedback.getState().record(scoped, { key: config.key, content: config.content });
+                if (config.type === "success") useFeedback.getState().clear(scoped, config.key);
             }
             return app.message.open(config);
         };
@@ -53,16 +60,13 @@ export function DramaFeedbackIssues() {
     if (!feedback || !entries.length) return null;
     return (
         <section className="drama-task-feedback" aria-label="操作提示">
-            <div className="flex items-center justify-between gap-3">
-                <strong>操作提示</strong>
-                <Button size="small" type="text" onClick={() => useFeedback.getState().clear(feedback.scope)}>
-                    清除提示
-                </Button>
-            </div>
-            <p>以下操作需要检查；制作任务的执行状态见底部队列。</p>
+            <strong>操作提示</strong>
             {entries.map((entry) => (
-                <div key={entry.key} role="status" className="drama-task-feedback-item">
+                <div key={entry.key} role="status" className="drama-task-feedback-item flex items-center justify-between gap-3">
                     {entry.content}
+                    <Button size="small" type="text" onClick={() => useFeedback.getState().clear(feedback.scope, entry.key)}>
+                        清除提示
+                    </Button>
                 </div>
             ))}
         </section>

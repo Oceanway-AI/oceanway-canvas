@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
 import { useUserStore } from "@/stores/use-user-store";
+import { useChangingPriceKey, useDramaPriceScope } from "./price-query";
 import { captureUserSession, assertCurrentUserSession } from "@/lib/user-scope";
 import { STUDIO_STORAGE_NAME } from "@/lib/studio-identity";
 import { createClientUUID } from "@/lib/client-id";
@@ -41,7 +42,7 @@ export async function listPendingCastActions(projectId: string) {
     return result;
 }
 
-export function useDramaActionPreview(projectId: string, objectId: string, input: DramaActionPreviewInput | null, onSubmitted: (receipt?: DramaCommandReceipt) => void) {
+export function useDramaActionPreview(projectId: string, objectId: string, input: DramaActionPreviewInput | null, onSubmitted: (receipt?: DramaCommandReceipt) => void, displayedDependency?: string) {
     const userId = useUserStore((state) => state.user?.id);
     const workspaceId = useUserStore((state) => state.workspaceContext?.workspaceId || "");
     const capabilities = useUserStore((state) => state.features.dramaEditor);
@@ -109,14 +110,25 @@ export function useDramaActionPreview(projectId: string, objectId: string, input
             active = false;
         };
     }, [key, loadAttempt]);
+    const priceScope = useDramaPriceScope();
+    const settling = useChangingPriceKey(input?.operation === "segment.generate" ? inputKey : null);
+    const previewEnabled = supported && Boolean(frozenInput) && loaded && !pending && !busy && !submittedInput && !settling;
     const preview = useQuery({
-        queryKey: ["drama-action-preview", session.scope, workspaceId, projectId, inputKey],
+        queryKey: ["drama-action-preview", session.scope, workspaceId, projectId, inputKey, priceScope],
         queryFn: ({ signal }) => previewDramaAction(projectId, frozenInput!, signal),
-        enabled: supported && Boolean(frozenInput) && loaded && !pending && !busy && !submittedInput,
+        enabled: previewEnabled,
         staleTime: 15000,
-        refetchInterval: supported && !pending && !busy && !submittedInput ? 30000 : false,
+        refetchInterval: previewEnabled ? 30000 : false,
         retry: false,
     });
+    const quoteLabel =
+        !supported || !input || pending || busy || submittedInput || preview.isError
+            ? ""
+            : settling || preview.isFetching || !loaded
+              ? "本次核价中"
+              : preview.data?.allowed && preview.data.pricing.quotedPoints
+                ? `本次预计 ${preview.data.pricing.quotedPoints} 积分`
+                : "";
     const finish = async (accepted = true, receipt?: DramaCommandReceipt, submittedKey = inputKey) => {
         if (accepted && current()) setAcceptedInput({ generation, inputKey: submittedKey });
         await pendingStore.removeItem(key);
@@ -176,7 +188,7 @@ export function useDramaActionPreview(projectId: string, objectId: string, input
     const execute = async (preparation?: DramaActionPreparation) => {
         if (submittedInput) throw new Error("已提交，请等待内容更新");
         if (!loaded || pending || inFlight.current || capabilities?.contractVersion !== 1) throw new Error("请等待当前操作就绪");
-        if (!preparation && (!supported || !frozenInput || !preview.data?.allowed || !preview.data.previewId || preview.isFetching || preview.isError)) throw new Error("请等待当前操作就绪");
+        if (!preparation && (!previewEnabled || !frozenInput || !preview.data?.allowed || !preview.data.previewId || preview.isFetching || preview.isError)) throw new Error("请等待当前操作就绪");
         assertScope();
         inFlight.current = true;
         setBusy(true);
@@ -279,6 +291,9 @@ export function useDramaActionPreview(projectId: string, objectId: string, input
         }
     };
     const dependencies = dramaPreviewMessages(preview.data?.dependencies);
+    // 视频区已展示的依赖仍参与执行校验。其他阻塞原因继续在操作区显示。
+    const noticeMessages = displayedDependency ? dramaPreviewMessages(preview.data?.dependencies?.filter((item) => item.reason !== displayedDependency)) : dependencies;
+    const alreadyDisplayed = dependencies.length > 0 && !noticeMessages.length;
     const generatingOwnAsset =
         acceptedInput?.generation === generation && input?.operation === "cast.regenerate" && preview.data?.allowed === false && Boolean(preview.data.dependencies.length) && preview.data.dependencies.every((item) => item.reason === "cast_busy_or_locked");
     const notice = (
@@ -305,8 +320,8 @@ export function useDramaActionPreview(projectId: string, objectId: string, input
                         重试
                     </Button>
                 </>
-            ) : preview.data && !preview.data.allowed && !generatingOwnAsset ? (
-                <span>{dependencies[0] || "当前配置暂不可用，请检查模型和素材"}</span>
+            ) : preview.data && !preview.data.allowed && !generatingOwnAsset && !alreadyDisplayed ? (
+                <span>{noticeMessages[0] || "当前配置暂不可用，请检查模型和素材"}</span>
             ) : null}
         </div>
     );
@@ -328,8 +343,9 @@ export function useDramaActionPreview(projectId: string, objectId: string, input
         pending: Boolean(pending),
         pendingInput: pending?.input,
         preview: preview.data,
+        quoteLabel,
         quoted: preview.data?.pricing.state === "quoted" || Boolean(preview.data?.pricing.quotedPoints),
         canPrepare: capabilities?.contractVersion === 1 && Boolean(capabilities.previewOperations?.length) && loaded && !pending && !busy && !submittedInput,
-        canExecute: supported && loaded && !pending && !busy && !submittedInput && !preview.isFetching && !preview.isError && preview.data?.allowed === true && Boolean(preview.data.previewId),
+        canExecute: previewEnabled && !preview.isFetching && !preview.isError && preview.data?.allowed === true && Boolean(preview.data.previewId),
     };
 }

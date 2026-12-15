@@ -257,6 +257,8 @@ type DramaSegment struct {
 type DramaReferenceImage struct {
 	ResourceID string `json:"resourceId"`
 	Name       string `json:"name"`
+	// Optional 1-based position when interleaving uploads with a manual cast list.
+	Position int `json:"position,omitempty"`
 }
 
 // DramaTake 保存每个产物的全部版本：角色/场景参考图（cast）、剧情段视频（video）与成片（final）。

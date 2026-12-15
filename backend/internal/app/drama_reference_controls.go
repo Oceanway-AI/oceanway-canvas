@@ -66,6 +66,7 @@ func (s *Service) dramaReferenceImages(userID string, images []model.DramaRefere
 		return nil, BadAuthRequest(fmt.Sprintf("每段最多添加 %d 张图片", dramaMaxReferenceLimit))
 	}
 	result := []model.DramaReferenceImage{}
+	lastPosition := 0
 	seen := map[string]bool{}
 	for _, image := range images {
 		id := strings.TrimSpace(image.ResourceID)
@@ -83,7 +84,16 @@ func (s *Service) dramaReferenceImages(userID string, images []model.DramaRefere
 			continue
 		}
 		seen[id] = true
-		result = append(result, model.DramaReferenceImage{ResourceID: id, Name: truncateRunes(firstNonEmpty(strings.TrimSpace(image.Name), "自定义参考图"), 120)})
+		if image.Position != 0 {
+			if image.Position <= lastPosition || image.Position > 2*dramaMaxReferenceLimit {
+				return nil, BadAuthRequest("附加图片请按参考位置递增排列，不能重复或超出范围")
+			}
+			lastPosition = image.Position
+		} else {
+			// Legacy images without positions append after the ordered gallery.
+			lastPosition = 2 * dramaMaxReferenceLimit
+		}
+		result = append(result, model.DramaReferenceImage{ResourceID: id, Name: truncateRunes(firstNonEmpty(strings.TrimSpace(image.Name), "自定义参考图"), 120), Position: image.Position})
 	}
 	return result, nil
 }

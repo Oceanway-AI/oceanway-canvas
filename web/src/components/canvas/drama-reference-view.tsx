@@ -4,6 +4,8 @@ import { Link2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { SegmentLookSelect } from "@/components/drama/segment-look-select";
+import { SegmentReferencePriority, SegmentReferenceSummary } from "@/components/drama/segment-reference-plan";
+import { referenceStatus } from "@/lib/drama/reference-plan";
 import { TakeReferenceImages } from "@/components/drama/take-reference-images";
 import { referenceMissingReason } from "@/lib/drama/segment-looks";
 import { DRAMA_CAST_KIND_LABEL, dramaCastDisplayName } from "@/lib/drama/drama-format";
@@ -24,7 +26,8 @@ export function DramaReferenceCard({ item }: { item: CanvasReference }) {
     const view = useContext(DramaReferenceContext);
     const { asset, reference, segment, source, tail } = item;
     const resourceId = tail ? segment.request.firstFrameResourceId : reference?.resourceId || asset?.imageResourceId;
-    const status = tail ? "随请求发送" : !reference ? "已移出本段参考" : reference.sent ? "随请求发送" : referenceMissingReason(segment, asset, reference.resourceId);
+    const status = tail ? "开场附图" : !reference ? "已移出本段参考" : referenceStatus(segment.request, reference);
+    const reason = reference && !reference.sent ? referenceMissingReason(segment, asset, reference.resourceId) : "";
     const name = tail ? "上一段尾帧" : asset ? dramaCastDisplayName(asset) + (asset.kind === "character" && !asset.parentId ? " · 基础造型" : "") : reference?.name || "独立图片";
     return (
         <div className="flex h-full flex-col gap-1 overflow-hidden rounded-md border border-border bg-background p-2 text-xs">
@@ -52,7 +55,10 @@ export function DramaReferenceCard({ item }: { item: CanvasReference }) {
             ) : (
                 <span className="truncate">{tail ? name : "独立图片 · " + name}</span>
             )}
-            <small>{status}</small>
+            <small className="truncate" title={reason}>
+                {status}
+                {reason ? " · " + reason : ""}
+            </small>
         </div>
     );
 }
@@ -103,17 +109,18 @@ export function DramaReferenceInspector({ view, node, projectId, flush }: { view
     const video = binding?.field === "videoResourceId" ? map.locations.get(binding.id) : undefined;
     if (!item && !asset && !video) return null;
     const save = async (patch: DramaSegmentReferencePatch & DramaEditBaseline) => {
-        if (!item || pending.current) return;
+        const location = item || video;
+        if (!location || pending.current) return;
         pending.current = true;
         setBusy(true);
         setFeedback("");
         try {
             await flush();
-            await saveDramaReferenceSelection(projectId, item.episodeId, item.segment.index, patch);
-            await client.invalidateQueries({ queryKey: dramaKeys.episode(projectId, item.episodeId) });
-            setFeedback("已保存本段造型");
+            await saveDramaReferenceSelection(projectId, location.episodeId, location.segment.index, patch);
+            await client.invalidateQueries({ queryKey: dramaKeys.episode(projectId, location.episodeId) });
+            setFeedback(video ? "已保存本段参考" : "已保存本段造型");
         } catch (error) {
-            setFeedback(error instanceof Error ? error.message : "本段造型保存失败");
+            setFeedback(error instanceof Error ? error.message : "本段参考保存失败");
         } finally {
             pending.current = false;
             setBusy(false);
@@ -181,15 +188,27 @@ export function DramaReferenceInspector({ view, node, projectId, flush }: { view
                             ))}
                         {video && (
                             <>
-                                {[...map.references.values()]
-                                    .filter((r) => r.segment.id === video.segment.id && r.reference && r.source)
-                                    .map((r) => (
-                                        <button type="button" key={r.node.id} className="text-left underline" onClick={() => jump(r.source!.id)}>
-                                            {r.reference?.label} · {r.asset && dramaCastDisplayName(r.asset)} ↗
-                                        </button>
-                                    ))}
+                                <SegmentReferenceSummary segment={video.segment} busy={busy} onSave={save} />
+                                {video.segment.request.references.map((ref) => {
+                                    const source = map.sources.get(ref.castId);
+                                    const cast = map.assets.get(ref.castId);
+                                    const name = cast ? dramaCastDisplayName(cast) : ref.name;
+                                    return (
+                                        <div className="grid gap-1 border-b border-border pb-1.5" key={ref.castId || ref.resourceId || ref.label} title={ref.sent ? "" : referenceMissingReason(video.segment, cast, ref.resourceId)}>
+                                            {source ? (
+                                                <button type="button" className="text-left underline" onClick={() => jump(source.id)}>
+                                                    {name} ↗
+                                                </button>
+                                            ) : (
+                                                <span>{name}</span>
+                                            )}
+                                            <SegmentReferencePriority segment={video.segment} reference={ref} busy={busy} onSave={save} />
+                                        </div>
+                                    );
+                                })}
+                                {(busy || feedback) && <span role="status">{busy ? "正在保存本段参考…" : feedback}</span>}
                                 {node.metadata?.storageKey && <VideoHistory projectId={projectId} node={node} location={video} />}
-                                {!node.metadata?.storageKey && !video.segment.request.references.length && <span>本段尚无参考图</span>}
+                                {!node.metadata?.storageKey && !video.segment.request.references.length && !video.segment.request.firstFramePending && !video.segment.request.firstFrameResourceId && <span>本段尚无参考图</span>}
                             </>
                         )}
                     </div>

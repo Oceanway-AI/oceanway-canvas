@@ -155,7 +155,8 @@
     height: 100dvh;
     overflow: hidden;
 }
-.drama-production-shell .app-user-workspace {
+.drama-production-shell .app-user-workspace,
+.drama-workspace-host > .app-user-workspace.drama-project-library {
     --user-page-bg: var(--pw-bg);
     --user-surface: var(--pw-panel);
     --user-surface-raised: var(--pw-raised);
@@ -165,6 +166,16 @@
     --surface: var(--pw-panel);
     --surface-raised: var(--pw-raised);
     --foreground: var(--pw-text);
+}
+.drama-workspace-host > .app-user-workspace.drama-project-library {
+    --user-ink-muted: var(--pw-muted);
+    --user-ink-soft: var(--pw-muted);
+    --user-border: var(--pw-line);
+    --user-border-strong: var(--post-control-hover);
+    --user-accent: var(--pw-accent);
+    --user-surface-hover: var(--pw-raised);
+    color: var(--user-ink);
+    background: var(--user-page-bg);
 }
 .drama-production-shell .drama-overview-inner {
     width: 100%;

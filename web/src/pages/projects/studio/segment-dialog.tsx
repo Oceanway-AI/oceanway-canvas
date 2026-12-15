@@ -36,11 +36,13 @@ import {
 import { AppModal } from "@/components/ui/product/app-modal";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
-import type { DramaCast, DramaEpisodeDetail, DramaModelChoice, DramaSegment, DramaSegmentReferencePatch, DramaShot, DramaShotPatch, DramaTake, DramaShotEditBaseline, DramaEditBaseline } from "@/services/api/drama";
+import type { DramaCast, DramaEpisodeDetail, DramaModelChoice, DramaSegment, DramaReferencePlan, DramaSegmentReferencePatch, DramaShot, DramaShotPatch, DramaTake, DramaShotEditBaseline, DramaEditBaseline } from "@/services/api/drama";
 import { TakeReferenceImages } from "@/components/drama/take-reference-images";
 import { getDramaChapter, listDramaTakes } from "@/services/api/drama";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { ReferenceBoard } from "./segment-references";
+import { referenceStatus, referenceSummary, removeReference } from "@/lib/drama/reference-plan";
+
 import { SegmentPromptRewrite } from "./segment-prompt-rewrite";
 import { dramaChoiceKey, dramaVideoResolutionValue } from "@/lib/drama/model-choice";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
@@ -50,8 +52,10 @@ import { useEffectiveConfig } from "@/stores/use-config-store";
 import { dramaSegmentUnsupported, dramaSegmentVideoRequirements, dramaVideoOptionFor, SEGMENT_UNSUPPORTED_HINT } from "./segment-quote";
 
 import { CAST_KIND_LABEL, mediaBusy, MediaThumb } from "../drama-shared";
+import { segmentTailWait } from "@/lib/drama/drama-format";
 import { dramaSettledPoints } from "@/lib/drama/funds-display";
 import { promptReady, referenceMissingReason, secondsLabel, segmentCutDurationLabel, SegmentStatus, SegmentVideo, videoWaitLabel } from "./segment-parts";
+import { videoDependencySource } from "@/lib/drama/production-step";
 import { DramaTakeList, shortModelName } from "./take-list";
 import { DramaPromptEditor } from "./drama-prompt-editor";
 import { useResolvedCanvasResourceReferences } from "@/components/canvas/use-resolved-canvas-resource-references";
@@ -88,6 +92,8 @@ const OPERATION_LABEL: Record<DramaSegment["request"]["operation"], string> = {
     "": "未确定",
 };
 
+type SelectedReferencePlan = { id: string; revision: number; plan?: DramaReferencePlan };
+
 type Props = {
     productionRevision: number;
     onGenerated: () => void;
@@ -103,6 +109,8 @@ type Props = {
     videoBlockedReason?: string;
     writing: boolean;
     onClose: () => void;
+    onShowBudget?: () => void;
+    onShowJobs?: () => void;
     onNavigate: (segmentIndex: number, shotId?: string) => void;
     onPatchShot: (shot: DramaShot, patch: DramaShotPatch) => Promise<ShotSaveResult>;
     /** 在镜头前后插入空镜头；不传时不显示插入入口。 */
@@ -152,6 +160,8 @@ export function SegmentDialog({
     promptModel,
     videoResolution,
     onClose,
+    onShowBudget,
+    onShowJobs,
     onNavigate,
     onPatchShot,
     onInsertShot,
@@ -173,12 +183,16 @@ export function SegmentDialog({
     const segments = detail?.segments || [];
     const position = segments.findIndex((item) => item.index === segmentIndex);
     const segment = position >= 0 ? segments[position] : undefined;
+    const [selection, setSelection] = useState<SelectedReferencePlan>();
+    const activePlan = segment && selection?.id === segment.id && selection.revision === segment.revision ? selection : undefined;
+    const referenceSegment = segment && activePlan?.plan ? { ...segment, request: { ...segment.request, ...activePlan.plan } } : segment;
+    const summary = referenceSegment && referenceSummary(referenceSegment.request);
+    const dependency = segment && videoDependencySource(segments, segment);
     const shots = segment ? (detail?.shots || []).filter((shot) => shot.segmentIndex === segment.index) : [];
     const [previewSelection, setPreviewSelection] = useState<{ segmentId: string; take: DramaTake }>();
     const previewTake = previewSelection?.segmentId === segment?.id ? previewSelection?.take : undefined;
     const setPreviewTake = (take?: DramaTake) => setPreviewSelection(take && segment ? { segmentId: segment.id, take } : undefined);
     const [mobilePane, setMobilePane] = useState<"assets" | "editor" | "preview">("editor");
-    const [shotsOpen, setShotsOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [scriptPreview, setScriptPreview] = useState(false);
@@ -198,9 +212,10 @@ export function SegmentDialog({
     const takes = useQuery({
         queryKey: dramaKeys.takes(detail?.episode.projectId || "", "video", segment?.id || ""),
         queryFn: ({ signal }) => listDramaTakes(detail!.episode.projectId, segment!.id, "video", signal),
-        enabled: Boolean(detail && segment),
+        enabled: Boolean(historyOpen && detail && segment),
         staleTime: 10_000,
     });
+    const historyTake = takes.data?.takes.find((take) => (previewTake && !previewTake.current ? take.id === previewTake.id : take.current));
     useEffect(() => {
         setPreviewTake(undefined);
         setEditing(Boolean(focusPrompt));
@@ -213,7 +228,6 @@ export function SegmentDialog({
     }, [focusPrompt]);
     useEffect(() => {
         if (shotId) {
-            setShotsOpen(true);
             setSettingsOpen(true);
         }
     }, [shotId]);
@@ -222,6 +236,7 @@ export function SegmentDialog({
         segment && detail ? (
             <SegmentToolbar
                 key={JSON.stringify([segment.id, dramaChoiceKey(segment.videoModel), dramaChoiceKey(defaultVideoModel)])}
+                onReferencePlan={setSelection}
                 compact={inline}
                 onRewrite={() => setRewriteOpen((value) => !value)}
                 projectId={detail.episode.projectId}
@@ -240,7 +255,7 @@ export function SegmentDialog({
                 onGenerate={(model) => onGenerate(segment, model)}
                 onWritePrompt={() => onWritePrompt(segment)}
                 canWritePrompt={canWritePrompt}
-                onViewEpisode={onClose}
+                onShowBudget={onShowBudget}
                 onOpenAssets={onOpenAssets}
             />
         ) : null;
@@ -358,43 +373,53 @@ export function SegmentDialog({
                                     </div>
                                 </header>
                                 <div className="drama-console-reference-strip" aria-label="当前片段引用资产">
-                                    {segment.request.references.map((ref) => {
+                                    <button type="button" className="drama-console-reference-count" aria-label="片段参考与设置" title={summary?.summary + " · 调整本段参考"} onClick={() => setSettingsOpen(true)}>
+                                        <Settings2 size={14} />
+                                        <span>
+                                            {activePlan && !activePlan.plan ? "已保存模型" : summary?.counts}
+                                            {summary && (summary.text > 0 || summary.reserved) && <small>{[summary.reserved ? "尾帧预留 1" : "", summary.text ? "仅文字 " + summary.text : ""].filter(Boolean).join(" · ")}</small>}
+                                        </span>
+                                    </button>
+                                    {referenceSegment?.request.references.map((ref) => {
+                                        const status = referenceStatus(referenceSegment.request, ref);
                                         const resourceId = ref.resourceId || castById.get(ref.castId)?.imageResourceId;
                                         return (
-                                            <span className="drama-console-reference-thumb" key={ref.castId || ref.resourceId} title={`${ref.label} · ${ref.name}`}>
+                                            <span
+                                                className="drama-console-reference-thumb"
+                                                key={ref.castId || ref.resourceId}
+                                                title={`${ref.name} · ${ref.sent ? status : status + " · " + referenceMissingReason(referenceSegment, castById.get(ref.castId), ref.resourceId)}`}
+                                            >
                                                 <button type="button" aria-label={`查看引用 ${ref.name}`} onClick={() => setSettingsOpen(true)}>
                                                     <MediaThumb resourceId={resourceId} alt={ref.name} fallback={<Box />} />
+                                                    {!ref.sent && <small>{status}</small>}
                                                 </button>
                                                 <button
                                                     className="drama-console-reference-remove"
                                                     type="button"
                                                     aria-label={`移除引用 ${ref.name}`}
                                                     disabled={busy}
-                                                    onClick={() =>
-                                                        void onSaveReferences(
-                                                            segment,
-                                                            ref.castId
-                                                                ? { referenceCastIds: segment.request.references.filter((item) => item.castId && item.castId !== ref.castId).map((item) => item.castId) }
-                                                                : {
-                                                                      referenceImages: segment.request.references
-                                                                          .filter((item) => !item.castId && item.resourceId && item.resourceId !== ref.resourceId)
-                                                                          .map((item) => ({ resourceId: item.resourceId!, name: item.name })),
-                                                                  },
-                                                        ).catch((reason) => message.error(reason instanceof Error ? reason.message : "引用保存失败"))
-                                                    }
+                                                    onClick={() => void onSaveReferences(segment, removeReference(segment, ref)).catch((reason) => message.error(reason instanceof Error ? reason.message : "引用保存失败"))}
                                                 >
                                                     <X />
                                                 </button>
                                             </span>
                                         );
                                     })}
-                                    <Button type="text" icon={<Settings2 />} aria-label="片段参考与设置" title="片段参考与设置" onClick={() => setSettingsOpen(true)} />
                                 </div>
                             </>
                         ) : null}
                         {!inline ? toolbar : null}
                         {!inline ? (
-                            <ReferenceBoard projectId={detail.episode.projectId} segment={segment} shots={shots} castById={castById} busy={busy} onSave={(patch) => onSaveReferences(segment, patch)} onOpenCast={onOpenCast} onOpenAssets={onOpenAssets} />
+                            <ReferenceBoard
+                                projectId={detail.episode.projectId}
+                                segment={referenceSegment ?? segment}
+                                shots={shots}
+                                castById={castById}
+                                busy={busy}
+                                onSave={(patch) => onSaveReferences(segment, patch)}
+                                onOpenCast={onOpenCast}
+                                onOpenAssets={onOpenAssets}
+                            />
                         ) : null}
                         <div className={`drama-console-prompt-body${inline && scriptPreview ? " is-script-open" : ""}`}>
                             <div className="drama-console-prompt-shell">
@@ -417,7 +442,7 @@ export function SegmentDialog({
                                     editing={!inline || editing}
                                     rewriteOpen={!inline || rewriteOpen}
                                     saveRef={promptSave}
-                                    segment={segment}
+                                    segment={referenceSegment ?? segment}
                                     projectId={detail.episode.projectId}
                                     episodeId={detail.episode.id}
                                     promptModel={promptModel}
@@ -431,12 +456,12 @@ export function SegmentDialog({
                             </div>
                             {inline && scriptPreview ? <ConsoleScriptPreview detail={detail} segment={segment} onClose={() => setScriptPreview(false)} /> : null}
                         </div>
-                        {!inline ? <SegmentReceipt segment={segment} blockedReason={videoBlockedReason} /> : null}
+                        {!inline ? <SegmentReceipt segment={referenceSegment ?? segment} blockedReason={videoBlockedReason} /> : null}
                         <ConsoleDrawer inline={inline} open={settingsOpen} onClose={() => setSettingsOpen(false)} title="片段设置">
                             {inline ? (
                                 <ReferenceBoard
                                     projectId={detail.episode.projectId}
-                                    segment={segment}
+                                    segment={referenceSegment ?? segment}
                                     shots={shots}
                                     castById={castById}
                                     busy={busy}
@@ -445,11 +470,11 @@ export function SegmentDialog({
                                     onOpenAssets={onOpenAssets}
                                 />
                             ) : null}
-                            <SegmentReceipt segment={segment} blockedReason={videoBlockedReason} />
-                            <details className="drama-console-advanced" open={!inline || shotsOpen} onToggle={(event) => setShotsOpen(event.currentTarget.open)}>
-                                <summary>
+                            <SegmentReceipt segment={referenceSegment ?? segment} blockedReason={videoBlockedReason} />
+                            <section className="drama-console-advanced">
+                                <h4>
                                     段内镜头 <span>{shots.length}</span>
-                                </summary>
+                                </h4>
                                 <ol className="drama-sdx-shots">
                                     {shots.map((item, index) => (
                                         <ShotCard
@@ -470,7 +495,7 @@ export function SegmentDialog({
                                         />
                                     ))}
                                 </ol>
-                            </details>
+                            </section>
                             <Dropdown
                                 trigger={["click"]}
                                 menu={{
@@ -493,6 +518,9 @@ export function SegmentDialog({
                             <div className="drama-sdx-side-head">
                                 <strong>第 {segment.index + 1} 段视频</strong>
                                 <SegmentStatus segment={segment} />
+                                <Button type="text" icon={<History />} onClick={() => setHistoryOpen(true)}>
+                                    版本历史
+                                </Button>
                             </div>
                         ) : (
                             <Button
@@ -508,7 +536,6 @@ export function SegmentDialog({
                             />
                         )}
                         <SegmentVideo segment={segment} aspectRatio={aspectRatio} previewResourceId={previewResourceId} />
-                        {(previewResourceId || segment.videoResourceId) && <TakeReferenceImages segment={segment} take={previewTake || takes.data?.takes.find((item) => item.current)} loading={takes.isPending} failed={takes.isError} />}
                         {previewResourceId && previewTake ? (
                             <div className="drama-sdx-preview-banner" role="status">
                                 <span>
@@ -538,13 +565,24 @@ export function SegmentDialog({
                                 ) : null}
                             </div>
                         ) : null}
-                        {segment.videoStatus === "queued" && segment.videoWait ? (
+                        {segment.videoStatus === "queued" && (segment.videoWait || segment.videoJob?.queueState === "held") ? (
                             <div className="drama-sd-error is-wait" role="status">
                                 <strong>视频尚未提交</strong>
-                                <span>{segment.videoWait}</span>
+                                <span>{segment.videoWait || "旧任务未放行，不会自动提交"}</span>
+                                {dependency ? (
+                                    <Button size="small" onClick={() => onNavigate(dependency.index)}>
+                                        查看第 {dependency.index + 1} 段{dependency.videoStatus === "failed" ? "失败原因" : ""}
+                                    </Button>
+                                ) : (
+                                    onShowJobs && (
+                                        <Button size="small" onClick={onShowJobs}>
+                                            查看本集任务
+                                        </Button>
+                                    )
+                                )}
                             </div>
                         ) : null}
-                        <ConsoleDrawer inline={inline} open={historyOpen} onClose={() => setHistoryOpen(false)} title="版本历史">
+                        <AppDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} title="版本历史" size="large" destroyOnHidden rootClassName="drama-root">
                             {takes.data?.takes.length ? (
                                 <dl className="drama-sdx-facts">
                                     <div>
@@ -561,6 +599,12 @@ export function SegmentDialog({
                             ) : takes.isSuccess ? (
                                 <p className="drama-console-history-empty">暂无版本记录</p>
                             ) : null}
+                            {takes.isPending && (
+                                <p className="drama-console-history-empty" role="status">
+                                    正在读取版本记录…
+                                </p>
+                            )}
+                            {historyTake && !takes.isError && <TakeReferenceImages segment={segment} take={historyTake} />}
                             <DramaTakeList
                                 projectId={detail.episode.projectId}
                                 ownerId={segment.id}
@@ -569,7 +613,7 @@ export function SegmentDialog({
                                 onPreview={setPreviewTake}
                                 switchCurrent={{ episodeId: detail.episode.id, segmentIndex: segment.index, expectedRevision: segment.revision, expectedEpisodeRevision: detail.episode.revision, expectedSegmentId: segment.id }}
                             />
-                        </ConsoleDrawer>
+                        </AppDrawer>
                     </aside>
                     {inline && filmstrip ? (
                         <>
@@ -611,6 +655,7 @@ export function SegmentDialog({
 
 /** 生成控制条：本段视频模型（只对本段生效）、时长与画幅，以及撰写提示词、复制全文与生成视频。 */
 function SegmentToolbar({
+    onReferencePlan,
     compact = false,
     onRewrite,
     projectId,
@@ -629,9 +674,10 @@ function SegmentToolbar({
     onGenerate,
     onWritePrompt,
     canWritePrompt,
-    onViewEpisode,
+    onShowBudget,
     onOpenAssets,
 }: {
+    onReferencePlan: (selection?: SelectedReferencePlan) => void;
     compact?: boolean;
     onRewrite?: () => void;
     projectId: string;
@@ -650,7 +696,7 @@ function SegmentToolbar({
     onGenerate: (model?: DramaModelChoice) => void;
     onWritePrompt: () => void;
     canWritePrompt: boolean;
-    onViewEpisode: () => void;
+    onShowBudget?: () => void;
     onOpenAssets: () => void;
 }) {
     const { message } = useDramaApp();
@@ -660,7 +706,7 @@ function SegmentToolbar({
     const [choice, setChoice] = useState<DramaModelChoice>(baseline);
     const changed = dramaChoiceKey(choice) !== dramaChoiceKey(baseline);
     const config = useEffectiveConfig();
-    const catalogQuery = useDramaModelCatalog();
+    const catalogQuery = useDramaModelCatalog(true, "video");
     const chosenOption = dramaVideoOptionFor(catalogQuery.data?.options.video, choice);
     const chosenAudioLimit = changed ? chosenOption?.maxAudios : segment.request.modelMaxAudios;
     // 本段实际出片分辨率：没换模型用服务端预演结果；换了模型且新模型给不出作品分辨率时，按模型默认。
@@ -682,9 +728,16 @@ function SegmentToolbar({
     const action = useDramaActionPreview(
         projectId,
         `segment:${segment.id}`,
-        platformIdentity && !videoBlockedReason && !capabilityIssue ? dramaSegmentGenerationInput(productionRevision, episodeId, episodeRevision, [segment], changed ? choice : undefined) : null,
+        platformIdentity && !segment.videoJob?.preparingTail && !videoBlockedReason && !capabilityIssue && !barrier?.changed() ? dramaSegmentGenerationInput(productionRevision, episodeId, episodeRevision, [segment], changed ? choice : undefined) : null,
         onGenerated,
+        compact && segmentTailWait(segment) ? "previous_tail_pending" : undefined,
     );
+    // 使用当前单段询价返回的参考分配，不另发请求，也不覆盖已保存的模型。
+    const plan = changed && platformIdentity ? action.preview?.effects?.referencePlan : undefined;
+    useEffect(() => {
+        onReferencePlan(changed && platformIdentity ? { id: segment.id, revision: segment.revision, plan } : undefined);
+        return () => onReferencePlan(undefined);
+    }, [onReferencePlan, changed, platformIdentity, plan, segment.id, segment.revision]);
     const generationKey = JSON.stringify({ projectId, episodeId, id: segment.id, index: segment.index, choice });
     const latestGenerationKey = useRef(generationKey);
     latestGenerationKey.current = generationKey;
@@ -716,10 +769,11 @@ function SegmentToolbar({
             message.error(reason instanceof Error ? reason.message : "提交失败");
         }
     };
-    const running = mediaBusy(segment.videoStatus);
+    const running = segment.videoJob?.preparingTail || mediaBusy(segment.videoStatus);
     const writingNow = segment.promptStatus === "queued" || segment.promptStatus === "running";
     const sent = [segment.request.header, segment.videoPrompt.trim()].filter(Boolean).join("\n\n");
-    const unsupportedNumbers = segment.request.referenceAttachmentsOnly && referenceUsage(segment.videoPrompt, 0).unknown.length > 0;
+    const unsupportedNumbers = (plan?.referenceAttachmentsOnly ?? segment.request.referenceAttachmentsOnly) && referenceUsage(segment.videoPrompt, 0).unknown.length > 0;
+    const quote = barrier?.changed() ? "保存后估价" : action.quoteLabel;
     const generateLabel = running
         ? segment.videoStatus === "queued" && segment.videoWait
             ? videoWaitLabel(segment.videoWait)
@@ -743,7 +797,11 @@ function SegmentToolbar({
                     <span className="drama-sdx-chip">{effectiveResolution ? formatVideoResolutionLabel(effectiveResolution) : "模型默认"}</span>
                 </Tooltip>
                 {changed ? <span className="drama-sdx-chip is-accent">本段换模型</span> : null}
-                {platformIdentity && !barrier?.changed() && action.preview?.allowed && action.preview.pricing.quotedPoints && <span className="drama-sdx-chip">预计 {action.preview.pricing.quotedPoints} 积分</span>}
+                {platformIdentity && quote && (
+                    <span className="drama-sdx-chip drama-console-quote" title={quote}>
+                        {quote}
+                    </span>
+                )}
             </div>
             <div className="drama-sdx-toolbar-row">
                 <Button
@@ -755,7 +813,7 @@ function SegmentToolbar({
                     disabled={busy || writingNow || !canWritePrompt}
                     onClick={compact && segment.videoPrompt ? onRewrite : onWritePrompt}
                 >
-                    {compact ? "AI" : segment.promptStatus === "none" ? "AI 撰写提示词" : "AI 重新撰写（可选）"}
+                    {compact ? (segment.videoPrompt ? "改写" : "撰写") : segment.promptStatus === "none" ? "AI 撰写提示词" : "AI 重新撰写（可选）"}
                 </Button>
                 <Button
                     size="small"
@@ -790,15 +848,21 @@ function SegmentToolbar({
                     loading={action.busy}
                     onClick={() => void generate()}
                 >
-                    {compact && !running ? "生成视频" : generateLabel}
+                    {segment.videoJob?.preparingTail ? "准备尾帧中" : compact && !running ? "生成视频" : generateLabel}
                 </Button>
             </div>
             {videoBlockedReason ? (
                 <p className="drama-sdx-hint flex items-center gap-2">
                     {videoBlockedReason}
-                    <button type="button" className="drama-text-action" onClick={assetsBlocked ? onOpenAssets : onViewEpisode}>
-                        {assetsBlocked ? "查看本集资产" : "查看本集处理进度"}
-                    </button>
+                    {assetsBlocked ? (
+                        <button type="button" className="drama-text-action" onClick={onOpenAssets}>
+                            查看本集资产
+                        </button>
+                    ) : onShowBudget ? (
+                        <button type="button" className="drama-text-action" onClick={onShowBudget}>
+                            查看整剧预算
+                        </button>
+                    ) : null}
                 </p>
             ) : !promptReady(segment) && !running ? (
                 <p className="drama-sdx-hint">提示词就绪后才能生成视频</p>
@@ -1150,7 +1214,6 @@ function SegmentPrompt({
     canWritePrompt: boolean;
 }) {
     const [draft, setDraft] = useState(segment.videoPrompt);
-    const [showHeader, setShowHeader] = useState(false);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const baseline = useRef(segment.videoPrompt);
@@ -1175,7 +1238,7 @@ function SegmentPrompt({
     }, [segment.videoPrompt, segment.revision]);
     const busy = segment.promptStatus === "queued" || segment.promptStatus === "running";
     const editingDisabled = disabled || busy || writing || saving;
-    const notice = segment.custom && segment.promptStatus === "stale" ? "" : PROMPT_NOTICE[segment.promptStatus];
+    const notice = segment.promptJob?.queueState === "held" && !segment.videoPrompt ? "原提示词任务未放行，可手工编辑或明确选择补齐提示词。" : segment.custom && segment.promptStatus === "stale" ? "" : PROMPT_NOTICE[segment.promptStatus];
     const dirty = draft.trim() !== baseline.current.trim();
     const localDraft = useDramaLocalEdit(
         projectId,
@@ -1200,7 +1263,7 @@ function SegmentPrompt({
     // 与服务端一致按字符（码点）计入请求头、分隔空行和正文。
     const sentChars = Array.from([request.header, draft.trim()].filter(Boolean).join("\n\n")).length;
     const overLimit = Boolean(request.promptMaxChars && sentChars > request.promptMaxChars);
-    const unmentioned = request.references.filter((_, index) => !usage.used.has(index + 1));
+    const unmentioned = request.references.filter((ref, index) => ref.sent && !usage.used.has(index + 1));
     const saveOverride = (override: string, candidateBaseline?: DramaEditBaseline) => {
         if (pendingSave.current) return pendingSave.current;
         if (conflict) return Promise.reject(new Error("服务端提示词已变化，请先比较当前版本。你的修改仍保留。"));
@@ -1323,10 +1386,10 @@ function SegmentPrompt({
             ) : null}
             {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}
             {segment.promptStatus === "review" ? (
-                <details className="drama-sdx-prefix">
-                    <summary>查看 AI 新稿</summary>
+                <section className="drama-sdx-prefix">
+                    <h4>AI 新稿</h4>
                     <pre>{segment.generated}</pre>
-                </details>
+                </section>
             ) : null}
             {segment.promptStatus === "conflict" || segment.promptStatus === "review" || (segment.promptStatus === "stale" && !segment.custom) ? (
                 <Button size="small" disabled={!draft.trim() || overLimit || usage.unknown.length > 0 || editingDisabled} onClick={() => void saveOverride(draft.trim()).catch(reportSaveError)}>
@@ -1334,13 +1397,10 @@ function SegmentPrompt({
                 </Button>
             ) : null}
             {request.header && !compact && !assetsBlocked ? (
-                <details className="drama-sdx-prefix" aria-label="提交时附上的作品设定、声音和素材说明" open={!compact}>
-                    <summary>作品设定与素材说明</summary>
+                <section className="drama-sdx-prefix" aria-label="提交时附上的作品设定、声音和素材说明">
+                    <h4>作品设定与素材说明</h4>
                     <div className="drama-sdx-prefix-head">
                         <span>{attachmentsOnly ? "提交时附上作品设定、声音策略及图片说明" : "提交时附上作品设定、声音策略与参考编号"}</span>
-                        <button type="button" className="drama-sdx-link" aria-expanded={showHeader} onClick={() => setShowHeader((value) => !value)}>
-                            {showHeader ? "收起原文" : "查看原文"}
-                        </button>
                     </div>
                     <div className="drama-sdx-prefix-refs">
                         {request.firstFrameResourceId ? <span className="drama-sdx-prefix-ref is-frame">{request.tailFrameAsReference ? "开场参考" : "首帧"} · 上一段正片尾帧</span> : null}
@@ -1359,7 +1419,7 @@ function SegmentPrompt({
                                     <span className="drama-sdx-prefix-thumb">{resourceId ? <MediaThumb resourceId={resourceId} alt="" /> : null}</span>
                                     <b>{DRAMA_ASSET_KIND_LABEL[ref.kind]}</b>
                                     {attachmentsOnly ? ref.name : references.find((reference) => reference.mentionToken === ref.label)?.displayLabel || ref.name}
-                                    <small>{attachmentsOnly ? (ref.sent ? "随请求发送" : "未附图") : ref.label}</small>
+                                    <small>{!ref.sent ? referenceStatus(request, ref) : attachmentsOnly ? "随请求发送" : ref.label}</small>
                                 </span>
                             );
                             if (!resourceId) return chip;
@@ -1381,8 +1441,8 @@ function SegmentPrompt({
                             );
                         })}
                     </div>
-                    {showHeader ? <pre>{request.header}</pre> : null}
-                </details>
+                    <pre>{request.header}</pre>
+                </section>
             ) : null}
             {!segment.videoPrompt && !draft && !busy ? (
                 <div className="drama-sd-write">
@@ -1420,10 +1480,10 @@ function SegmentPrompt({
             {conflict ? (
                 <div className="drama-sg-note is-error" role="alert">
                     <p>服务端提示词已变化，当前修改尚未覆盖。</p>
-                    <details>
-                        <summary>查看服务端当前版本</summary>
+                    <section>
+                        <h4>服务端当前版本</h4>
                         <pre>{segment.videoPrompt}</pre>
-                    </details>
+                    </section>
                     <Button
                         size="small"
                         onClick={() => {

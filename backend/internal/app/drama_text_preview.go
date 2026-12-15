@@ -51,6 +51,9 @@ func (s *Service) prepareDramaTextAction(ctx context.Context, scope dramaCommand
 	if err := s.checkDramaStructureReadVersions(projectID, checks); err != nil {
 		return nil, err
 	}
+	if err := requireDramaEpisodeAssets(s.repo, projectID, episode.ID); err != nil {
+		return nil, err
+	}
 	prepared := &dramaTextActionPrepared{Production: p, Episode: episode, Checks: checks, Models: map[string]platformintegration.ModelSelection{}}
 	var rewrite RewriteDramaEpisodeRequest
 	if req.Operation == "segment.prompts" {

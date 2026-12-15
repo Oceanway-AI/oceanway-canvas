@@ -25,10 +25,9 @@ export function DramaVideoControls({
 }) {
     const input = dirty ? null : dramaSegmentGenerationInput(summary.production.revision, detail.episode.id, detail.episode.revision, [segment], choice);
     const action = useDramaActionPreview(summary.project.id, "production:segment.generate", input, refresh);
-    const price = action.preview?.allowed && action.preview.pricing.quotedPoints;
     const request = segment.request;
     const mode = request.operation === "reference_to_video" ? (request.tailFrameAsReference ? "多参考 · 开场参考" : "多参考") : request.operation === "image_to_video" ? "首帧" : request.operation === "text_to_video" ? "文生视频" : "";
-    const hint = dirty ? "保存后估价" : segmentTailWait(segment) || action.blockingError || (price ? `预计 ${price} 积分` : "");
+    const hint = dirty ? "保存后估价" : segmentTailWait(segment) || action.blockingError || action.quoteLabel;
     return (
         <>
             <div className="min-w-0 flex-1">

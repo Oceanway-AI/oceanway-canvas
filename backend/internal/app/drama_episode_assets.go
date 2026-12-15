@@ -26,6 +26,8 @@ type DramaEpisodeAssetReadiness struct {
 	Total      int                      `json:"total"`
 	ReadyCount int                      `json:"readyCount"`
 	Missing    []DramaEpisodeAssetIssue `json:"missing"`
+	CastIDs    []string                 `json:"castIds,omitempty"`
+	Items      []DramaEpisodeAssetIssue `json:"items,omitempty"`
 }
 
 // A custom segment selection adds references; it cannot remove the assets used
@@ -106,9 +108,12 @@ func dramaEpisodeAssetReferences(shots []model.DramaShot, segments []model.Drama
 
 func dramaEpisodeAssets(shots []model.DramaShot, segments []model.DramaSegment, lookup func(string) (model.DramaCast, bool), resource dramaResourceLookup, prepared ...string) (DramaEpisodeAssetReadiness, error) {
 	out := DramaEpisodeAssetReadiness{Ready: true, Missing: []DramaEpisodeAssetIssue{}}
-	for _, ref := range dramaEpisodeAssetReferences(shots, segments, lookup, prepared...) {
+	out.Items = dramaEpisodeAssetReferences(shots, segments, lookup, prepared...)
+	for i, ref := range out.Items {
 		out.Total++
 		if ref.CastID != "" {
+			// 参考图作业按造型归属。就绪后仍需在相关分集显示同一请求。
+			out.CastIDs = append(out.CastIDs, ref.CastID)
 			cast, found := lookup(ref.CastID)
 			if !found {
 				ref.Status = "missing"
@@ -142,8 +147,10 @@ func dramaEpisodeAssets(shots []model.DramaShot, segments []model.DramaSegment, 
 		if ref.Status != "" {
 			out.Missing = append(out.Missing, ref)
 		} else {
+			ref.Status = model.DramaMediaReady
 			out.ReadyCount++
 		}
+		out.Items[i] = ref
 	}
 	out.Ready = len(out.Missing) == 0
 	return out, nil

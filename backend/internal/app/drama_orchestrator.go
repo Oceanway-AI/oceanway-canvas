@@ -1432,6 +1432,11 @@ func (r *dramaRun) applyScriptShots(episode *model.DramaEpisode, scripted []prod
 		return dramaResolveShotLook(model.DramaCast{ID: characterID}, looksByCharacter[characterID], chosen, chapterNumbers)
 	}
 	shots := make([]model.DramaShot, 0, len(scripted))
+	imageLimits := profile.scriptReferenceLimits(r.settings)
+	readyImages := make(map[string]bool, len(casts))
+	for _, cast := range casts {
+		readyImages[cast.ID] = cast.ImageStatus == model.DramaMediaReady && cast.ImageResourceID != ""
+	}
 	for index, item := range scripted {
 		// Keep unregistered visual details in text without inventing an asset ID.
 		var details []string
@@ -1449,17 +1454,22 @@ func (r *dramaRun) applyScriptShots(episode *model.DramaEpisode, scripted []prod
 		if len(details) > 0 {
 			item.Action += "；入画细节：" + strings.Join(details, "、")
 		}
-		// 剧本列出的人物与道具全部挂到镜头上；每段实际发几张参考图由“每段最多参考图”和模型上限决定，人物优先。
+		// Keep the complete shot associations even when only text will fit.
 		castIDs := []string{}
 		lookIDs := []string{}
+		imageIDs := []string{}
 		resolveCharacter := func(name string) {
 			id := resolve(characters, name)
 			if id == "" || containsString(castIDs, id) {
 				return
 			}
 			castIDs = append(castIDs, id)
-			if lookID := resolveLook(id, item.Looks[strings.TrimSpace(name)]); lookID != "" && !containsString(lookIDs, lookID) {
+			lookID := resolveLook(id, item.Looks[strings.TrimSpace(name)])
+			if lookID != "" && !containsString(lookIDs, lookID) {
 				lookIDs = append(lookIDs, lookID)
+			}
+			if readyImages[firstNonEmpty(lookID, id)] {
+				imageIDs = append(imageIDs, id)
 			}
 		}
 		for _, name := range item.Characters {
@@ -1475,6 +1485,18 @@ func (r *dramaRun) applyScriptShots(episode *model.DramaEpisode, scripted []prod
 		scripted[index].SceneCastID = resolve(scenes, item.Scene)
 		shot := model.DramaShot{ID: newID(), ProjectID: r.project.ID, EpisodeID: episode.ID, Position: index, Scene: truncateRunes(item.Scene, 120), SceneCastID: scripted[index].SceneCastID, CastIDsJSON: encodeStringList(castIDs), LookCastIDsJSON: encodeStringList(lookIDs), PropIDsJSON: encodeStringList(propIDs), Speaker: truncateRunes(item.Speaker, 60), Dialogue: truncateRunes(item.Dialogue, dramaMaxDialogueRunes), Action: truncateRunes(item.Action, 1000), ShotSize: truncateRunes(item.ShotSize, 30), Camera: truncateRunes(item.Camera, 60), ImagePrompt: truncateRunes(item.ImagePrompt, 2000), VideoPrompt: truncateRunes(item.VideoPrompt, 2000), SourceQuote: truncateRunes(item.SourceQuote, 300), Transition: production.NormalizeTransition(item.Transition), CreatedAt: now, UpdatedAt: now}
 		shots = append(shots, shot)
+		if imageLimits.Enabled {
+			capacity := imageLimits.Independent
+			if index > 0 && imageLimits.Continue && (imageLimits.AcrossScenes || !dramaSceneCut(shots, index)) {
+				capacity = imageLimits.WithTail
+			}
+			for _, id := range append(propIDs, shot.SceneCastID) {
+				if readyImages[id] {
+					imageIDs = append(imageIDs, id)
+				}
+			}
+			scripted[index].Images = &production.ShotImageUse{IDs: imageIDs, Capacity: capacity}
+		}
 	}
 	durations, segments, err := dramaScriptTiming(r.settings, scripted, episode.SourceFormat, imported, profile)
 	if err != nil {
@@ -1780,11 +1802,15 @@ func (r *dramaRun) submitSegmentPrompt(job *model.DramaJob, reading *dramaSkillR
 		if draft.input.TrailingHandleMs > 0 {
 			payload.ContentDurationMs = draft.view.DurationMs
 		}
-		preview := r.segmentPromptPreview(draft, segment, rows, castByID)
+		preview := r.segmentPromptPreview(draft, segment, rows, castByID, profile)
 		draft.input = segmentPromptInputWithAvailableReferences(draft.input, preview)
-		draft.input.GenerateAudio = preview.GenerateAudio
-		draft.input.FirstFrame = !preview.TailFrameAsReference && (preview.FirstFramePending || preview.FirstFrameResourceID != "")
-		draft.input.TailFrameAsReference = preview.TailFrameAsReference
+		labels := []string{}
+		for _, ref := range draft.input.References {
+			if ref.Label != "" {
+				labels = append(labels, ref.Label)
+			}
+		}
+		payload.PromptLabels = &labels
 		maxChars, err := segmentPromptBudget(profile, preview)
 		if err != nil {
 			return nil, false, err
@@ -1825,7 +1851,7 @@ const dramaMinPromptBudget = 300
 
 const dramaMaxSegmentPromptRunes = 12000
 
-func (r *dramaRun) segmentPromptPreview(draft dramaSegmentDraft, segment *model.DramaSegment, rows []model.DramaSegment, casts map[string]model.DramaCast) DramaSegmentRequest {
+func (r *dramaRun) segmentPromptPreview(draft dramaSegmentDraft, segment *model.DramaSegment, rows []model.DramaSegment, casts map[string]model.DramaCast, profile dramaVideoProfile) DramaSegmentRequest {
 	var previous *model.DramaSegment
 	for i := range rows {
 		if rows[i].ID == segment.ID && i > 0 && !r.settings.parallelVideo() {
@@ -1833,7 +1859,11 @@ func (r *dramaRun) segmentPromptPreview(draft dramaSegmentDraft, segment *model.
 		}
 	}
 	// 预演失败（如画幅不符）不阻止撰写：提交视频时会报出同一原因，届时也会再核对一次字数。
-	request, _, _, _ := r.s.prepareDramaSegment(r.settings, draft, *segment, previous, casts)
+	preparation := dramaSegmentPreparation{videoProfile: func(DramaModelChoice) (dramaVideoProfile, error) { return profile, nil }, resource: r.s.repo.Resource, speakerIndex: dramaSpeakerIndex(casts)}
+	// A previous generated draft does not dictate the new one. Keep manual bindings.
+	writing := *segment
+	writing.VideoPrompt = ""
+	request, _, _, _ := preparation.prepare(r.settings, draft, writing, previous, casts)
 	return request
 }
 
@@ -1841,6 +1871,10 @@ func (r *dramaRun) segmentPromptPreview(draft dramaSegmentDraft, segment *model.
 // actually be sent with the video request. Other assets remain available as
 // text context without giving the text model a reference number it cannot use.
 func segmentPromptInputWithAvailableReferences(input production.SegmentPromptInput, request DramaSegmentRequest) production.SegmentPromptInput {
+	input.GenerateAudio = request.GenerateAudio
+	input.FirstFrame = !request.TailFrameAsReference && (request.FirstFramePending || request.FirstFrameResourceID != "")
+	input.TailFrameAsReference = request.TailFrameAsReference
+	input.ReferenceCapacity = request.ReferenceCapacity
 	sent := make(map[string]bool, len(request.References))
 	for _, reference := range request.References {
 		sent[reference.Label] = reference.Sent
@@ -1867,6 +1901,22 @@ func segmentPromptBudget(profile dramaVideoProfile, request DramaSegmentRequest)
 		return 0, fmt.Errorf("开头的参考图说明占用 %d 个字符，所选视频模型的提示词上限只有 %d 个字符，放不下本段正文；请减少本段参考图，或换用提示词上限更大的视频模型", header, profile.PromptMaxChars)
 	}
 	return min(budget, dramaMaxSegmentPromptRunes), nil
+}
+
+func (payload dramaRevisionPayload) referenceIssue(text string) string {
+	if payload.PromptLabels == nil {
+		return ""
+	}
+	var invalid []string
+	for _, label := range dramaPromptReferenceLabels(text) {
+		if !slices.Contains(*payload.PromptLabels, label) {
+			invalid = append(invalid, label)
+		}
+	}
+	if len(invalid) == 0 {
+		return ""
+	}
+	return "提示词引用了未附图的编号 " + strings.Join(invalid, "、") + "。新稿已保留，请改用素材名称或调整附图。"
 }
 
 func (r *dramaRun) applySegmentPrompt(job *model.DramaJob, task *model.Task) error {
@@ -1918,6 +1968,8 @@ func (r *dramaRun) applySegmentPrompt(job *model.DramaJob, task *model.Task) err
 		if issue := production.SegmentDialogueIssue(segmentShots, prompt); issue != "" {
 			fields["prompt_status"] = model.DramaPromptConflict
 			fields["prompt_error"] = issue + "。新稿已保留，请核对后保存，或重新撰写本段。"
+		} else if issue := payload.referenceIssue(prompt); issue != "" {
+			fields["prompt_status"], fields["prompt_error"] = model.DramaPromptConflict, issue
 		}
 	}
 	if payload.Rewrite == nil {
@@ -2256,7 +2308,8 @@ func (r *dramaRun) submitScript(job *model.DramaJob, reading *dramaSkillReading)
 		chapterNumbers = append(chapterNumbers, chapter.Index)
 	}
 	prompt := production.ScriptPrompt(production.ScriptContext{
-		Segment: r.settings.Storyboard.SegmentLimits(profile.Durations), VideoDurations: profile.Durations,
+		ReferenceLimits: profile.scriptReferenceLimits(r.settings),
+		Segment:         r.settings.Storyboard.SegmentLimits(profile.Durations), VideoDurations: profile.Durations,
 		Title: r.project.Name, Settings: r.settings.Settings, VisualRules: r.meta.VisualRules, WorldDirection: r.settings.worldDirection(r.meta),
 		EpisodeNumber: episode.Number, EpisodeTitle: episode.Title, Synopsis: episode.Synopsis, Hook: episode.Hook, Cliffhanger: episode.Cliffhanger,
 		CastSummary: r.castSummary("character", 30, chapterNumbers), PropSummary: r.castSummary("prop", 20, nil), SceneSummary: r.castSummary("scene", 20, nil), SourceChapters: chapters,

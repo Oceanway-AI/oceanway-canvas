@@ -131,7 +131,7 @@ test("new draft command is persisted before request and unknown create recovers 
     expect(send).toHaveBeenCalledTimes(1);
     expect(await creation.readDramaCreationCommand(key, session, "personal")).toBeNull();
 });
-test("unknown draft save replays its original body and read revision", async () => {
+test("unknown draft save retains the original body and revision on a mismatched receipt", async () => {
     const { session } = fixture();
     const key = creation.dramaCreationCommandKey(session, "personal", "p")!;
     const record = creation.makeDramaCreationCommand("p", "personal", { commandId: "save-cmd", expectedRevision: 7, name: "合成草稿", chapters: [], settings: {}, budgetMicrocredits: 1, start: false, sourceFormat: "script", episodeMode: "chapter" });
@@ -139,11 +139,16 @@ test("unknown draft save replays its original body and read revision", async () 
         .mockRejectedValueOnce(new Error("unknown"))
         .mockResolvedValue({ project: { id: "p" } } as api.DramaSummary);
     await expect(creation.submitDramaCreationCommand(key, session, record)).rejects.toThrow("unknown");
-    const saved = await creation.readDramaCreationCommand(key, session, "personal");
-    await creation.submitDramaCreationCommand(key, session, saved!);
-    expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
-    expect(send.mock.calls[1][1].expectedRevision).toBe(7);
-    expect(send.mock.calls[1][1].commandId).toBe("save-cmd");
+    const receipt = { commandId: "save-cmd", operation: "draft.save", workspaceId: "personal", state: "applied" };
+    const read = spyOn(api, "getDramaCommand")
+        .mockResolvedValueOnce({ ...receipt, projectId: "other" } as api.DramaCommandReceipt)
+        .mockResolvedValue({ ...receipt, projectId: "p" } as api.DramaCommandReceipt);
+    const readProject = spyOn(api, "getDrama").mockResolvedValue({ project: { id: "other" } } as api.DramaSummary);
+    expect(await creation.observeDramaCreationCommand(key, session, record, { retryDelays: [0, 0] })).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(readProject).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await creation.readDramaCreationCommand(key, session, "personal")).toEqual(record);
 });
 function creationFixture() {
     const { session } = fixture();

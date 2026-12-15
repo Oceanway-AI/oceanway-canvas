@@ -121,14 +121,22 @@ type Segment struct {
 	Title string
 }
 
+// Resolved after parsing. Only the server knows the assets and the slots
+// available if this shot starts a new segment.
+type ShotImageUse struct {
+	IDs      []string
+	Capacity int
+}
+
 type ShotScene struct {
+	Images     *ShotImageUse
 	Name       string
 	CastID     string
 	Transition string
 }
 
 func (shot ScriptShot) shotScene() ShotScene {
-	return ShotScene{Name: shot.Scene, CastID: shot.SceneCastID, Transition: shot.Transition}
+	return ShotScene{Name: shot.Scene, CastID: shot.SceneCastID, Transition: shot.Transition, Images: shot.Images}
 }
 
 func (scene ShotScene) HasLocation() bool {
@@ -194,6 +202,7 @@ func SegmentShotsForVideo(scenes []string, durations []int64, limits SegmentLimi
 }
 
 type segmentCost struct {
+	overflow  int
 	requestMs int64
 	outsideMs int64
 	shortMs   int64
@@ -209,8 +218,11 @@ func (cost segmentCost) better(other segmentCost) bool {
 		return cost.requestMs < other.requestMs
 	case cost.shortMs != other.shortMs:
 		return cost.shortMs < other.shortMs
+	case cost.segments != other.segments:
+		return cost.segments < other.segments
 	default:
-		return cost.segments <= other.segments
+		// Never add requests or billed seconds to save an attachment.
+		return cost.overflow <= other.overflow
 	}
 }
 
@@ -259,9 +271,9 @@ func partitionShots(scenes []ShotScene, durations []int64, limits SegmentLimits,
 			preferredMax = 0
 		}
 	}
-	next, cost := bestShotPartition(durations, breaks, limits, render, preferredMin, preferredMax)
+	next, cost := bestShotPartition(scenes, durations, breaks, limits, render, preferredMin, preferredMax)
 	if preferredMax > 0 && budgetMs > 0 && cost.requestMs > budgetMs {
-		next, cost = bestShotPartition(durations, breaks, limits, render, 0, 0)
+		next, cost = bestShotPartition(scenes, durations, breaks, limits, render, 0, 0)
 	}
 	if next[0] == 0 {
 		return nil, 0
@@ -273,11 +285,12 @@ func partitionShots(scenes []ShotScene, durations []int64, limits SegmentLimits,
 	return segments, cost.requestMs
 }
 
-func bestShotPartition(durations []int64, breaks []bool, limits SegmentLimits, render *segmentRenderTiming, preferredMin, preferredMax int64) ([]int, segmentCost) {
+func bestShotPartition(scenes []ShotScene, durations []int64, breaks []bool, limits SegmentLimits, render *segmentRenderTiming, preferredMin, preferredMax int64) ([]int, segmentCost) {
 	best := make([]segmentCost, len(durations)+1)
 	next := make([]int, len(durations)+1)
 	for start := len(durations) - 1; start >= 0; start-- {
 		var span, capacity int64
+		images := map[string]struct{}{}
 		for end := start + 1; end <= len(durations); end++ {
 			if end > start+1 && breaks[end-1] {
 				break
@@ -285,6 +298,11 @@ func bestShotPartition(durations []int64, breaks []bool, limits SegmentLimits, r
 			span += durations[end-1]
 			if limits.MaxMs > 0 && span > limits.MaxMs {
 				break
+			}
+			if use := scenes[end-1].Images; use != nil {
+				for _, id := range use.IDs {
+					images[id] = struct{}{}
+				}
 			}
 			if render != nil && render.shotCeilings != nil {
 				capacity += render.shotCeilings[end-1]
@@ -304,6 +322,9 @@ func bestShotPartition(durations []int64, breaks []bool, limits SegmentLimits, r
 				}
 			}
 			cost := best[end]
+			if use := scenes[start].Images; use != nil {
+				cost.overflow += max(0, len(images)-use.Capacity)
+			}
 			cost.requestMs += requested
 			if preferredMax > 0 {
 				cost.outsideMs += max(preferredMin-span, span-preferredMax, 0)

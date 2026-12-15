@@ -308,7 +308,7 @@ export function Storyboard({
         setAnchor(undefined);
     }, [selectionSource]);
     const [batchModel, setBatchModel] = useState<DramaModelChoice>();
-    const catalog = useDramaModelCatalog().data;
+    const catalog = useDramaModelCatalog(true, "video").data;
     const batchOption = dramaVideoOptionFor(catalog?.options.video, batchModel || defaultVideoModel);
     const batchFallback = Boolean(videoResolution && batchOption && !dramaVideoResolutionValue(batchOption, videoResolution));
     const toolbarRef = useRef<HTMLDivElement>(null);

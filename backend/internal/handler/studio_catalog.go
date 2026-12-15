@@ -86,7 +86,7 @@ func registerStudioCatalogRoutes(api *gin.RouterGroup, svc *service.Service) {
 			failService(c, service.BadAuthRequest("模型目录查询参数无效"))
 			return
 		}
-		catalog, response, err := svc.StudioModelCatalogPage(c.Request.Context(), platformintegration.Session(c.Request), platformclient.ModelSummaryQuery{WorkspaceID: query.WorkspaceID, ModelType: query.ModelType, DefaultsOnly: query.DefaultsOnly, Query: query.Query, Cursor: query.Cursor, Limit: query.Limit})
+		catalog, response, err := svc.StudioModelCatalogPage(c.Request.Context(), platformintegration.Session(c.Request), user.ID, platformclient.ModelSummaryQuery{WorkspaceID: query.WorkspaceID, ModelType: query.ModelType, DefaultsOnly: query.DefaultsOnly, Query: query.Query, Cursor: query.Cursor, Limit: query.Limit})
 		studioCatalogReadHeaders(c, response, err)
 		if err != nil {
 			failService(c, err)

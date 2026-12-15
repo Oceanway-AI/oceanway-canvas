@@ -3,6 +3,8 @@ import type { DramaCast, DramaSegmentReference } from "@/services/api/drama";
 
 export const DRAMA_IMAGE_REFERENCE_TOKEN = /(?:@?参考图|@图片)\s*(\d+)/g;
 
+export type DramaPromptReference = CanvasResourceReference & { textOnly?: boolean };
+
 export const DRAMA_ASSET_KIND_LABEL = {
     character: "角色",
     scene: "环境",
@@ -11,7 +13,7 @@ export const DRAMA_ASSET_KIND_LABEL = {
 } as const;
 
 /** 展示名称与模型参考图编号分开，改名不会改变提示词的序列化协议。 */
-export function buildDramaPromptReferences(references: DramaSegmentReference[], castById: Map<string, DramaCast>, options: { attachmentsOnly?: boolean } = {}): CanvasResourceReference[] {
+export function buildDramaPromptReferences(references: DramaSegmentReference[], castById: Map<string, DramaCast>, options: { attachmentsOnly?: boolean } = {}): DramaPromptReference[] {
     const names = references.map((reference) => {
         const cast = castById.get(reference.castId);
         return cast ? `${cast.name}${cast.lookName ? ` · ${cast.lookName}` : ""}` : reference.name;
@@ -33,6 +35,7 @@ export function buildDramaPromptReferences(references: DramaSegmentReference[], 
                 title: `${name} · ${kindLabel}${options.attachmentsOnly ? "" : ` · ${reference.label}`}${reference.sent ? "" : "（未附图）"}`,
                 storageKey: resourceId ? `resource:${resourceId}` : undefined,
                 mentionToken: options.attachmentsOnly ? name : reference.label,
+                textOnly: !reference.sent,
                 assetKind: reference.kind,
                 assetKindLabel: kindLabel,
                 active: true,

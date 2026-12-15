@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,6 +48,40 @@ func (r *studioResourceReader) Close() error {
 	return r.ReadCloser.Close()
 }
 
+var errStudioMaterialPublishing = errors.New("素材原件正在发布")
+
+// The batch itself can return HTTP 200 before an individual original is published.
+// Only the explicit retryable result for the requested item is a readiness signal.
+func validateStudioOriginalAccess(ref *model.StudioMaterialReference, item platformclient.AccessResult) error {
+	if item.ItemID != ref.ResourceID {
+		return NewAppError(502, "素材访问响应不匹配")
+	}
+	if item.Status == "error" && item.Error != nil {
+		switch item.Error.Code {
+		case "materials_variant_not_ready":
+			if item.Error.Retryable {
+				return WrapAppError(503, errStudioMaterialPublishing.Error(), errStudioMaterialPublishing)
+			}
+		case "materials_forbidden":
+			return Forbidden("无权读取素材原件，请检查素材授权")
+		case "materials_not_found":
+			return NotFound("素材原件不存在或不可访问")
+		}
+		return NewAppError(502, "素材服务未能提供原件")
+	}
+	if item.Status != "ready" || item.Error != nil || item.AssetID != ref.AssetID || item.VersionID != ref.VersionID || item.FileID != ref.FileID || item.ActualVariant != "original" {
+		return NewAppError(502, "素材访问版本不匹配")
+	}
+	address, err := url.Parse(item.URL)
+	if err != nil || address.Scheme != "https" || address.Hostname() == "" || address.User != nil || address.Fragment != "" {
+		return NewAppError(502, "素材访问地址无效")
+	}
+	if expires, err := time.Parse(time.RFC3339, item.ExpiresAt); err != nil || !expires.After(time.Now()) {
+		return NewAppError(502, "素材访问凭证无效或已过期")
+	}
+	return nil
+}
+
 func (s *Service) openStudioInternalResource(owner string, resource *model.Resource, rangeHeader string) (*ResourceStream, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	ok := false
@@ -75,13 +110,8 @@ func (s *Service) openStudioInternalResource(owner string, resource *model.Resou
 		return nil, NewAppError(502, "素材访问响应不完整")
 	}
 	item := access.Data.Results[0]
-	address, parseErr := url.Parse(item.URL)
-	if parseErr != nil || address.Scheme != "https" || address.User != nil || address.Fragment != "" {
-		return nil, NewAppError(502, "素材访问地址无效")
-	}
-	expires, err := time.Parse(time.RFC3339, item.ExpiresAt)
-	if err != nil || !expires.After(time.Now()) || item.Status != "ready" || item.ItemID != resource.ID || item.AssetID != ref.AssetID || item.VersionID != ref.VersionID || item.FileID != ref.FileID || item.ActualVariant != "original" {
-		return nil, NewAppError(502, "素材访问版本不匹配")
+	if err := validateStudioOriginalAccess(ref, item); err != nil {
+		return nil, err
 	}
 	if _, err = ValidateOutboundURL(item.URL); err != nil {
 		return nil, NewAppError(502, "素材访问地址无效")

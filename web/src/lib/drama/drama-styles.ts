@@ -1,5 +1,4 @@
-import { appURL } from "@/lib/app-path";
-import { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, findComposedDramaStyle, formatDramaStylePrompt, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
+import { styleSample as cover, composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, findComposedDramaStyle, formatDramaStylePrompt, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
 
 export { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, DRAMA_STYLE_FORMS, DRAMA_STYLE_THEMES, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
 
@@ -14,7 +13,7 @@ export type DramaStyle = {
     hot?: boolean;
     tags: string[];
     description: string;
-    cover?: string;
+    cover: string;
     palette: [string, string, string];
     prompt: string;
     /** 详情展示题材示例；生产提示词只取媒介和色彩光影。 */
@@ -46,7 +45,7 @@ const FORBID: Record<DramaStyleCategory, string> = {
     art: "风格混杂、畸形手指、文字水印",
 };
 
-const cover = (name: string) => appURL(`/short-drama-styles/${name}.jpg`);
+// 同类预设可共用风格示意图。图片仅供挑选，生成参数仍由媒介和光影决定。
 
 const SPECS: Spec[] = [
     // ===== 真人短剧 =====
@@ -79,6 +78,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-flash",
+        cover: cover("real-life"),
         name: "闪婚先婚后爱",
         category: "live",
         hot: true,
@@ -91,6 +91,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-heiress",
+        cover: cover("neo-chinese"),
         name: "真假千金",
         category: "live",
         hot: true,
@@ -103,6 +104,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-rebirth",
+        cover: cover("tearjerker"),
         name: "重生复仇",
         category: "live",
         hot: true,
@@ -115,6 +117,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-warlord",
+        cover: cover("retro-hong-kong"),
         name: "战神赘婿",
         category: "live",
         hot: true,
@@ -127,6 +130,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-doctor",
+        cover: cover("future-tech"),
         name: "神医下山",
         category: "live",
         tags: ["神医", "都市", "逆袭"],
@@ -138,6 +142,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-baby",
+        cover: cover("sweet-romance"),
         name: "萌宝助攻",
         category: "live",
         tags: ["萌宝", "带娃", "甜宠"],
@@ -164,6 +169,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-xianxia",
+        cover: cover("period-live-action"),
         name: "古装仙侠",
         category: "live",
         hot: true,
@@ -189,6 +195,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-farm",
+        cover: cover("rural-life"),
         name: "穿越种田",
         category: "live",
         tags: ["穿越", "种田", "家长里短"],
@@ -241,6 +248,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-horror",
+        cover: cover("suspense-noir"),
         name: "灵异惊悚",
         category: "live",
         tags: ["灵异", "惊悚", "民俗"],
@@ -253,6 +261,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-apocalypse",
+        cover: cover("storybook-fantasy"),
         name: "末世囤货",
         category: "live",
         tags: ["末世", "丧尸", "系统"],
@@ -264,6 +273,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-campus",
+        cover: cover("sweet-romance"),
         name: "校园青春",
         category: "live",
         tags: ["校园", "初恋", "成长"],
@@ -276,6 +286,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-workplace",
+        cover: cover("real-life"),
         name: "职场逆袭",
         category: "live",
         tags: ["职场", "大女主", "商战"],
@@ -373,6 +384,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "live-family",
+        cover: cover("neo-chinese"),
         name: "现实家庭",
         category: "live",
         tags: ["家庭", "婆媳", "现实"],
@@ -399,6 +411,7 @@ const SPECS: Spec[] = [
     // ===== 3D 动画 =====
     {
         id: "3d-guoman",
+        cover: cover("cg-realistic"),
         name: "3D 国漫仙侠",
         category: "3d",
         hot: true,
@@ -412,6 +425,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "3d-xuanhuan",
+        cover: cover("fantasy-adventure"),
         name: "3D 玄幻热血",
         category: "3d",
         hot: true,
@@ -425,6 +439,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "3d-myth",
+        cover: cover("cg-realistic"),
         name: "3D 东方神话",
         category: "3d",
         tags: ["神话", "封神", "国潮"],
@@ -492,6 +507,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "3d-toon",
+        cover: cover("three-d-cartoon"),
         name: "3D 二次元",
         category: "3d",
         tags: ["二次元", "三渲二", "校园"],
@@ -518,6 +534,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "3d-mecha",
+        cover: cover("isekai-anime"),
         name: "3D 机甲科幻",
         category: "3d",
         tags: ["机甲", "科幻", "战斗"],
@@ -530,6 +547,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "3d-wuxia-game",
+        cover: cover("fantasy-3d"),
         name: "3D 武侠游戏风",
         category: "3d",
         tags: ["武侠", "江湖", "游戏感"],
@@ -573,6 +591,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-webtoon",
+        cover: cover("shoujo-romance"),
         name: "韩漫条漫",
         category: "2d",
         hot: true,
@@ -586,6 +605,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-manhua",
+        cover: cover("cyber-anime"),
         name: "国漫都市",
         category: "2d",
         hot: true,
@@ -599,6 +619,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-ancient-sweet",
+        cover: cover("chinese-2d"),
         name: "古风甜宠漫",
         category: "2d",
         tags: ["古风", "甜宠", "王爷"],
@@ -667,6 +688,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-dark",
+        cover: cover("woodcut-print"),
         name: "暗黑哥特",
         category: "2d",
         tags: ["暗黑", "吸血鬼", "复仇"],
@@ -694,6 +716,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-flat",
+        cover: cover("comic-pop"),
         name: "扁平插画",
         category: "2d",
         tags: ["扁平", "知识", "轻喜"],
@@ -732,6 +755,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "2d-chibi",
+        cover: cover("watercolor"),
         name: "Q 版搞笑漫",
         category: "2d",
         tags: ["Q 版", "沙雕", "搞笑"],
@@ -761,6 +785,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-gongbi",
+        cover: cover("ink-narrative"),
         name: "工笔重彩",
         category: "art",
         tags: ["工笔", "宫廷", "国潮"],
@@ -773,6 +798,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-papercut",
+        cover: cover("woodcut-print"),
         name: "剪纸皮影",
         category: "art",
         tags: ["民俗", "神话", "国潮"],
@@ -813,6 +839,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-wes",
+        cover: cover("era-nostalgia"),
         name: "对称糖果色",
         category: "art",
         tags: ["喜剧", "文艺", "荒诞"],
@@ -853,6 +880,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-oil",
+        cover: cover("clay-stop-motion"),
         name: "古典油画",
         category: "art",
         tags: ["史诗", "欧式", "宫廷"],
@@ -865,6 +893,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-pixel",
+        cover: cover("cyberpunk-neon"),
         name: "像素复古",
         category: "art",
         tags: ["游戏", "复古", "搞笑"],
@@ -906,6 +935,7 @@ const SPECS: Spec[] = [
     },
     {
         id: "art-guochao-landscape",
+        cover: cover("ink-narrative"),
         name: "青绿山水",
         category: "art",
         tags: ["国风", "山水", "仙境"],
@@ -978,11 +1008,6 @@ export function getDramaStyleComposition(id: string): DramaStyleComposition | un
 export function updateDramaStyleComposition(id: string, patch: Partial<DramaStyleComposition>): string {
     const current = getDramaStyleComposition(id) || parseDramaStyleId(DEFAULT_DRAMA_STYLE_ID)!;
     return composeDramaStyleId(patch.formId ?? current.formId, patch.themeId ?? current.themeId);
-}
-
-export function styleCoverBackground(style: Pick<DramaStyle, "cover" | "palette">) {
-    const [a, b, c] = style.palette;
-    return style.cover ? `center / cover no-repeat url(${style.cover})` : `radial-gradient(110% 80% at 80% 15%, ${c}d9, transparent 60%), linear-gradient(160deg, ${a}, ${b})`;
 }
 
 export function filterDramaStyles(category: "all" | "hot" | DramaStyleCategory, query: string) {

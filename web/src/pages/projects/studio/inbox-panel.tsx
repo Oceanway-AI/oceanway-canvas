@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "antd";
-import { ArrowRight, CheckCheck, Film, Image, Inbox, PackageCheck, PauseCircle, Play, RotateCcw, ScrollText } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCheck, Film, Image, Inbox, RotateCcw, ScrollText } from "lucide-react";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import type { DramaInboxItem, DramaRetryScope, DramaSummary } from "@/services/api/drama";
@@ -8,9 +8,9 @@ import { CAST_KIND_LABEL } from "../drama-shared";
 import { dramaFeedback } from "./command-feedback";
 
 const ROW_TYPES = {
-    execution_issue: { label: "执行限制", icon: PauseCircle, action: "去设置", order: 0 },
-    images: { label: "图片失败", icon: Image, action: "查看设定", order: 1 },
-    videos: { label: "分镜视频失败", icon: Film, action: "查看分镜", order: 2 },
+    execution_issue: { label: "执行限制", icon: AlertCircle, action: "查看总览", order: 0 },
+    images: { label: "图片失败", icon: Image, action: "查看资产", order: 1 },
+    videos: { label: "视频失败", icon: Film, action: "查看片段", order: 2 },
     prompt: { label: "提示词失败", icon: ScrollText, action: "查看提示词", order: 3 },
     episode_error: { label: "剧集异常", icon: ScrollText, action: "查看剧集", order: 4 },
     review: { label: "提示词需更新", icon: CheckCheck, action: "查看提示词", order: 5 },
@@ -22,17 +22,13 @@ function rowType(item: DramaInboxItem): keyof typeof ROW_TYPES {
     return item.kind;
 }
 
-type InboxFilter = "all" | "images" | "videos" | "review";
+type InboxFilter = "all" | "images" | "videos" | "prompt" | "review";
 const FILTERS: { value: InboxFilter; label: string }[] = [
     { value: "all", label: "全部事项" },
     { value: "images", label: "图片" },
     { value: "videos", label: "分镜视频" },
+    { value: "prompt", label: "提示词失败" },
     { value: "review", label: "提示词需更新" },
-];
-const RETRIES: { scope: DramaRetryScope; label: string }[] = [
-    { scope: "images", label: "重试图片" },
-    { scope: "videos", label: "重试分镜视频" },
-    { scope: "all", label: "重试全部失败" },
 ];
 
 export function InboxPanel({
@@ -56,9 +52,10 @@ export function InboxPanel({
 }) {
     const [filter, setFilter] = useState<InboxFilter>("all");
     const rows = useMemo(() => items.map((item) => ({ item, type: rowType(item) })).sort((first, second) => ROW_TYPES[first.type].order - ROW_TYPES[second.type].order), [items]);
-    const issueTotal = total;
     const visible = filter === "all" ? rows : rows.filter((row) => row.type === filter);
-    const filteredTotal = filter === "all" ? issueTotal : filter === "review" ? visible.length : retryCounts[filter];
+    // 服务端按全剧的单一类型重试。对象不全或需要恢复既有结果时只引导到对应对象。
+    const scope = filter === "images" || filter === "videos" ? filter : undefined;
+    const batchAvailable = scope && total === items.length && visible.length > 0 && visible.length === retryCounts[scope] && !visible.some(({ item }) => item.canReprocess);
     return (
         <div className="drama-view drama-inbox">
             <section className="drama-view-main" aria-labelledby="drama-inbox-title">
@@ -68,36 +65,25 @@ export function InboxPanel({
                             <h2 id="drama-inbox-title" className="drama-view-title">
                                 需处理的内容
                             </h2>
-                            <span>共 {issueTotal} 项</span>
-                            {failureCount > 0 && <span className="drama-inbox-failures">{failureCount} 项失败</span>}
+                            <span>全剧共 {total} 项</span>
+                            {failureCount > 0 && <span className="drama-inbox-failures">当前失败 {failureCount} 项</span>}
                         </div>
-                        {failureCount > 0 && (
-                            <div className="drama-inbox-actions" role="group" aria-label="全剧失败项重试">
-                                {RETRIES.map(({ scope, label }) => {
-                                    const count = scope === "all" ? failureCount : retryCounts[scope];
-                                    return (
-                                        <Button
-                                            key={scope}
-                                            size="small"
-                                            type={scope === "all" ? "text" : "default"}
-                                            icon={<RotateCcw className="size-3.5" />}
-                                            disabled={!count || Boolean(retrying) || releasing}
-                                            loading={retrying === scope}
-                                            onClick={() => onRetry(scope)}
-                                        >
-                                            {label} <span className="drama-inbox-count">{count}</span>
-                                        </Button>
-                                    );
-                                })}
-                            </div>
-                        )}
                     </div>
                 </header>
                 <div className="drama-view-scroll thin-scrollbar">
-                    {issueTotal > 0 ? (
+                    {total > 0 ? (
                         <div className="drama-inbox-content">
-                            <SegmentedControl size="sm" ariaLabel="筛选待处理事项" options={FILTERS} value={filter} onChange={setFilter} />
-                            {failureCount > 0 && <p className="drama-inbox-note">重试只处理当前失败项，保留已完成内容和当前制作模式。</p>}
+                            <div className="drama-inbox-bar">
+                                <div className="thin-scrollbar max-w-full overflow-x-auto">
+                                    <SegmentedControl size="sm" ariaLabel="筛选待处理事项" options={FILTERS} value={filter} onChange={setFilter} />
+                                </div>
+                                {scope && batchAvailable && (
+                                    <Button size="small" icon={<RotateCcw className="size-3.5" />} disabled={Boolean(retrying) || releasing} loading={retrying === scope} onClick={() => onRetry(scope)}>
+                                        重试全剧失败{scope === "images" ? "图片" : "视频"}（{visible.length} 项）
+                                    </Button>
+                                )}
+                            </div>
+                            {batchAvailable && <p className="drama-inbox-note">仅重试列表中的失败项，重新生成可能产生费用。</p>}
                             {visible.length > 0 && (
                                 <table className="drama-inbox-table" aria-label="待处理事项">
                                     <thead>
@@ -110,20 +96,25 @@ export function InboxPanel({
                                     </thead>
                                     <tbody>
                                         {visible.map(({ item, type }) => {
-                                            const { label, icon: Icon, action } = ROW_TYPES[type];
+                                            const { label, icon: Icon } = ROW_TYPES[type];
+                                            const budgetIssue = type === "execution_issue" && item.detail === "run_budget_exhausted";
+                                            const action = budgetIssue ? "查看预算" : ROW_TYPES[type].action;
                                             return (
                                                 <tr key={item.id}>
                                                     <td>
                                                         <span className={`drama-inbox-type is-${item.severity}`}>
                                                             <Icon size={15} />
-                                                            {label}
+                                                            {item.canReprocess ? "视频后处理失败" : label}
                                                         </span>
                                                     </td>
                                                     <th scope="row">
                                                         {item.title}
                                                         {item.castKind && <small>{CAST_KIND_LABEL[item.castKind]}</small>}
                                                     </th>
-                                                    <td className="drama-inbox-detail">{item.detail ? dramaFeedback(new Error(item.detail), "执行未完成，请打开对象查看原因") : "—"}</td>
+                                                    <td className="drama-inbox-detail">
+                                                        {budgetIssue ? "整剧预算不足，原预算上限已保留，可在总览查看余额。" : item.detail ? dramaFeedback(new Error(item.detail), "执行未完成，请打开对象查看原因") : "—"}
+                                                        {item.canReprocess && <p>视频已生成，可在片段中重新处理已有视频，无需重新生成。</p>}
+                                                    </td>
                                                     <td>
                                                         <Button type="text" size="small" aria-label={`${action}：${item.title}`} onClick={() => onOpen(item)}>
                                                             {action}
@@ -136,9 +127,9 @@ export function InboxPanel({
                                     </tbody>
                                 </table>
                             )}
-                            {filteredTotal > visible.length ? (
+                            {total > items.length ? (
                                 <p className="drama-inbox-note">
-                                    已列出 {visible.length} / {filteredTotal} 项。批量重试包含全剧符合条件的失败项。
+                                    全剧已列出 {items.length} / {total} 项。本次筛选匹配 {visible.length} 项。
                                 </p>
                             ) : visible.length === 0 ? (
                                 <p className="drama-inbox-note">当前没有这类待处理事项。</p>

@@ -57,7 +57,8 @@ localforage.createInstance = () =>
             for (const [key, value] of data) callback(value, key);
         },
     }) as LocalForage;
-const { act } = await import("react");
+const { act, useState } = await import("react");
+const { MemoryRouter } = await import("react-router");
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { useUserStore } = await import("../../src/stores/use-user-store");
@@ -155,6 +156,61 @@ async function click(label: string) {
     expect(button).toBeDefined();
     await act(async () => button!.click());
 }
+test("production and canvas coalesce segment model changes and never show a superseded quote", async () => {
+    const preview = spyOn(api, "previewDramaAction").mockImplementation(async (_, req) => ({
+        ...quote,
+        pricing: { ...quote.pricing, quotedPoints: req.input.videoModel?.modelKey === "first" ? "44" : "88" },
+    }));
+    const send = spyOn(api, "executeDramaAction");
+    function Segment({ model, slot }: { model: string; slot: string }) {
+        const action = useDramaActionPreview("p", slot, { ...input, input: { ...input.input, videoModel: { channelId: "oceanway-platform", modelKey: model } } }, () => {});
+        return <button disabled={!action.canExecute}>{action.quoteLabel}</button>;
+    }
+    const paint = async (model: string) =>
+        act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <Segment model={model} slot="segment:s" />
+                    <Segment model={model} slot="production:segment.generate" />
+                </QueryClientProvider>,
+            ),
+        );
+    const tick = async (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    await paint("first");
+    await tick(30);
+    expect(host.textContent).toBe("本次预计 44 积分本次预计 44 积分");
+    await paint("intermediate");
+    await paint("final");
+    expect(host.textContent).not.toContain("44");
+    expect(host.querySelectorAll("button:disabled").length).toBe(2);
+    await tick(160);
+    await tick(30);
+    expect(host.textContent).toBe("本次预计 88 积分本次预计 88 积分");
+    expect(preview.mock.calls.map(([, req]) => req.input.videoModel?.modelKey)).toEqual(["first", "final"]);
+    expect(send).not.toHaveBeenCalled();
+});
+test("remaining estimate follows the saved plan, never an older version or an invented zero", async () => {
+    const { DramaRemainingCost } = await import("../../src/pages/projects/studio/remaining-cost");
+    const plan = { version: "current", images: 1, prompts: 1, videos: 1, seconds: 0, unplannedEpisodes: 1, unresolved: 0, inProgress: 1 };
+    const estimate = spyOn(api, "getDramaRemainingEstimate").mockResolvedValue({ ...plan, breakdown: { total: "85", text: "1", images: "4", videos: "80" } });
+    const paint = async (props: api.DramaRemainingEstimate) =>
+        act(async () =>
+            root.render(
+                <QueryClientProvider client={client}>
+                    <DramaRemainingCost projectId="p" plan={props} />
+                </QueryClientProvider>,
+            ),
+        );
+    await paint(plan);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    expect(host.textContent).toContain("已知项约 85 积分");
+    await paint({ ...plan, version: "edited" });
+    expect(host.textContent).not.toContain("85");
+    await paint({ ...plan, version: "unknown", images: 0, prompts: 0, videos: 0 });
+    expect(host.textContent).toContain("待补全制作清单");
+    expect(estimate).toHaveBeenCalledTimes(1);
+});
+
 test("loading performs a free preview, only explicit generation sends its exact quote intent", async () => {
     const preview = spyOn(api, "previewDramaAction").mockResolvedValue(quote);
     const execute = spyOn(api, "executeDramaAction").mockImplementation(async (_project, body) => {
@@ -434,13 +490,25 @@ test("unreadable original action storage never permits replacing a possibly acce
     expect(preview).toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
 });
+function ProductionHost(props: Parameters<typeof ProductionActionPreview>[0]) {
+    const [open, setOpen] = useState(true);
+    return open ? (
+        <ProductionActionPreview
+            {...props}
+            onClose={() => {
+                setOpen(false);
+                props.onClose();
+            }}
+        />
+    ) : null;
+}
 async function renderProduction(input: api.DramaActionPreviewInput & { operation: "media.release" | "retry_failed" }, onClose: () => void = () => {}) {
     useUserStore.setState({ features: { ...useUserStore.getState().features, dramaEditor: { ...useUserStore.getState().features.dramaEditor!, previewOperations: ["media.release", "retry_failed"] } } });
     await act(async () =>
         root.render(
             <QueryClientProvider client={client}>
                 <App>
-                    <ProductionActionPreview
+                    <ProductionHost
                         projectId="p"
                         input={input}
                         episodeNames={new Map([["e", "第 1 集 · 合成"]])}
@@ -462,7 +530,7 @@ async function clickProduction(label: string) {
 }
 test("production controls keep release preview identical to the command adapter", async () => {
     const { DramaProductionControls } = await import("../../src/components/drama/production-controls");
-    const summary = { project: { id: "p" }, production: { revision: 7, status: "paused", settings: { mediaMode: "manual" } }, episodes: [{ id: "e", number: 1, revision: 4, nextAction: { action: "prepare_assets" } }] } as api.DramaSummary;
+    const summary = { project: { id: "p" }, production: { revision: 7, status: "waiting", settings: { mediaMode: "manual" } }, episodes: [{ id: "e", number: 1, revision: 4, nextAction: { action: "prepare_assets" } }] } as api.DramaSummary;
     useUserStore.setState({ features: { ...useUserStore.getState().features, dramaEditor: { ...useUserStore.getState().features.dramaEditor!, previewOperations: ["media.release"] } } });
     spyOn(api, "getDrama").mockResolvedValue(summary);
     const preview = spyOn(api, "previewDramaAction").mockResolvedValue({ ...quote, allowed: false, dependencies: [{ reason: "run_budget_exhausted", message: "budget", objectId: "p" }] });
@@ -471,7 +539,9 @@ test("production controls keep release preview identical to the command adapter"
         root.render(
             <QueryClientProvider client={client}>
                 <App>
-                    <DramaProductionControls summary={summary} episodeId="e" onOpenFinal={() => {}} />
+                    <MemoryRouter>
+                        <DramaProductionControls summary={summary} episodeId="e" onOpenFinal={() => {}} />
+                    </MemoryRouter>
                 </App>
             </QueryClientProvider>,
         ),
@@ -505,7 +575,7 @@ test("production known rejection closes submission state without a recovery lock
     expect(send).toHaveBeenCalledTimes(2);
     expect(closed).toBe(1);
     expect(data.size).toBe(0);
-    expect(document.querySelector(".drama-submission-banner")).toBeNull();
+    expect(document.querySelector(".drama-submission-banner") === null).toBe(true);
 });
 test("canvas structural save keeps acknowledged shot IDs when the following read fails", async () => {
     const { saveDramaCanvasBinding } = await import("@/services/drama-canvas-edit");

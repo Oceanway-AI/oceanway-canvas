@@ -32,28 +32,28 @@ func TestDramaFlowInteraction(t *testing.T) {
 		e := DramaEpisodeRow{ID: "ep", Number: 2, Stage: model.DramaEpisodeReview, RewriteReviewRequired: true,
 			AssetReadiness: DramaEpisodeAssetReadiness{Missing: []DramaEpisodeAssetIssue{{CastID: "cast", Name: "角色", Status: "failed"}}},
 			Stats:          DramaEpisodeStats{Segments: 2, PromptReady: 2}}
-		if a := dramaEpisodeNextAction(p, e, nil); a.Action != DramaNextActionPrepareAssets || a.NextEpisodeID != "ep" {
+		if a := dramaEpisodeNextAction(p, e, nil, nil); a.Action != DramaNextActionPrepareAssets || a.NextEpisodeID != "ep" {
 			t.Fatalf("asset first: %+v", a)
 		}
 		e.AssetReadiness = DramaEpisodeAssetReadiness{Ready: true}
-		if a := dramaEpisodeNextAction(p, e, nil); a.Action != DramaNextActionReleaseMedia || a.RequiresConfirmation {
+		if a := dramaEpisodeNextAction(p, e, nil, nil); a.Action != DramaNextActionReleaseMedia || a.RequiresConfirmation {
 			t.Fatalf("old approval gate: %+v", a)
 		}
 		e.Stats.VideoReady = 2
-		if a := dramaEpisodeNextAction(p, e, nil); a.Action != DramaNextActionEditFinal {
+		if a := dramaEpisodeNextAction(p, e, nil, nil); a.Action != DramaNextActionEditFinal {
 			t.Fatalf("final: %+v", a)
 		}
 		e.Error = "failed writing"
-		if a := dramaEpisodeNextAction(p, e, nil); a.Action != DramaNextActionRetryFailed {
+		if a := dramaEpisodeNextAction(p, e, nil, nil); a.Action != DramaNextActionRetryFailed {
 			t.Fatalf("false progress: %+v", a)
 		}
 		e.Error = ""
 		jobs := []model.DramaJob{{EpisodeID: "ep", Status: model.DramaJobQueued}}
-		if a := dramaEpisodeNextAction(p, e, jobs); a.Action == DramaNextActionWait {
+		if a := dramaEpisodeNextAction(p, e, jobs, nil); a.Action == DramaNextActionWait {
 			t.Fatalf("paused queue reported running: %+v", a)
 		}
 		jobs[0].RunWhilePaused = true
-		if a := dramaEpisodeNextAction(p, e, jobs); a.Action != DramaNextActionWait {
+		if a := dramaEpisodeNextAction(p, e, jobs, nil); a.Action != DramaNextActionWait {
 			t.Fatalf("explicit job missing: %+v", a)
 		}
 	})

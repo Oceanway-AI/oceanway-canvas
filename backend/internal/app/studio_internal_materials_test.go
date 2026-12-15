@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -58,7 +59,7 @@ func TestStudioDerivedMaterialRoundTrip(t *testing.T) {
 	asset := platformclient.Asset{AssetID: "asset-derived", Owner: platformclient.MaterialOwner{Kind: "account", ID: "101"}, Kind: "image", State: "ready", CurrentVersionID: "v1", Version: platformclient.AssetVersion{AssetID: "asset-derived", VersionID: "v1", FileID: "f1"}, File: platformclient.AssetFile{FileID: "f1", SHA256: fmt.Sprintf("%x", sha256.Sum256(pixels)), ByteLength: strconv.Itoa(len(pixels)), ContentType: "image/png", State: "ready"}}
 	var command string
 	var binding platformclient.Binding
-	wrongVersion := false
+	wrongVersion, publishing := false, true
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Platform-Material-Authorization") != "mat1.test.signature" {
 			t.Error("wrong worker grant")
@@ -106,6 +107,12 @@ func TestStudioDerivedMaterialRoundTrip(t *testing.T) {
 			var in platformclient.AccessRequest
 			json.NewDecoder(r.Body).Decode(&in)
 			item := in.Items[0]
+			if publishing {
+				reply(platformclient.AccessResponse{Protocol: platformclient.MaterialsProtocol, Results: []platformclient.AccessResult{{
+					ItemID: item.ItemID, Status: "error", Error: &platformclient.MaterialError{Code: "materials_variant_not_ready", Retryable: true, RequestID: "pending-original"},
+				}}})
+				return
+			}
 			version := item.VersionID
 			if wrongVersion {
 				version = "foreign"
@@ -138,6 +145,10 @@ func TestStudioDerivedMaterialRoundTrip(t *testing.T) {
 	if err != nil || again.ID != resource.ID || creates != 1 || puts != 1 || completes != 1 {
 		t.Fatalf("duplicate derived upload %v %d %d %d", err, creates, puts, completes)
 	}
+	if _, _, err = s.OpenResource("101", resource.ID); !errors.Is(err, errStudioMaterialPublishing) || reads != 0 {
+		t.Fatalf("unpublished original: reads=%d err=%v", reads, err)
+	}
+	publishing = false
 	_, body, err := s.OpenResource("101", resource.ID)
 	if err != nil {
 		t.Fatal(err)

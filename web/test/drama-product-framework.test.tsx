@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import DramaProductPage from "@/pages/drama";
 import DramaLayout from "@/layouts/drama-layout";
-import { dramaProductModule, dramaProductModules, dramaProductTitle, isDramaProductPath, isDramaWorkspacePath } from "@/lib/drama/product-navigation";
+import { dramaProductModule, dramaProductModules, dramaProductTitle, isDramaProductPath, isDramaProjectLibraryPath, isDramaWorkspacePath } from "@/lib/drama/product-navigation";
 import { StudioRouteBoundary } from "@/components/auth/studio-route-boundary";
 import { workspaceNavActiveId } from "@/components/layout/workspace-sidebar-nav";
 import { useUserStore } from "@/stores/use-user-store";
@@ -19,6 +19,17 @@ function render(path: string) {
 }
 
 describe("Drama product framework", () => {
+    test("only the Drama project library and its two aliases share the production palette without entering the editor", () => {
+        for (const path of ["/projects", "/projects/", "/drama/film", "/drama/space/"]) {
+            expect(isDramaProjectLibraryPath(path, "drama")).toBe(true);
+            expect(isDramaWorkspacePath(path, "drama")).toBe(true);
+            expect(isDramaProjectLibraryPath(path, "studio")).toBe(false);
+            expect(isDramaProjectLibraryPath(path, "commerce")).toBe(false);
+        }
+        for (const path of ["/projects/new", "/projects/film/e/ep", "/projectship", "/drama", "/drama/film/other", "/drama/assets", "/settings"]) {
+            expect(isDramaProjectLibraryPath(path, "drama")).toBe(false);
+        }
+    });
     test("workspace hosting requires exact routes and the configured product", () => {
         for (const path of ["/projects", "/projects/new", "/projects/film/e/ep", "/canvas", "/canvas/one", "/assets", "/settings", "/tasks"]) {
             expect(isDramaWorkspacePath(path, "drama")).toBe(true);
@@ -79,7 +90,7 @@ describe("Drama product framework", () => {
         expect(html).toContain('class="post-studio-rail"');
         expect(html).toContain('aria-label="剧本" aria-current="page"');
         expect(html).toContain('aria-label="打开主导航"');
-        expect(html).toContain('href="/canvas"');
+        expect(html).toMatch(/<footer class="pw-footer">.*<a href="\/projects"[^>]*>Studio /);
         expect(html).not.toContain("app-workspace-sidebar");
         expect(html).not.toContain("app-page-header");
     });

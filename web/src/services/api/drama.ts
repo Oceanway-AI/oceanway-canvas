@@ -167,6 +167,9 @@ export type DramaNextAction = {
     nextEpisodeId?: string;
     nextEpisodeNumber?: number;
     nextSegmentIndex?: number;
+    nextSegmentId?: string;
+    reasonCode?: string;
+    prepareCount?: number;
     requiresConfirmation: boolean;
     recoverableCount: number;
     failedCount: number;
@@ -199,6 +202,7 @@ export type DramaWorkflowSnapshot = {
 
 export type DramaProductionView = {
     runBudgetMaxPoints?: string;
+    remainingEstimate?: DramaRemainingEstimate;
     revision: number;
     status: DramaStatus;
     stage: "bible" | "produce" | "done";
@@ -231,11 +235,16 @@ export type DramaProductionView = {
 /** 按剧情段统计的单集进度；videoGenerated 是持有视频的段数（含已过期的旧视频）。 */
 export type DramaEpisodeStats = { segments: number; promptReady: number; videoReady: number; videoGenerated: number; failed: number };
 
+export type DramaEpisodeAssetIssue = { castId?: string; resourceId?: string; name: string; kind: string; status: string };
+
 export type DramaEpisodeAssetReadiness = {
+    /** 全部必备素材的造型 ID，包括已有结果的共享素材。 */
+    castIds?: string[];
     ready: boolean;
     total: number;
     readyCount: number;
-    missing: Array<{ castId?: string; resourceId?: string; name: string; kind: string; status: string }>;
+    missing: DramaEpisodeAssetIssue[];
+    items?: DramaEpisodeAssetIssue[];
 };
 
 export type DramaEpisodeRow = {
@@ -273,6 +282,8 @@ export type DramaInboxItem = {
     castKind?: DramaCastKind;
     episodeNumber?: number;
     segmentIndex: number;
+    segmentId?: string;
+    canReprocess?: boolean;
     media?: "prompt" | "video";
 };
 
@@ -283,7 +294,7 @@ export type DramaSummary = {
     production: DramaProductionView;
     workflow: DramaWorkflowSnapshot;
     episodes: DramaEpisodeRow[];
-    jobCounts: Partial<Record<"queued" | "running" | "succeeded" | "failed" | "canceled", number>>;
+    jobCounts: Partial<Record<"held" | "dependency" | "queued" | "running" | "succeeded" | "failed" | "canceled", number>>;
     inbox: DramaInboxItem[];
     inboxCount: number;
     inboxFailureCount: number;
@@ -364,12 +375,15 @@ export type DramaJob = {
     updatedAt: string;
     /** 生成中任务的上游进度文案（如“候车 · 前面 3 条”），上游已接收任务时才有。 */
     providerStage?: string;
+    preparingTail?: boolean;
     /** 任务当前阶段与流式文字已输出字符数。 */
     taskStage?: string;
     progress?: number;
     textChars?: number;
     cancelable?: boolean;
     /** 排队作业还没提交的原因（步骤许可、账号同时任务已满、本类同时生成数已满）；下一轮就会提交时为空。 */
+    unattempted?: boolean;
+    queueState?: "held" | "dependency" | "queued";
     wait?: string;
 };
 
@@ -465,10 +479,14 @@ export type DramaSegment = {
     videoWait?: string;
 };
 
-/** 参考图编号与提交顺序一致；sent=false 表示未就绪或超过模型上限，不随请求发送。 */
+/** label 为正文里的资产编号。仅 sent 的图片会提交，发送时再按模型协议绑定位置。 */
 export type DramaSegmentReference = { castId: string; label: string; kind: DramaCastKind | "image"; name: string; resourceId?: string; sent: boolean };
 
-export type DramaReferenceImage = { resourceId: string; name: string };
+export type DramaReferenceImage = { resourceId: string; name: string; position?: number };
+export type DramaReferencePlan = Pick<
+    DramaSegmentRequest,
+    "warning" | "operation" | "modelMaxImages" | "referenceCapacity" | "referenceLimited" | "referenceAttachmentsOnly" | "firstFramePending" | "firstFrameResourceId" | "tailFrameAsReference" | "references"
+>;
 export type DramaSegmentReferencePatch = { referenceCastIds?: string[]; autoReferences?: boolean; referenceImages?: DramaReferenceImage[]; audioCastIds?: string[]; autoAudioReferences?: boolean };
 
 /**
@@ -600,9 +618,27 @@ export type DramaModelOption = {
 /** 平台目录里有、但短剧流水线无法使用的模型及原因；前端置灰展示。 */
 export type DramaModelUnavailable = { choice: DramaModelChoice; reason: string };
 
-export type DramaModelCatalog = { defaults: DramaModels; options: Record<DramaCapability, DramaModelOption[]>; unavailable?: Partial<Record<DramaCapability, DramaModelUnavailable[]>> };
+export type DramaModelCatalog = { catalogRevision?: string; defaults: DramaModels; options: Record<DramaCapability, DramaModelOption[]>; unavailable?: Partial<Record<DramaCapability, DramaModelUnavailable[]>> };
+
+export type DramaCostBreakdown = { text: string; images: string; videos: string; total: string };
+
+export type DramaRemainingEstimate = {
+    version: string;
+    images: number;
+    prompts: number;
+    videos: number;
+    seconds: number;
+    unplannedEpisodes: number;
+    unresolved: number;
+    inProgress: number;
+    breakdown?: DramaCostBreakdown;
+    note?: string;
+    asOf?: string;
+};
 
 export type DramaEstimate = {
+    sampleVideoSeconds?: number;
+    breakdown?: DramaCostBreakdown;
     episodes: number;
     shots: number;
     images: number;
@@ -707,6 +743,10 @@ export function getDrama(projectId: string, signal?: AbortSignal) {
     return http.get<DramaSummaryResponse>(base(projectId), { signal }).then(normalizeDramaSummary);
 }
 
+export function getDramaRemainingEstimate(projectId: string, version: string, signal?: AbortSignal) {
+    return http.post<DramaRemainingEstimate>(`${base(projectId)}/remaining-estimate`, { version }, { signal });
+}
+
 export function getDramaRunBudget(projectId: string, signal?: AbortSignal) {
     return http.get<DramaRunBudget>(`${base(projectId)}/run-budget`, { signal });
 }
@@ -736,7 +776,7 @@ export function getDramaLiveContent(projectId: string, signal?: AbortSignal) {
 }
 export type DramaJobPage = { jobs: DramaJob[]; nextCursor?: string };
 
-export function listDramaJobs(projectId: string, options: { limit?: number; cursor?: string; status?: DramaJobFilter } = {}, signal?: AbortSignal) {
+export function listDramaJobs(projectId: string, options: { limit?: number; cursor?: string; episodeId?: string; status?: DramaJobFilter } = {}, signal?: AbortSignal) {
     return http.get<DramaJobPage>(`${base(projectId)}/jobs`, { params: options, signal });
 }
 
@@ -1044,7 +1084,7 @@ export type DramaActionPreview = {
     dispatchPolicy: string;
     scope: Record<string, unknown>;
     dependencies: Array<{ objectId: string; reason: string; message: string }>;
-    effects: Record<string, unknown>;
+    effects: Record<string, unknown> & { referencePlan?: DramaReferencePlan };
     pricing: { state: string; kind: string; quotedPoints?: string; includesText: boolean };
     budget: DramaRunBudget;
     canAdmitAllAtOnce: boolean;
@@ -1241,6 +1281,7 @@ export type DramaTakeSource = "pipeline" | "upload" | "canvas";
 export type DramaTakeImage = { resourceId: string; castId?: string; tail?: boolean; label: string };
 export type DramaTake = {
     referenceImages?: DramaTakeImage[];
+    referenceImageOrderUnknown?: boolean;
     id: string;
     ownerId: string;
     kind: DramaTakeKind;

@@ -14,8 +14,8 @@ type Filter = "all" | "ready" | "attention" | "active" | "done";
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
     { key: "all", label: "全部" },
-    { key: "ready", label: "待生成" },
-    { key: "attention", label: "待处理" },
+    { key: "ready", label: "可继续" },
+    { key: "attention", label: "需处理" },
     { key: "active", label: "制作中" },
     { key: "done", label: "已完成" },
 ];
@@ -259,11 +259,6 @@ export function EpisodeRail({
                                         </button>
                                         {hasMenu ? (
                                             <div className="drama-ep-actions">
-                                                {onRename ? (
-                                                    <button type="button" className="drama-ep-more" aria-label={`修改第 ${episode.number} 集名称`} title="修改名称" onClick={() => onRename(episode)}>
-                                                        <Pencil className="size-3.5" />
-                                                    </button>
-                                                ) : null}
                                                 <EpisodeMenu episode={episode} onRename={onRename} onRewrite={onRewrite} onInsert={onInsert} onDelete={onDelete} />
                                             </div>
                                         ) : null}

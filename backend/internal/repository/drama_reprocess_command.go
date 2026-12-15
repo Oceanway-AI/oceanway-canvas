@@ -2,8 +2,11 @@ package repository
 
 import "yingce/backend/internal/model"
 
-func (r *Repository) MarkDramaVideoReprocessOnly(projectID, jobID, taskID, payload string) error {
-	result := r.db.Model(&model.DramaJob{}).Where("project_id = ? AND id = ? AND task_id = ? AND status = ?", projectID, jobID, taskID, model.DramaJobRunning).Update("payload_json", payload)
+func (r *Repository) UpdateRunningDramaVideoPayload(job *model.DramaJob, payload string) error {
+	result := r.db.Model(&model.DramaJob{}).
+		Where("project_id = ? AND id = ? AND task_id = ? AND status = ? AND kind = ? AND payload_json = ?",
+			job.ProjectID, job.ID, job.TaskID, model.DramaJobRunning, model.DramaJobSegmentVideo, job.PayloadJSON).
+		Update("payload_json", payload)
 	if result.Error != nil {
 		return result.Error
 	}

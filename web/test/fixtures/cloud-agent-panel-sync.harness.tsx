@@ -145,11 +145,21 @@ mock.module("@/services/cloud-agent-history", () => ({
     },
     loadCloudAgentConversation: async (id: string) => remote.find((item) => item.serverConversationId === id)!,
 }));
+const skillReads: string[] = [];
 mock.module("@/services/api/skills", () => ({
     ...skillsApi,
-    listSkillPresets: async () => ({ presets: [] }),
-    listSkills: async () => ({ skills: [] }),
-    listAddedSkills: async () => ({ skills: [] }),
+    listSkillPresets: async () => {
+        skillReads.push("presets");
+        return { presets: [] };
+    },
+    listSkills: async () => {
+        skillReads.push("skills");
+        return { skills: [] };
+    },
+    listAddedSkills: async () => {
+        skillReads.push("added");
+        return { skills: [] };
+    },
     listSkillLibraryCategories: async () => ({ categories: [] }),
     addSkill: async () => {
         throw new Error("不应安装技能");
@@ -253,7 +263,7 @@ const persist = async () => {
         window.dispatchEvent(new Event("pagehide"));
     });
 };
-async function mount(initial: CloudAgentConversation, cloud: CloudAgentConversation[], initialPending: CloudAgentPendingSubmission | null = null, inCanvas = true) {
+async function mount(initial: CloudAgentConversation, cloud: CloudAgentConversation[], initialPending: CloudAgentPendingSubmission | null = null, inCanvas = true, open = true) {
     local = [initial];
     activeId = initial.id;
     remote = cloud;
@@ -274,7 +284,7 @@ async function mount(initial: CloudAgentConversation, cloud: CloudAgentConversat
     setActiveUserScope("sync-user");
     useUserStore.setState({ hydrated: true, user: { id: "sync-user", username: "test", displayName: "test", role: "user", status: "active" } });
     configureModels(false);
-    useGlobalAgentStore.setState({ open: true, canvas: inCanvas ? { canvasId: "shared-canvas", nodeCount: 2, selectedNodeIds: [], references: [] } : null });
+    useGlobalAgentStore.setState({ open, canvas: inCanvas ? { canvasId: "shared-canvas", nodeCount: 2, selectedNodeIds: [], references: [] } : null });
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -334,6 +344,25 @@ test.each(["completed", "running"] as const)("Platform default does not overwrit
     } finally {
         await mounted.close();
         useUserStore.setState({ platformIdentity: false });
+    }
+});
+
+test("closed Drama launcher waits for panel intent before loading skill catalogs", async () => {
+    const { appProduct } = await import("@/lib/app-product");
+    skillReads.length = 0;
+    const initial = chat("skill-loading", makeRun("first", "completed"));
+    const mounted = await mount(initial, [initial], null, false, false);
+    try {
+        expect(skillReads.length).toBe(appProduct === "drama" ? 0 : 3);
+        await act(async () => {
+            useGlobalAgentStore.getState().openAgent();
+            await settle();
+        });
+        expect(new Set(skillReads)).toEqual(new Set(["added", "skills", "presets"]));
+        if (appProduct === "drama") expect(skillReads).toHaveLength(3);
+        expect(sent).toHaveLength(0);
+    } finally {
+        await mounted.close();
     }
 });
 

@@ -369,7 +369,8 @@ const SEGMENT_STATUS_TONE: Partial<Record<DramaSegment["videoStatus"], { color: 
 
 function SegmentStatusDot({ segment }: { segment: DramaSegment }) {
     const tone = SEGMENT_STATUS_TONE[segment.videoStatus];
-    return <span className="size-1.5 shrink-0 rounded-full" style={{ background: tone?.color || "color-mix(in srgb, var(--foreground) 18%, transparent)" }} role="img" aria-label={tone?.label || "视频未生成"} title={tone?.label || "视频未生成"} />;
+    const label = (segment.videoJob?.preparingTail && segment.videoJob.taskStage) || tone?.label || "视频未生成";
+    return <span className="size-1.5 shrink-0 rounded-full" style={{ background: tone?.color || "color-mix(in srgb, var(--foreground) 18%, transparent)" }} role="img" aria-label={label} title={label} />;
 }
 
 function RowState({ placed, stale, busy }: { placed: boolean; stale: boolean; busy: boolean }) {

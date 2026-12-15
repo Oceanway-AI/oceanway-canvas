@@ -168,11 +168,12 @@ type PlannedEpisode struct {
 }
 
 type ScriptShot struct {
-	Scene           string   `json:"scene"`
-	SceneCastID     string   `json:"-"`
-	Characters      []string `json:"characters"`
-	Props           []string `json:"props"`
-	Speaker         string   `json:"speaker"`
+	Images          *ShotImageUse `json:"-"`
+	Scene           string        `json:"scene"`
+	SceneCastID     string        `json:"-"`
+	Characters      []string      `json:"characters"`
+	Props           []string      `json:"props"`
+	Speaker         string        `json:"speaker"`
 	speakerInferred bool
 	Dialogue        string  `json:"dialogue"`
 	Action          string  `json:"action"`

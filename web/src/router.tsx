@@ -64,7 +64,7 @@ function AuthenticatedWorkspaceLayout() {
     const { pathname } = useLocation();
     const catalogCanvasId = modelCatalogCanvasID();
     useEffect(() => {
-        void refreshSystemChannels().catch(() => undefined);
+        void refreshSystemChannels({ reusePagination: appProduct === "drama" }).catch(() => undefined);
     }, [catalogCanvasId]);
     const isCanvasProjectRoute = pathname.startsWith("/canvas/");
     const fallback = appProduct === "drama" ? <DramaRouteSkeleton fullPage /> : isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;

@@ -1,4 +1,4 @@
-/* Migrated from oceanway-drama 4bb1645/apps/web/components/episode-list-parity.css. Only the CSS root scope is adapted. */
+/* Adapted from oceanway-drama 4bb1645/apps/web/components/episode-list-parity.css. */
 /* Step 3 uses the observed film workflow geometry. Scope avoids changing other Post pages. */
 .drama-original-workspace .episode-overview.episode-source-overview {
     color: #ededee;
@@ -54,117 +54,382 @@
 }
 .drama-original-workspace .episode-overview.episode-source-overview .episode-production-card {
     position: relative;
+    isolation: isolate;
     display: flex;
-    padding: 15px !important;
-    min-height: 173px !important;
-    gap: 12px !important;
-    border: 1px solid #36363b !important;
-    border-radius: 20px !important;
-    background: #1f1f23 !important;
+    min-width: 0;
+    padding: var(--space-5) !important;
+    border: 1px solid var(--drama-line-strong) !important;
+    border-radius: var(--radius-lg) !important;
+    background: radial-gradient(ellipse 75% 145px at 0 0, color-mix(in oklab, var(--episode-ink) 13%, transparent), transparent), var(--drama-panel) !important;
     box-shadow: none !important;
     transform: none !important;
-    transition: border-color 0.15s;
+    align-items: stretch;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:hover,
-.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:focus-within {
-    border-color: #54545d !important;
-    transform: none !important;
-    box-shadow: none !important;
+
+.episode-production-card {
+    --episode-ink: var(--pw-accent);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-order {
-    width: 7px;
-    min-width: 7px;
-    align-self: stretch;
-    position: relative;
+.episode-production-card[data-tone="2"] {
+    --episode-ink: oklch(from var(--pw-accent) l c calc(h + 48));
+}
+.episode-production-card[data-tone="0"] {
+    --episode-ink: oklch(from var(--pw-accent) l c calc(h - 58));
+}
+.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:is(:hover, :focus-within) {
+    border-color: color-mix(in oklab, var(--episode-ink) 55%, var(--drama-line-strong)) !important;
+}
+.drama-original-workspace .episode-card-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: var(--space-3);
+}
+.episode-card-heading {
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: var(--space-2);
+    color: var(--foreground);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-order > svg {
-    position: absolute;
-    top: -4px;
-    left: -5px;
-    width: 12px;
-    height: 16px;
-    color: #777780;
-}
-.drama-original-workspace .episode-overview.episode-source-overview .episode-order strong {
-    font-size: 16px;
-    font-weight: 400;
-}
-.drama-original-workspace .episode-overview.episode-source-overview .episode-cover {
-    width: 80px;
-    min-width: 80px;
-    height: 141px;
-    border-radius: 10px;
-    background: #4a4a4d;
+.episode-card-heading h3 {
+    margin: 0;
+    font-size: var(--fs-heading, 16px);
+    font-weight: 600;
     overflow: hidden;
-    color: #d1d1d4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-cover > svg {
-    width: 21px;
-    height: 21px;
+.episode-slate {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 36px;
+    color: var(--episode-ink);
+    background: linear-gradient(125deg, color-mix(in oklab, currentColor 22%, transparent), color-mix(in oklab, currentColor 5%, transparent));
+    border: 1px solid color-mix(in oklab, currentColor 28%, transparent);
+    border-radius: var(--radius-md);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-cover:has(.episode-script-cover) {
-    background: #4c4566;
+.episode-slate svg {
+    width: 26px;
 }
-.drama-original-workspace .episode-script-cover {
+.episode-slate g {
+    transform-origin: 4px 13px;
+    transform: rotate(-13deg);
+}
+.episode-length {
+    color: var(--drama-muted);
+    font-size: var(--fs-label);
+    flex: none;
+}
+.episode-result {
+    display: block;
+    width: 32px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+}
+.episode-result img {
     width: 100%;
-    padding: 0 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    height: 100%;
+    object-fit: cover;
 }
-.drama-original-workspace .episode-script-cover i {
-    height: 7px;
-    width: 76%;
-    background: #71698b;
-    border-radius: 8px;
+.drama-original-workspace .episode-overview .episode-entry {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: auto;
+    flex: none;
+    gap: var(--space-1);
+    font-size: var(--fs-ui);
+    color: var(--pw-accent);
+    white-space: nowrap;
 }
-.drama-original-workspace .episode-script-cover i:nth-child(2) {
-    width: 50%;
+.episode-card-heading .episode-entry:disabled {
+    color: var(--drama-muted);
 }
-.drama-original-workspace .episode-script-cover i:nth-child(3) {
-    width: 100%;
+.episode-card-heading .episode-entry:enabled:hover {
+    text-decoration: underline;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-info {
-    display: flex;
-    flex: 1;
+/* 保留点卡片进入本集的入口，任务、素材和制作按钮独立响应。 */
+.episode-entry:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+.episode-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: var(--fs-label);
+    padding-block: var(--space-1);
+}
+.episode-metrics > * {
+    display: grid;
+    gap: var(--space-1);
     min-width: 0;
-    flex-direction: column;
-    justify-content: flex-start !important;
-    padding: 0 !important;
+    padding-inline-start: var(--space-3);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-info h3 {
-    font-size: 16px !important;
-    line-height: 24px;
-    font-weight: 500 !important;
-    margin: 0 0 6px !important;
-    padding-right: 72px;
-    min-height: 24px;
+.episode-metrics > button {
+    position: relative;
+    padding: 0;
+    border: none;
+    text-align: start;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts {
-    gap: 6px 10px;
-    font-size: 12px !important;
-    line-height: 16px;
-    color: #aaaab1;
-    flex-wrap: wrap;
+.episode-metrics span {
+    display: inline-flex;
+    align-items: center;
+    color: var(--drama-muted);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts button {
-    color: inherit;
+.episode-metrics .episode-track {
+    height: 3px;
+    margin-top: var(--space-1);
+    background: var(--drama-line-strong);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+.episode-track i {
+    width: 100%;
+    height: 100%;
+    transform-origin: left;
+    background: var(--episode-ink);
+}
+.episode-track i.is-ready {
+    background: var(--drama-ok);
+}
+.episode-track .episode-shot-strip {
+    background: repeating-linear-gradient(90deg, var(--episode-ink) 0 8px, transparent 8px 10px);
+}
+
+.episode-metrics strong {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.episode-metrics button:hover :is(span, strong) {
+    color: var(--pw-accent);
+}
+.episode-card-body .episode-next-step {
+    margin: 0;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    font-size: var(--fs-label);
+    overflow-wrap: anywhere;
+}
+
+.drama-original-workspace .production-overview-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: var(--space-6);
+    align-items: start;
+}
+.production-overview-body .episode-job-scroll {
+    max-block-size: 116px;
+}
+.production-overview-body .production-story {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.drama-original-workspace .production-overview-body .toolbar {
+    margin-top: var(--space-4);
+}
+
+.drama-original-workspace .episode-jobs {
+    position: relative;
+    min-width: 0;
+    color: var(--foreground);
+    background: var(--drama-sunken);
+    border: 1px solid var(--drama-line);
+    border-radius: var(--radius-md);
+    padding: 0 var(--space-3);
+    font-size: var(--fs-label);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+.episode-jobs-heading,
+.episode-job-phase {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.episode-jobs-heading {
+    min-height: 34px;
+    gap: var(--space-2);
+    color: var(--drama-muted);
+    border-bottom: 1px solid var(--drama-line);
+}
+.episode-jobs-heading strong {
+    font-weight: 500;
+    color: var(--foreground);
+}
+.episode-jobs-refresh {
+    margin-inline-start: auto;
+    text-align: end;
+}
+.episode-job-scroll {
+    overflow-y: auto;
+    max-block-size: 155px;
+    scroll-padding: var(--space-1);
+}
+.episode-job-scroll > p {
+    margin: 0;
+    color: var(--drama-muted);
+    padding-block: var(--space-3);
+}
+.drama-original-workspace .episode-job {
+    --phase-color: var(--drama-muted);
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 6em minmax(0, 1fr) auto auto;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 38px;
+    padding-block: var(--space-2);
+    padding-inline-end: var(--space-1);
     font-size: inherit;
-    gap: 4px;
+    text-align: start;
+    color: inherit;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-ready-status {
-    font-size: 12px;
-    line-height: 18px;
-    color: #b1b1b7;
-    margin: 8px 0 0;
+.episode-job + .episode-job {
+    border-top: 1px solid var(--drama-line);
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions {
+.episode-job:is(:hover, :focus-visible) {
+    background: var(--surface-hover);
+}
+.episode-job:is(.is-queued, .is-submitted, .is-dependency, .is-held) {
+    --phase-color: var(--drama-warn);
+}
+.episode-job.is-running {
+    --phase-color: var(--pw-accent);
+}
+.episode-job.is-succeeded {
+    --phase-color: var(--drama-ok);
+}
+.episode-job.is-failed {
+    --phase-color: var(--drama-err);
+}
+.episode-job .episode-job-phase {
+    color: var(--phase-color);
+    --oceanway-loader-size: 18px;
+    white-space: nowrap;
+}
+.episode-job .episode-job-phase > svg {
+    opacity: 1;
+    color: inherit;
+}
+.episode-job-text {
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.episode-job time,
+.episode-job > svg,
+.episode-job-note {
+    color: var(--drama-muted);
+}
+.episode-job.is-failed .episode-job-note {
+    color: color-mix(in oklab, var(--phase-color) 80%, var(--foreground));
+}
+.episode-jobs-earlier {
+    width: 100%;
+    color: var(--pw-accent);
+    padding-block: var(--space-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .episode-production-card {
+        animation: episode-enter 320ms ease-out backwards;
+        transition: border-color 180ms;
+    }
+    .episode-production-card:nth-child(2) {
+        animation-delay: 55ms;
+    }
+    .episode-production-card:nth-child(n + 3) {
+        animation-delay: 95ms;
+    }
+    .episode-card-heading:has(.episode-entry:is(:hover, :focus-visible)) .episode-slate g {
+        animation: episode-clap 490ms ease-in-out;
+    }
+    .episode-result img,
+    .episode-entry svg,
+    .episode-job > svg {
+        transition: transform 220ms ease-out;
+    }
+    .episode-card-heading:has(.episode-entry:hover) .episode-result img {
+        transform: scale(1.08);
+    }
+    .episode-entry:hover svg,
+    .episode-job:hover > svg {
+        transform: translateX(2px);
+    }
+    .episode-track i {
+        transition:
+            transform 600ms cubic-bezier(0.2, 0.75, 0.2, 1),
+            background-color 400ms;
+        animation: episode-develop 430ms ease-out;
+    }
+    .episode-job-phase::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(100deg, color-mix(in oklab, var(--phase-color) 16%, transparent), transparent);
+        animation: episode-job-update 950ms ease-out both;
+    }
+    .episode-job.is-running {
+        overflow: hidden;
+    }
+    .episode-job.is-running::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(105deg, transparent 15%, color-mix(in oklab, var(--phase-color) 10%, transparent), transparent 85%);
+        animation: episode-live 3s ease-in-out infinite;
+    }
+}
+@keyframes episode-enter {
+    from {
+        opacity: 0;
+        translate: 0 6px;
+    }
+}
+@keyframes episode-clap {
+    35% {
+        transform: rotate(-22deg);
+    }
+    60% {
+        transform: rotate(0);
+    }
+}
+@keyframes episode-develop {
+    from {
+        transform: scaleX(0);
+    }
+}
+@keyframes episode-job-update {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+@keyframes episode-live {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(100%);
+    }
+}
+
+.drama-original-workspace .episode-overview .episode-card-actions {
+    position: relative;
     margin-top: auto;
-    padding-top: 14px;
-    gap: 8px;
+    padding-top: var(--space-1);
+    gap: var(--space-2);
 }
 .drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions .btn {
     font-size: 12px !important;
@@ -245,13 +510,7 @@
 .drama-original-workspace .episode-overview.episode-source-overview .episode-production-card.selected {
     border-color: #777084 !important;
 }
-.drama-original-workspace .episode-overview.episode-source-overview .episode-rename {
-    opacity: 0;
-}
-.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:hover .episode-rename,
-.drama-original-workspace .episode-overview.episode-source-overview .episode-production-card:focus-within .episode-rename {
-    opacity: 1;
-}
+
 .drama-original-workspace .modal.post-modal.storyboard-source-dialog {
     width: 640px;
     max-width: calc(100vw - 32px);
@@ -387,6 +646,7 @@
     color: #2b203d !important;
 }
 @media (max-width: 960px) {
+    .drama-original-workspace .production-overview-body,
     .drama-original-workspace .episode-overview.episode-source-overview .episode-cards {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -406,9 +666,15 @@
         padding: 12px !important;
         min-height: 167px !important;
     }
-    .drama-original-workspace .episode-overview.episode-source-overview .episode-info h3 {
-        font-size: 14px !important;
-        padding-right: 70px;
+    .episode-metrics > div {
+        padding-inline-start: var(--space-2);
+    }
+    .episode-job time,
+    .episode-length {
+        display: none;
+    }
+    .episode-card-heading h3 {
+        font-size: var(--fs-ui);
     }
     .drama-original-workspace .episode-overview.episode-source-overview .episode-card-actions {
         gap: 6px;
@@ -417,10 +683,7 @@
         padding: 5px 9px;
         font-size: 11px !important;
     }
-    .drama-original-workspace .episode-overview.episode-source-overview .episode-asset-counts {
-        font-size: 11px !important;
-        gap: 4px 7px;
-    }
+
     .drama-original-workspace .episode-overview.episode-source-overview .episode-card-utilities {
         opacity: 1;
         right: 8px;

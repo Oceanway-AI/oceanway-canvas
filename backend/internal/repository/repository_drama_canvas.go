@@ -23,10 +23,11 @@ func (r *Repository) DramaTakes(projectID string, ownerID string, kind string, l
 }
 
 type DramaTakeTask struct {
-	ID        string
-	ProjectID string
-	Model     string
-	InputJSON string
+	ID                        string
+	ProjectID                 string
+	Model                     string
+	InputJSON                 string
+	PlatformGenerationRequest string
 }
 
 // DramaTakeTasks reads task provenance for this owner's takes in one query.
@@ -37,7 +38,7 @@ func (r *Repository) DramaTakeTasks(userID string, ids []string, video bool) (ma
 	}
 	fields := []string{"id", "project_id", "model"}
 	if video {
-		fields = append(fields, "input_json")
+		fields = append(fields, "input_json", "platform_generation_request")
 	}
 	var rows []DramaTakeTask
 	if err := r.db.Model(&model.Task{}).Select(fields).Where("user_id = ? AND id IN ?", userID, ids).Scan(&rows).Error; err != nil {
@@ -47,6 +48,15 @@ func (r *Repository) DramaTakeTasks(userID string, ids []string, video bool) (ma
 		result[row.ID] = row
 	}
 	return result, nil
+}
+
+// Only the original media command is needed. Never load authorizations or responses.
+func (r *Repository) DramaTakeMediaCommands(userID string, taskIDs []string) ([]model.StudioExecution, error) {
+	var rows []model.StudioExecution
+	err := r.db.Select("task_id", "command_id", "envelope_encrypted").
+		Where("user_id = ? AND state = ? AND task_id IN ?", userID, "generation_v1", taskIDs).
+		Find(&rows).Error
+	return rows, err
 }
 
 // TaskProgressSnapshot 是短剧队列需要展示的任务进度快照。TextChars 来自流式文本增量，

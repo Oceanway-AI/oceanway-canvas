@@ -1,15 +1,18 @@
+import { dramaIsWorking } from "@/lib/drama/use-drama-cast";
 import { DramaContentSkeleton } from "@/components/drama/drama-loading";
-import { DramaLiveContent } from "@/components/drama/live-content";
+import { DramaLiveContent, useDramaLiveJobs } from "@/components/drama/live-content";
+import { jobStatus, waitingJobLabel } from "@/lib/drama/job-status";
+import "@/components/drama/oceanway-loader.css";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { Button } from "antd";
-import { BookOpen, ChevronLeft, ChevronRight, FileText, ImagePlus, PanelRightClose, PanelRightOpen, Pencil, Play } from "lucide-react";
+import { AlertCircle, Clock3, BookOpen, ChevronLeft, ChevronRight, FileText, ImagePlus, PanelRightClose, PanelRightOpen, Pencil, Play } from "lucide-react";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { WorkspaceErrorState } from "@/components/layout/workspace-state";
-import { getDramaChapter, getDramaEpisode, listDramaChapters, type DramaChapterRef, type DramaEpisodeDetail, type DramaShot, type DramaSummary } from "@/services/api/drama";
+import { getDramaChapter, getDramaEpisode, listDramaChapters, type DramaChapterRef, type DramaJob, type DramaEpisodeDetail, type DramaShot, type DramaSummary } from "@/services/api/drama";
 import { SourceEditModal } from "./episode-source";
-import { episodeConsoleReadiness } from "@/lib/drama/episode-asset-readiness";
+import { episodeConsoleReadiness, episodeEntryLabel } from "@/lib/drama/episode-asset-readiness";
 import { sourceFormatOf } from "../drama-shared";
 import { useDramaLocalTransition } from "./edit-guard";
 import "./project-script.css";
@@ -20,7 +23,17 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
     const transition = useDramaLocalTransition();
     const episodeId = chapterId ? "" : params.get("scriptEpisode") || "";
     const episode = summary.episodes.find((item) => item.id === episodeId);
-    const [sourceOpen, setSourceOpen] = useState(false);
+    const sourceOpen = params.get("source") === "compare";
+    const toggleSource = () =>
+        setParams(
+            (previous) => {
+                const next = new URLSearchParams(previous);
+                if (sourceOpen) next.delete("source");
+                else next.set("source", "compare");
+                return next;
+            },
+            { replace: true },
+        );
     const [editing, setEditing] = useState<{ chapter: DramaChapterRef; episodeId: string; revision?: number; format: string }>();
     const outline = useQuery({ queryKey: dramaKeys.chapters(projectId), queryFn: ({ signal }) => listDramaChapters(projectId, signal) });
     const chapter = outline.data?.chapters.find((item) => item.id === chapterId);
@@ -29,10 +42,15 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
         queryKey: dramaKeys.episode(projectId, episodeId),
         queryFn: ({ signal }) => getDramaEpisode(projectId, episodeId, signal),
         enabled: Boolean(episode),
-        refetchInterval: summary.jobCounts.running || summary.jobCounts.queued ? 3_000 : false,
+        refetchInterval: dramaIsWorking(summary) && episode?.nextAction?.action === "wait" ? 3_000 : 20_000,
     });
     const selectedIndex = summary.episodes.findIndex((item) => item.id === episodeId);
     const detail = episodeQuery.data?.episode.id === episodeId ? episodeQuery.data : undefined;
+    const jobs = useDramaLiveJobs(projectId);
+    const preparation = jobs.find((job) => job.kind === "bible" || job.kind === "plan");
+    const extracting = (job: DramaJob) => job.kind === "cast_extract" && !job.castId;
+    const summaryJob = preparation ?? jobs.find((job) => extracting(job) && job.status === "running");
+    const episodeJob = jobs.find((job) => job.episodeId === episodeId && (job.kind === "script" || extracting(job))) ?? detail?.scriptJob ?? preparation;
     const readiness = episodeConsoleReadiness(episode?.assetReadiness, detail?.assetReadiness);
     const choose = (next: { episode?: string; chapter?: string }) =>
         void transition(() =>
@@ -41,6 +59,7 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
                 updated.set("view", "script");
                 if (next.episode) updated.set("scriptEpisode", next.episode);
                 else updated.delete("scriptEpisode");
+                if (!next.episode) updated.delete("source");
                 if (next.chapter) updated.set("chapter", next.chapter);
                 else updated.delete("chapter");
                 return updated;
@@ -130,18 +149,18 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
                             ) : null}
                             {episode ? (
                                 <>
-                                    <Button icon={sourceOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />} aria-pressed={sourceOpen} aria-controls="episode-source-comparison" onClick={() => setSourceOpen((value) => !value)}>
+                                    <Button icon={sourceOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />} aria-pressed={sourceOpen} aria-controls="episode-source-comparison" onClick={toggleSource}>
                                         {sourceOpen ? "关闭原文对照" : "查看原文"}
                                     </Button>
                                     <Button icon={readiness?.ready ? <Play size={14} /> : <ImagePlus size={14} />} disabled={!readiness} onClick={() => onEpisode(episode.id)}>
-                                        {!readiness ? "正在核对素材" : readiness.ready ? "进入制片台" : "准备本集素材"}
+                                        {episodeEntryLabel(readiness)}
                                     </Button>
                                 </>
                             ) : null}
                         </div>
                     </header>
                     <DramaLiveContent summary={summary} view="script" episodeId={episodeId} />
-                    {episode && readiness && !readiness.ready ? (
+                    {episode && readiness && readiness.total > 0 && !readiness.ready ? (
                         <p className="drama-script-reader-readiness" role="status">
                             本集素材 {readiness.readyCount}/{readiness.total} 已就绪。请先生成或上传缺少的素材，再进入制片台；已有剧本与分镜保留。
                         </p>
@@ -156,7 +175,7 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
                                 ) : !detail && episodeQuery.isError ? (
                                     <WorkspaceErrorState title="剧本读取失败" onRetry={() => void episodeQuery.refetch()} />
                                 ) : detail ? (
-                                    <EpisodeScriptDocument detail={detail} />
+                                    <EpisodeScriptDocument detail={detail} job={episodeJob} />
                                 ) : null
                             ) : chapterId ? (
                                 outline.isPending || (chapter && current.isPending) ? (
@@ -197,7 +216,7 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
                                             <p>{summary.production.settings.worldNotes}</p>
                                         </section>
                                     ) : null}
-                                    {!summary.production.logline && !summary.production.extractedWorld ? <p className="drama-script-reader-muted">暂无剧本摘要</p> : null}
+                                    {!summary.production.logline && !summary.production.extractedWorld && !summary.production.tone ? <ScriptProgress job={summaryJob} summary /> : null}
                                 </article>
                             )}
                         </div>
@@ -264,7 +283,35 @@ export function ProjectScript({ summary, chapterId, onEpisode, onChanged }: { su
     );
 }
 
-function EpisodeScriptDocument({ detail }: { detail: DramaEpisodeDetail }) {
+function ScriptProgress({ job, summary = false, error }: { job?: DramaJob; summary?: boolean; error?: string }) {
+    const phase = job && jobStatus(job);
+    const failed = phase === "failed" || (!phase && error);
+    if (failed)
+        return (
+            <p className="drama-script-progress is-failed" role="alert">
+                <AlertCircle size={18} aria-hidden />
+                {job?.error || error || "解析失败，请在执行队列查看原因"}
+            </p>
+        );
+    if (!job || phase === "succeeded" || phase === "canceled") return <p className="drama-script-reader-muted">{error || (summary ? "暂无剧本摘要" : "本集改编剧本尚未生成")}</p>;
+    if (phase !== "running") {
+        return (
+            <p className="drama-script-progress is-waiting" role="status">
+                <Clock3 size={18} aria-hidden />
+                {job.wait || waitingJobLabel(job)}
+            </p>
+        );
+    }
+    const label = job.kind === "script" ? "正在解析本集分镜与对白" : job.kind === "cast_extract" ? (summary ? "正在解析分集素材清单" : "正在解析本集角色、场景和道具") : job.kind === "plan" ? "正在规划分集" : "正在解析故事概要与设定";
+    return (
+        <p className="drama-script-progress is-running" role="status">
+            <span className="oceanway-loader" aria-hidden="true" />
+            {label}
+        </p>
+    );
+}
+
+function EpisodeScriptDocument({ detail, job }: { detail: DramaEpisodeDetail; job?: DramaJob }) {
     const scenes = useMemo(() => {
         const result: { id: string; name: string; shots: DramaShot[] }[] = [];
         for (const shot of detail.shots) {
@@ -301,7 +348,7 @@ function EpisodeScriptDocument({ detail }: { detail: DramaEpisodeDetail }) {
                     ))}
                 </section>
             ))}
-            {!scenes.length ? detail.episode.error ? <p role="alert">{detail.episode.error}</p> : <p className="drama-script-reader-muted">本集改编剧本尚未生成</p> : null}
+            {!scenes.length ? <ScriptProgress job={job} error={detail.episode.error} /> : null}
         </article>
     );
 }

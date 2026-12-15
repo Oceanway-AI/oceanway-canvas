@@ -18,6 +18,7 @@ export function referenceMissingReason(segment: DramaSegment, cast: DramaCast | 
     if (cast?.imageStatus === "queued" || cast?.imageStatus === "running") return "参考图生成中";
     if (cast ? !cast.imageResourceId || cast.imageStatus !== "ready" : !resourceId) return "参考图未生成";
     if (!segment.request.operation) return "本段暂不能生成";
+    if (segment.request.operation === "image_to_video" && segment.request.referenceCapacity === 0) return "首帧模式仅使用上一段尾帧";
     if (segment.request.operation === "text_to_video") return "模型按文生视频生成，不收参考图";
     return segment.request.referenceLimited ? "超出每段参考图上限" : "超出模型参考图上限";
 }

@@ -1,3 +1,5 @@
+import type { DramaJob, DramaInboxItem } from "@/services/api/drama";
+
 export type DramaWorkspaceView = "production" | "script" | "cast" | "studio" | "settings";
 export type DramaWorkspacePanel = "inbox" | "jobs";
 export type DramaWorkspaceLayout = "console" | "table";
@@ -51,4 +53,31 @@ export function resolveDramaWorkspaceSegment<T extends { id: string; index: numb
         return { segment, missing: !segment };
     }
     return { segment: selectFirst ? segments[0] : undefined, missing: false };
+}
+
+export function dramaSegmentPath(projectId: string, episodeId: string, segmentId?: string, index?: number) {
+    const params = new URLSearchParams({ tab: "board", layout: "console" });
+    if (segmentId) params.set("segmentId", segmentId);
+    if (index != null && index >= 0) params.set("segment", String(index));
+    return `/projects/${projectId}/e/${episodeId}?${params}`;
+}
+
+export function dramaJobPath(projectId: string, job: Pick<DramaJob, "kind" | "episodeId" | "castId" | "shotId">) {
+    const project = `/projects/${projectId}`;
+    if (job.castId) return `${project}?view=cast&cast=${encodeURIComponent(job.castId)}`;
+    if (job.kind === "cast_image" || job.kind === "cast_extract") return `${project}?view=cast`;
+    if (!job.episodeId) return `${project}?view=script`;
+    const episode = `${project}/e/${job.episodeId}`;
+    // 这三类作业的 shotId 存储剧情段 ID。
+    if (job.kind === "segment_prompt" || job.kind === "segment_video" || job.kind === "prompt_candidate") return dramaSegmentPath(projectId, job.episodeId, job.shotId);
+    if (job.kind === "render" || job.kind === "compose") return `${episode}?tab=final`;
+    if (job.shotId) return `${episode}?tab=board&layout=table&shot=${encodeURIComponent(job.shotId)}`;
+    return `${episode}?tab=board&layout=table`;
+}
+
+export function dramaIssuePath(projectId: string, item: DramaInboxItem) {
+    if (item.castId) return dramaJobPath(projectId, { kind: "cast_image", castId: item.castId });
+    if (!item.episodeId) return `/projects/${projectId}`;
+    if (item.segmentId || item.kind === "segment_failed" || item.media === "prompt") return dramaSegmentPath(projectId, item.episodeId, item.segmentId, item.segmentIndex);
+    return `/projects/${projectId}/e/${item.episodeId}?tab=board&layout=table`;
 }

@@ -31,6 +31,7 @@ const { useUserStore } = await import("@/stores/use-user-store");
 const summary = {
     project: { id: "work", name: "合成剧本", sourceType: "script" },
     production: { status: "paused", logline: "两位朋友在车站重逢", settings: { styleName: "写实", aspectRatio: "9:16" } },
+    jobCounts: { running: 0, queued: 0 },
     episodes: [
         { id: "episode-a", number: 1, title: "重逢", stage: "review" },
         { id: "episode-b", number: 2, title: "重逢", stage: "review" },
@@ -40,6 +41,8 @@ let host: HTMLDivElement, root: ReturnType<typeof createRoot>, client: InstanceT
 let location: ReturnType<typeof useLocation>;
 let opens: string[], requests: string[];
 let readiness: DramaEpisodeAssetReadiness | undefined;
+let liveJobs: Array<{ kind: string; status: string; episodeId?: string; error?: string; wait?: string }>;
+let withoutShots: boolean;
 function Harness() {
     location = useLocation();
     const [params] = useSearchParams();
@@ -52,6 +55,9 @@ const flush = () =>
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.getAttribute("aria-label") === label || element.textContent?.replace(/\s/g, "") === label)!;
 beforeEach(() => {
     opens = [];
+    liveJobs = [];
+    withoutShots = false;
+    summary.production.logline = "两位朋友在车站重逢";
     requests = [];
     readiness = { ready: true, readyCount: 2, total: 2, missing: [] };
     useUserStore.setState({ user: { id: "script-user" } as never, workspaceContext: null });
@@ -63,7 +69,8 @@ beforeEach(() => {
         expect(config.method).toBe("get");
         requests.push(config.url || "");
         let data;
-        if (config.url === "/dramas/work/chapters")
+        if (config.url === "/dramas/work/live-content") data = { jobs: liveJobs.map((job, index) => ({ job: { ...job, id: String(index) }, items: [] })) };
+        else if (config.url === "/dramas/work/chapters")
             data = {
                 chapters: [
                     { id: "chapter-a", title: "原文一", wordCount: 6, episodeNumber: 1 },
@@ -76,7 +83,7 @@ beforeEach(() => {
             const id = config.url.split("/").at(-1);
             data = {
                 episode: { ...summary.episodes.find((item) => item.id === id), projectId: "work", synopsis: id === "episode-a" ? "第一集梗概" : "第二集梗概" },
-                shots: [{ id: `${id}-shot`, scene: "车站", action: id === "episode-a" ? "林舟走近" : "周宁离开", speaker: "林舟", dialogue: "再见" }],
+                shots: withoutShots ? [] : [{ id: `${id}-shot`, scene: "车站", action: id === "episode-a" ? "林舟走近" : "周宁离开", speaker: "林舟", dialogue: "再见" }],
                 assetReadiness: readiness,
                 chapters: [{ id: id === "episode-a" ? "chapter-a" : "chapter-b", title: id === "episode-a" ? "原文一" : "原文二", wordCount: 6 }],
                 segments: [],
@@ -103,6 +110,46 @@ async function render(entry = "/projects/work?view=script") {
     );
     await flush();
 }
+test("empty summary follows live analysis without a second request or a permanent spinner", async () => {
+    summary.production.logline = "";
+    liveJobs = [{ kind: "bible", status: "running" }];
+    await render();
+    expect(host.querySelector(".drama-script-reader-page .oceanway-loader")).not.toBeNull();
+    expect(host.textContent).not.toContain("暂无剧本摘要");
+    expect(requests.filter((url) => url.endsWith("live-content"))).toHaveLength(1);
+    liveJobs = [{ kind: "cast_image", status: "running" }];
+    await act(async () => {
+        await client.refetchQueries({ predicate: (q) => q.queryKey.at(-1) === "live-content" });
+    });
+    await flush();
+    expect(host.querySelector(".oceanway-loader")).toBeNull();
+    expect(host.textContent).toContain("暂无剧本摘要");
+});
+test("episode analysis follows its own source extraction, waiting and failure without animating another episode", async () => {
+    withoutShots = true;
+    readiness = { ready: false, readyCount: 0, total: 0, missing: [] };
+    liveJobs = [
+        { kind: "cast_extract", episodeId: "episode-a", status: "running" },
+        { kind: "script", episodeId: "episode-b", status: "queued", wait: "等待本集素材" },
+    ];
+    await render("/projects/work?view=script&scriptEpisode=episode-a");
+    expect(host.textContent).toContain("第一集梗概");
+    expect(host.textContent).toContain("正在解析本集");
+    expect(host.textContent).not.toContain("0/0");
+    expect(host.querySelector(".drama-script-reader-page .oceanway-loader")).not.toBeNull();
+    await act(async () => button("下一集").click());
+    await flush();
+    expect(host.querySelector(".oceanway-loader")).toBeNull();
+    expect(host.textContent).toContain("等待本集素材");
+    liveJobs = [{ kind: "script", episodeId: "episode-b", status: "failed", error: "分镜解析失败" }];
+    await act(async () => {
+        await client.refetchQueries({ predicate: (q) => q.queryKey.at(-1) === "live-content" });
+    });
+    await flush();
+    expect(host.querySelector(".drama-script-reader-page [role=alert]")?.textContent).toContain("分镜解析失败");
+    expect(host.querySelector(".oceanway-loader")).toBeNull();
+    expect(opens).toEqual([]);
+});
 test("choosing an episode stays in the script reader and only reads its ID", async () => {
     await render();
     await act(async () => button("阅读第 1 集 重逢").click());

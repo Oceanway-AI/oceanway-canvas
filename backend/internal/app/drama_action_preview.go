@@ -169,6 +169,7 @@ func (s *Service) PreviewStudioDramaAction(ctx context.Context, session platform
 	if err != nil {
 		return DramaActionPreview{}, err
 	}
+	started := time.Now()
 	prepared, err := s.prepareStudioDramaAction(ctx, session, scope, projectID, req)
 	if err != nil {
 		return DramaActionPreview{}, err
@@ -180,6 +181,7 @@ func (s *Service) PreviewStudioDramaAction(ctx context.Context, session platform
 		}
 		prepared.View.PreviewID, prepared.View.ExpiresAt = token, time.Unix(prepared.Token.Expires, 0).UTC().Format(time.RFC3339)
 	}
+	s.rememberDramaQuote(owner, projectID, req, prepared, started)
 	return prepared.View, nil
 }
 
@@ -413,6 +415,9 @@ func (s *Service) prepareStudioDramaAction(ctx context.Context, session platform
 				found = true
 				preparation := dramaSegmentPreparation{videoProfile: run.videoProfile, resource: s.repo.Resource, speakerIndex: dramaSpeakerIndex(casts)}
 				request, refs, audios, e := preparation.prepare(run.settings, draft, segment, previous, casts)
+				if req.Input.VideoModel != nil && len(req.ExpectedSegments) == 1 && len(request.References) == len(draft.view.Request.References) && request.Operation != "" {
+					p.View.Effects["referencePlan"] = request.referencePlan()
+				}
 				if e != nil {
 					p.addDependency(segment.ID, "media_unavailable", e.Error())
 					break

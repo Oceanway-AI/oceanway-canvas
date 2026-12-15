@@ -12,6 +12,35 @@ const appChangelog = readFileSync(resolve(webDir, "../CHANGELOG.md"), "utf8");
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET?.trim() || "http://127.0.0.1:8080";
 const appBasePath = (process.env.VITE_APP_BASE_PATH || "/").replace(/\/$/, "");
 
+// Group shared code only when it is used by the same Drama entry points.
+// Following dynamic imports here would preload whole workspaces on sign-in.
+const startupModules = new Map<string, string>();
+function dramaStartupChunk(id: string, graph: { getModuleInfo(id: string): { importedIds: string[] } | null }) {
+    if (htmlProduct !== "drama") return;
+    if (startupModules.size === 0) {
+        const roots = {
+            boot: "main.tsx",
+            public: "welcome-application.tsx",
+            app: "application.tsx",
+            session: "lib/user-session.ts",
+            shell: "layouts/user-layout.tsx",
+            library: "pages/projects/index.tsx",
+            create: "pages/projects/create.tsx",
+            production: "pages/projects/detail.tsx",
+            agent: "components/canvas/canvas-cloud-agent-panel.tsx",
+            canvas: "pages/canvas/project.tsx",
+        };
+        for (const [name, file] of Object.entries(roots)) {
+            const modules = new Set([resolve(webDir, "src", file).replaceAll("\\", "/")]);
+            for (const key of modules) {
+                startupModules.set(key, (startupModules.get(key) ?? "drama") + "-" + name);
+                for (const child of graph.getModuleInfo(key)?.importedIds ?? []) modules.add(child);
+            }
+        }
+    }
+    return startupModules.get(id);
+}
+
 let htmlProduct = "studio";
 
 export default defineConfig({
@@ -20,6 +49,9 @@ export default defineConfig({
         react(),
         {
             name: "app-product-html",
+            buildStart() {
+                startupModules.clear();
+            },
             configResolved(config) {
                 htmlProduct = ["studio", "drama", "commerce"].includes(config.env.VITE_APP_PRODUCT) ? config.env.VITE_APP_PRODUCT : "studio";
             },
@@ -88,6 +120,7 @@ export default defineConfig({
                             entriesAware: true,
                             entriesAwareMergeThreshold: 80 * 1024,
                         },
+                        { name: dramaStartupChunk, minShareCount: 2, minSize: 0 },
                     ],
                 },
             },

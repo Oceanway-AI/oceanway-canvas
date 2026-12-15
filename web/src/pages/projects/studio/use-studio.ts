@@ -20,18 +20,17 @@ export function useDramaSummary(projectId: string) {
         ...dramaSummaryQuery(projectId),
         enabled: Boolean(projectId),
         refetchInterval: ({ state: { data } }) => {
-            const queuedRewrite = data?.jobCounts.queued && data.episodes.some((episode) => episode.rewriteReviewRequired && (episode.stage === "script" || episode.stage === "prompts"));
-            return dramaIsWorking(data) || queuedRewrite ? 3_000 : 20_000;
+            return dramaIsWorking(data) ? 3_000 : 20_000;
         },
         refetchOnWindowFocus: true,
     });
 }
 
-function episodePollInterval(detail: DramaEpisodeDetail | undefined, active: boolean) {
+function episodePollInterval(detail: DramaEpisodeDetail | undefined, active: boolean, episode?: DramaEpisodeRow) {
     if (!detail) return false;
-    if (detail.composeJob?.status === "queued" || detail.composeJob?.status === "running" || detail.jobs.some((job) => job.status === "running")) return 2_500;
-    if (!active && !detail.episode.rewriteReviewRequired) return false;
-    return detail.jobs.length || detail.segments.some((segment) => segment.promptStatus === "queued" || segment.promptStatus === "running" || segment.videoStatus === "queued" || segment.videoStatus === "running") ? 2_500 : false;
+    if (detail.composeJob?.status === "running" || detail.jobs.some((job) => job.status === "running")) return 2_500;
+    if (!active) return false;
+    return episode?.nextAction?.action === "wait" || detail.jobs.some((job) => job.status === "queued" && (!job.queueState || job.queueState === "queued")) ? 2_500 : false;
 }
 
 export function useDramaEpisode(projectId: string, episode: DramaEpisodeRow | undefined, active: boolean) {
@@ -43,10 +42,10 @@ export function useDramaEpisode(projectId: string, episode: DramaEpisodeRow | un
         queryFn: ({ signal }) => getDramaEpisode(projectId, episodeId, signal),
         enabled: Boolean(projectId && episodeId),
         placeholderData: (previous, previousQuery) => (previous?.episode.id === episodeId && JSON.stringify(previousQuery?.queryKey) === JSON.stringify(queryKey) ? previous : undefined),
-        refetchInterval: ({ state: { data } }) => episodePollInterval(data, active),
+        refetchInterval: ({ state: { data } }) => episodePollInterval(data, active, episode),
     });
     const progressKey = episode && JSON.stringify([episode.revision, episode.updatedAt, episode.stage, episode.mediaReleased, episode.stats, episode.assetReadiness]);
-    const polling = episodePollInterval(query.data, active) !== false;
+    const polling = episodePollInterval(query.data, active, episode) !== false;
     const previous = useRef<{ projectId: string; episodeId: string; progressKey?: string }>(undefined);
     const { refetch } = query;
     useEffect(() => {

@@ -40,7 +40,7 @@ func studioCatalogError(err error) error {
 	return mapped
 }
 
-func (s *Service) StudioMediaPicker(ctx context.Context, session platformclient.SessionContext, user *model.User, base string) (*platformclient.MediaPickerDelta, *platformclient.Response, error) {
+func (s *Service) StudioMediaPicker(ctx context.Context, session platformclient.SessionContext, user *model.User, base string) (*studioMediaPickerResponse, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	scope, response, err := s.StudioWorkspaceContext(ctx, session, user, "", "", nil)
@@ -59,7 +59,19 @@ func (s *Service) StudioMediaPicker(ctx context.Context, session platformclient.
 	if err != nil {
 		return nil, response, studioCatalogError(err)
 	}
-	return &result.Data, response, nil
+	out := &studioMediaPickerResponse{MediaPickerDelta: result.Data}
+	if s.studioGateway(ctx).Product() == "drama" {
+		out.Drama = make(map[string]dramaPickerOption, len(result.Data.Forms))
+		for hash, form := range result.Data.Forms {
+			option, err := studioDramaPickerOption(form)
+			if err != nil {
+				return nil, response, err
+			}
+			out.Drama[hash] = option
+		}
+		s.rememberDramaPickerVersions(ctx, session, user.ID, result.Data)
+	}
+	return out, response, nil
 }
 
 func studioReadCatalogSummaries(query platformclient.ModelSummaryQuery, read func(platformclient.ModelSummaryQuery) (platformclient.Result[platformclient.ModelSummaryPage], error), match func(platformclient.ModelSummary) bool) ([]platformclient.ModelSummary, string, error) {
@@ -96,7 +108,7 @@ func studioReadCatalogSummaries(query platformclient.ModelSummaryQuery, read fun
 	}
 }
 
-func (s *Service) StudioModelCatalogPage(ctx context.Context, session platformclient.SessionContext, query platformclient.ModelSummaryQuery) (*ModelCatalogResponse, *platformclient.Response, error) {
+func (s *Service) StudioModelCatalogPage(ctx context.Context, session platformclient.SessionContext, user string, query platformclient.ModelSummaryQuery) (*ModelCatalogResponse, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	result, err := s.studioGateway(ctx).Client.ModelSummaries(ctx, session, query)
@@ -113,6 +125,9 @@ func (s *Service) StudioModelCatalogPage(ctx context.Context, session platformcl
 	wire, _, err := studioCatalogWire(result.Response, items)
 	if err != nil {
 		return nil, result.Response, err
+	}
+	if s.studioGateway(ctx).Product() == "drama" && query.ModelType == "text" && query.WorkspaceID == "" && query.Query == "" && !query.DefaultsOnly {
+		s.rememberDramaTextVersions(ctx, session, user, result.Data)
 	}
 	channel := PublicChannelCatalog{ID: StudioPlatformChannelID, Name: "OceanWay", DisplayName: "OceanWay", Models: []PublicChannelModel{}}
 	for _, summary := range result.Data.Items {

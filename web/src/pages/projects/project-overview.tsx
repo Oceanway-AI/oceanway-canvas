@@ -1,5 +1,12 @@
-import { BookOpen, ImagePlus, Settings2 } from "lucide-react";
-import type { DramaEpisodeRow, DramaInboxItem, DramaSummary } from "@/services/api/drama";
+import { BookOpen, Clapperboard } from "lucide-react";
+import { useState } from "react";
+import { EpisodeJobs } from "./original/episode-jobs";
+import { JobDetailModal } from "./studio/job-detail";
+import { useOverviewJobs } from "./studio/use-job-pages";
+import type { DramaJob, DramaEpisodeRow, DramaSummary } from "@/services/api/drama";
+import { useUserStore } from "@/stores/use-user-store";
+import { DramaRemainingCost } from "./studio/remaining-cost";
+import { StudioGenesis } from "./studio/genesis";
 import { formatCredits } from "./drama-shared";
 import { useDramaRunBudget } from "./studio/run-budget";
 import { EpisodeOverview } from "./original/episode-overview";
@@ -8,19 +15,12 @@ type OverviewTab = "script" | "board" | "final";
 type OverviewStage = "overview" | "script" | "assets" | "studio" | "final";
 type Props = {
     summary: DramaSummary;
+    onLocateJob: (job: DramaJob) => void;
     mode?: "overview" | "episodes";
     onOpenEpisode: (id: string, tab?: OverviewTab) => void;
     onOpenStage: (stage: OverviewStage) => void;
     onAuditAssets: () => void;
     onOpenEpisodeAssets?: (id: string) => void;
-    onPrepareAssets?: (id?: string) => void;
-    onSettings: () => void;
-    onAskAgent: (text: string) => void;
-    onOpenInbox: (item?: DramaInboxItem) => void;
-    onRepairPrompt: (item: DramaInboxItem) => void;
-    repairingPromptId?: string;
-    view?: "cards" | "matrix";
-    onViewChange?: (view: "cards" | "matrix") => void;
     onAddEpisode?: () => void;
     onRenameEpisode?: (episode: DramaEpisodeRow) => void;
     onDeleteEpisode?: (episode: DramaEpisodeRow) => void;
@@ -28,9 +28,15 @@ type Props = {
 
 // OAC supplies the summary and commands; the original Drama outline and episode
 // presentations own the page. There is no second production state machine here.
-export function ProjectOverview({ summary, mode = "overview", onOpenEpisode, onOpenStage, onAuditAssets, onOpenEpisodeAssets, onPrepareAssets, onSettings, onOpenInbox, onAddEpisode, onRenameEpisode, onDeleteEpisode }: Props) {
+export function ProjectOverview({ summary, onLocateJob, mode = "overview", onOpenEpisode, onOpenStage, onAuditAssets, onOpenEpisodeAssets, onAddEpisode, onRenameEpisode, onDeleteEpisode }: Props) {
     const { production } = summary;
-    const balance = useDramaRunBudget(summary.project.id, mode === "overview" ? production.runBudgetMaxPoints : undefined);
+    const feed = useOverviewJobs(summary);
+    const [selected, setSelected] = useState<DramaJob>();
+    const platformIdentity = useUserStore((state) => state.platformIdentity);
+    const balance = useDramaRunBudget(summary.project.id, mode === "overview" ? production.runBudgetMaxPoints : undefined, true);
+    const hasEpisodes = summary.episodes.length > 0;
+    const cap = production.runBudgetMaxPoints || (!platformIdentity && production.budgetMicrocredits ? formatCredits(production.budgetMicrocredits) : "");
+    const held = production.heldMicrocredits || 0;
     const missing = summary.episodes.filter((item) => !item.assetReadiness?.ready).length;
     const shots = summary.episodes.reduce((sum, item) => sum + item.shotCount, 0);
     const prompts = summary.episodes.reduce((sum, item) => sum + item.stats.promptReady, 0);
@@ -53,36 +59,56 @@ export function ProjectOverview({ summary, mode = "overview", onOpenEpisode, onO
                         </div>
                         <div>
                             <span>资产准备</span>
-                            <strong>{missing ? missing + " 集待生产资产" : "分集资产已就绪"}</strong>
+                            <strong>{!hasEpisodes ? "尚无分集" : missing ? missing + " 集待准备" : "分集资产已就绪"}</strong>
                         </div>
                         <div>
                             <span>整剧预算</span>
-                            <strong>{production.runBudgetMaxPoints || "未绑定"} 积分</strong>
-                            <small>{balance || "已用 " + formatCredits(production.spentMicrocredits) + " 积分"}</small>
+                            <strong>{cap ? `${cap} 积分` : platformIdentity ? "未绑定整剧预算" : "不限预算"}</strong>
+                            <small>{balance || (platformIdentity ? "当前作品无法发起生成，可继续手工编辑" : `已用 ${formatCredits(production.spentMicrocredits)}${held ? " · 冻结 " + formatCredits(held) : ""} 积分`)}</small>
+                            <small>
+                                {production.pauseReason === "run_budget_exhausted" && <span>当前整剧预算不足，已完成的内容保留。请核对剩余额度与本次所选范围。</span>}
+                                <DramaRemainingCost projectId={summary.project.id} plan={production.remainingEstimate} />
+                            </small>
                         </div>
                     </div>
-                    {(production.logline || summary.project.description) && (
-                        <div className="outline-summary">
-                            <p>{production.logline || summary.project.description}</p>
+                    <div className="production-overview-body">
+                        <div className="production-story">
+                            {(production.logline || summary.project.description) && (
+                                <div className="outline-summary">
+                                    <p>{production.logline || summary.project.description}</p>
+                                </div>
+                            )}
+                            <div className="toolbar">
+                                <button type="button" className="btn" onClick={() => onOpenStage("script")}>
+                                    <BookOpen size={14} />
+                                    查看剧本
+                                </button>
+                                <button type="button" className="btn" onClick={() => onOpenStage("studio")}>
+                                    <Clapperboard size={14} />
+                                    分集制作
+                                </button>
+                            </div>
                         </div>
-                    )}
-                    <div className="toolbar">
-                        <button type="button" className="btn" onClick={() => onOpenStage("script")}>
-                            <BookOpen size={14} />
-                            查看剧本
-                        </button>
-                        {summary.inboxCount > 0 && (
-                            <button type="button" className="btn" onClick={() => onOpenInbox()}>
-                                待处理 {summary.inboxCount} 项
-                            </button>
-                        )}
-                        <button type="button" className="btn icon-btn" aria-label="制作设置" onClick={onSettings}>
-                            <Settings2 size={16} />
-                        </button>
+                        <EpisodeJobs feed={feed} onJob={setSelected} />
                     </div>
                 </section>
             )}
-            <EpisodeOverview summary={summary} onEnter={onOpenEpisode} onAssets={(id) => (onOpenEpisodeAssets ? onOpenEpisodeAssets(id) : onAuditAssets())} onAdd={onAddEpisode} onRename={onRenameEpisode} onDelete={onDeleteEpisode} />
+            {hasEpisodes ? (
+                <EpisodeOverview
+                    feed={feed}
+                    onJob={setSelected}
+                    compact={mode === "overview"}
+                    summary={summary}
+                    onEnter={onOpenEpisode}
+                    onAssets={(id) => (onOpenEpisodeAssets ? onOpenEpisodeAssets(id) : onAuditAssets())}
+                    onAdd={onAddEpisode}
+                    onRename={onRenameEpisode}
+                    onDelete={onDeleteEpisode}
+                />
+            ) : (
+                <StudioGenesis summary={summary} onAdd={mode === "episodes" ? onAddEpisode : undefined} />
+            )}
+            {selected && <JobDetailModal projectId={summary.project.id} job={selected} onClose={() => setSelected(undefined)} onLocate={onLocateJob} />}
         </main>
     );
 }

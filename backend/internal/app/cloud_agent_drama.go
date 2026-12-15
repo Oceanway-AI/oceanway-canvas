@@ -118,6 +118,7 @@ func cloudAgentHandleDramaGetContext(repo *repository.Repository, userID string,
 			"id": summary.Project.ID, "name": summary.Project.Name, "status": production.Status, "pauseReason": production.PauseReason,
 			"aspectRatio": production.Settings.AspectRatio, "revision": production.Revision,
 			"runBudgetMaxPoints": production.RunBudgetMaxPoints,
+			"remainingEstimate":  service.agentDramaRemainingEstimate(userID, projectID, production.RemainingEstimate),
 		},
 		"jobCounts": summary.JobCounts,
 	}
@@ -221,7 +222,19 @@ func cloudAgentHandleDramaGetContext(repo *repository.Repository, userID string,
 		for _, segment := range detail.Segments {
 			references := make([]string, 0, len(segment.Request.References))
 			for _, reference := range segment.Request.References {
-				references = append(references, reference.Label+"："+reference.Name)
+				status := "仅文字"
+				if reference.Sent {
+					status = "附图"
+				} else if segment.Request.Operation == "" {
+					status = "待核对"
+				}
+				references = append(references, reference.Label+"："+reference.Name+"（"+status+"）")
+			}
+			if page := state.Request.PageContext; page != nil && page.EpisodeID == episodeID && page.SegmentID == segment.ID {
+				target := dramaQuoteTarget{userID, projectID, episodeID, segment.ID, production.Revision, detail.Episode.Revision, segment.Revision}
+				if last, ok := service.lastDramaQuote(target, readAt); ok {
+					result["lastSegmentQuote"] = last
+				}
 			}
 			segments = append(segments, map[string]any{
 				"index": segment.Index, "id": segment.ID, "title": segment.Title, "durationSeconds": float64(segment.DurationMs) / 1000,
@@ -385,7 +398,7 @@ func cloudAgentPreviewDramaAdopt(repo *repository.Repository, userID, canvasID s
 // The Agent must not infer frame slots from the presence of an earlier video.
 func cloudAgentDramaVideoInput(segment DramaSegmentView) map[string]any {
 	req := segment.Request
-	images, voices := []string{}, []string{}
+	images, voices, textOnly := []string{}, []string{}, []string{}
 	role := ""
 	if req.FirstFramePending || req.FirstFrameResourceID != "" {
 		role = "first_frame"
@@ -397,7 +410,15 @@ func cloudAgentDramaVideoInput(segment DramaSegmentView) map[string]any {
 		}
 	}
 	for _, ref := range req.References {
-		if ref.Sent {
+		if !ref.Sent {
+			if req.Operation != "" {
+				textOnly = append(textOnly, ref.Name)
+			}
+			continue
+		}
+		if req.ReferenceAttachmentsOnly {
+			images = append(images, ref.Name)
+		} else {
 			images = append(images, fmt.Sprintf("参考图%d：%s", len(images)+1, ref.Name))
 		}
 	}
@@ -410,6 +431,7 @@ func cloudAgentDramaVideoInput(segment DramaSegmentView) map[string]any {
 		"model": segment.VideoModel, "operation": req.Operation, "seconds": req.Seconds,
 		"aspectRatio": req.AspectRatio, "resolution": req.Resolution, "generateAudio": req.GenerateAudio,
 		"previousTailRole": role, "previousTailPending": req.FirstFramePending, "referenceImages": images,
+		"referenceMode": segment.ReferenceMode, "referencePlan": req.referencePlan(), "textOnlyReferences": textOnly,
 		"referenceAudios": voices, "wait": segment.VideoWait, "warning": req.Warning,
 	}
 }

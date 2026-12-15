@@ -284,7 +284,13 @@
     width: 100%;
     aspect-ratio: 1.8;
     object-fit: cover;
-    object-position: center 32%;
+    object-position: center;
+}
+.drama-visual-option img[data-form="realistic"] {
+    object-position: center 29%;
+}
+.drama-styles .drama-visual-option img {
+    aspect-ratio: 2.15;
 }
 .drama-visual-option > span {
     display: flex;
@@ -444,8 +450,7 @@
     display: block;
     margin-bottom: 20px;
 }
-.drama-config-panel .drama-section-title h2,
-.drama-config-panel .drama-styles-head h2 {
+.drama-config-panel .drama-section-title h2 {
     margin: 0 0 8px;
     font-size: var(--fs-ui);
 }

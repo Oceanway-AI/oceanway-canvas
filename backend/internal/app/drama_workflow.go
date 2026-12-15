@@ -38,7 +38,7 @@ func dramaWorkflowSnapshot(summary DramaSummary) DramaWorkflowSnapshot {
 	}
 
 	runningJobs := summary.JobCounts[model.DramaJobRunning]
-	queuedJobs := summary.JobCounts[model.DramaJobQueued]
+	queuedJobs := max(0, summary.JobCounts[model.DramaJobQueued]-summary.JobCounts[dramaQueueHeld]-summary.JobCounts[dramaQueueDependency])
 	reviewItems := 0
 	for _, item := range summary.Inbox {
 		if item.Kind == "review" {
@@ -146,7 +146,7 @@ func markDramaWorkflowStepBlocked(steps []DramaWorkflowStep, summary DramaSummar
 			continue
 		}
 		steps[index].State = "blocked"
-		steps[index].Detail = summary.Production.PauseReason
+		steps[index].Detail = firstNonEmpty(summary.Production.NextAction.Reason, summary.Production.PauseReason)
 		return
 	}
 }

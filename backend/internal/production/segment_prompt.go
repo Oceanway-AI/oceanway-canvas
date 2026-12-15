@@ -21,7 +21,7 @@ type SegmentShot struct {
 	Transition  string
 }
 
-// SegmentReference 是段内出场的角色、道具或场景；Label 与提交时参考图的顺序一致（参考图1、参考图2…）。
+// Label is the stable editor token. Submission binds it to the actual image slot.
 type SegmentReference struct {
 	Label          string
 	AttachmentOnly bool
@@ -33,20 +33,21 @@ type SegmentReference struct {
 
 // SegmentPromptInput 是组装一整段多镜头视频提示词的全部输入。
 type SegmentPromptInput struct {
-	Index            int
-	Count            int
-	Title            string
-	AspectRatio      string
-	StyleName        string
-	Style            string
-	VisualRules      string
-	WorldDirection   string
-	SoundMode        string
-	TrailingHandleMs int64
-	Language         string
-	GenerateAudio    bool
-	Shots            []SegmentShot
-	References       []SegmentReference
+	Index             int
+	Count             int
+	Title             string
+	AspectRatio       string
+	StyleName         string
+	Style             string
+	VisualRules       string
+	WorldDirection    string
+	SoundMode         string
+	TrailingHandleMs  int64
+	Language          string
+	GenerateAudio     bool
+	Shots             []SegmentShot
+	References        []SegmentReference
+	ReferenceCapacity int
 	// FirstFrame 表示请求会附带上一段正片的尾帧作为本段首帧。
 	FirstFrame           bool
 	TailFrameAsReference bool
@@ -215,7 +216,7 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 			} else if ref.AttachmentOnly {
 				fmt.Fprintf(&b, "随段附图：%s，按本段动作使用其视觉特征。\n", ref.Name)
 			} else {
-				fmt.Fprintf(&b, "文字参考：%s，结合本段剧情使用这张图片所代表的视觉设定，不凭图片名称增加角色或台词。\n", ref.Name)
+				fmt.Fprintf(&b, "仅文字参考：%s，未附图，不推断图片内容。\n", ref.Name)
 			}
 		}
 	}

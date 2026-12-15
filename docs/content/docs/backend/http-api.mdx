@@ -140,6 +140,8 @@ Platform 素材 `state=trashed` 时，显式新采用返回409；原 Resource �
 
 ## OceanWay Studio 首批接口边界
 
+个人工作区在 `GET /api/auth/workspace-context` 返回 `completeMediaPicker` 时分别读取文本摘要和 `GET /api/model-catalog/media-snapshot`。当 `dramaPicker` 为真，Drama 沿用 Studio 的 `studio-native.v1` 表单格式，使用当前产品自己的可用范围、默认型号和价格。快照中的 `drama` 按变更表单的摘要补充画幅、时长、分辨率等编辑信息，同版响应复用当前用户、产品、会话和画布已校验的表单。编辑信息不提供生成授权。
+
 Studio 的浏览器模型列表使用 `GET /api/model-catalog/summaries`，支持 `model_type/query/cursor/limit/workspace_id`。每页返回 `catalogRevision/nextCursor/hasMore`，浏览器逐页合并同一目录版本。`GET /api/model-catalog/detail` 按 `model_name` 获取详情，携带 `expected_price_version`，图片和视频还需 `expected_capability_revision/expected_connection_revision`。可用 `variant_id` 选择精确变体。目录版本冲突返回409。两个接口均校验当前账号并返回 `private, no-store`，模型详情仅进入当前会话内存。
 
 Agent 新轮次冻结摘要和所选文本能力，`model_list` 默认12项、最多24项、单页48 KiB，使用 `offset/nextOffset/hasMore` 分页。`channelModelKey/nativeVariantId` 用于读取精确参数。完整变体通过原有效执行授权读取并合并到加密运行记录。审批仍按当前账号重新核对能力、连接、价格和报价期限。旧轮次继续使用原冻结目录，原请求恢复保持原操作身份。普通只读工具回执超过64 KiB时持久化 `tool_result_too_large` 失败，模型可据此缩小查询范围。
@@ -836,6 +838,8 @@ schema114 起，DramaCast DTO 增加 `assetId`、`assetVersionId`、`assetDefini
 
 作品圣经遇到可确定的 JSON 分隔符错误时在本地恢复并完整校验，再写入设定；原任务响应保持不变。支持已知资产列表提前闭合、`description` 与 `appearance` 分隔符缺失和末尾多余逗号；截断或歧义结果仍失败。“全部重试”复用已成功任务的原结果，不重复提交资产提取；仅恢复该失败步骤，不开启整剧自动制作。
 
+影视个人工作区的创建页使用已核验的文本和媒体目录，制作页与画布按所需类型读取。此路径不会再请求 `GET /dramas/models`。直达作品时，待制作估价在取得作品清单版本后即可发起。服务端按清单中不同的模型查价，复用完整文本价格和已知的媒体版本，缺少版本时按所选型号查摘要与详情。版本变化使旧估价失效，样本最多复用 30 秒。实际执行前仍按当前请求重新核价。
+
 `POST /dramas/estimate` 区分价格缺失与当前产品的模型能力未就绪。后者返回 `priced=false`，保留集数和镜头数，按模型去重说明不可用并提示可保存草稿；不能把手填预算作为开放模型能力的解决办法。估价和制作都使用 Drama 的真实产品上下文，不能借用 Studio 的模型开放配置。
 
 | 方法与路径 | 用途 |
@@ -876,7 +880,7 @@ schema114 起，DramaCast DTO 增加 `assetId`、`assetVersionId`、`assetDefini
 | `POST /dramas/:id/cast/regenerate-all` | 按当前参考图方案重做某一类（`kind` 为 character/prop/scene）全部未锁定的参考图，可选 `restyleSegments` |
 | `GET /dramas/:id/canvas` | 作品的精修画布：`canvasId` 为最近更新的关联画布（`canvas_projects.project_id` 等于作品 ID），没有时为空串，由前端新建画布并写入关联；`canvasCount` 为关联画布数 |
 | `POST /dramas/:id/canvas-assets` | `{ resources: [{ resourceId, title?, category? }] }`（1–64 项）为投送到画布的短剧媒体登记素材记录：画布保存要求媒体节点由当前用户的素材引用资源。素材 ID 由资源确定（`drama-<resourceId>`），同一资源只登记一次，只建素材入口不复制媒体。不存在、未就绪或不是图片/视频的资源跳过、不让整批失败；返回 `{ assets: [{ resourceId, assetId }] }`，缺少的资源由前端决定是否中止投送 |
-| `GET /dramas/:id/takes?ownerId&kind` | 版本记录：`kind` 为 `cast`（`ownerId` 是设定 ID）、`video`（剧情段 ID）或 `final`（集 ID），最多 50 条、新版本在前。每条含 `version`、`resourceId`、`taskId?`、`prompt`（截 300 字）、`durationMs?`、`createdAt`、`current`，以及来源 `source`：`pipeline` 流水线生成、`upload` 制作台上传、`canvas` 从精修画布采用（按产出任务所属的画布或采用标记判断，不新增列）。同时返回对象当前的 `currentResourceId`。视频版本的 `referenceImages?` 按该任务保存的实际图片输入返回 `resourceId`、`label` 以及可追溯的 `castId?`、`tail?`。空数组表示该次未附图，字段缺失表示原始输入不可追溯 |
+| `GET /dramas/:id/takes?ownerId&kind` | 版本记录：`kind` 为 `cast`（`ownerId` 是设定 ID）、`video`（剧情段 ID）或 `final`（集 ID），最多 50 条、新版本在前。每条含 `version`、`resourceId`、`taskId?`、`prompt`（截 300 字）、`durationMs?`、`createdAt`、`current`，以及来源 `source`：`pipeline` 流水线生成、`upload` 制作台上传、`canvas` 从精修画布采用（按产出任务所属的画布或采用标记判断，不新增列）。同时返回对象当前的 `currentResourceId`。视频版本的 `referenceImages?` 按该任务保存的实际图片输入返回 `resourceId`、`label` 以及可追溯的 `castId?`、`tail?`。空数组表示明确未附图，字段缺失表示证据不足。对于只留混合资源索引的原生旧任务，按同用户固定版本核对图片，能与原始请求逐项匹配才按提交顺序编号。仅能证明用图集合时返回 `referenceImageOrderUnknown: true`，不按资源 ID 推断图号。历史读取不写回任务，不使用当前造型代替原图 |
 | `PUT /dramas/:id/episodes/:episodeId/segments/:index/video` | 把精修画布上的视频采用为剧情段当前视频：`{ resourceId, taskId?, cascade, expectedRevision? }`。资源必须属于当前用户且是已就绪的视频；`expectedRevision` 与段版本不符返回 409 `drama_segment_changed`。写入在一个事务里完成：新增版本记录、按段版本 CAS 改写视频并递增版本（调度中在途的生成结果因版本不符只进版本库，不覆盖采用的视频），取消本段排队中的重新生成，已有成片标记过期，已完成或正在合成的集退回视频阶段。默认只换本段；`cascade=true` 时后续已有视频的段重新排队生成（首帧换成新视频的尾帧），并按 `start` 的校验恢复制作，被拒原因放在 `resumeError`。写入后在请求内抽尾帧并按实际时长校准 `videoSeconds`，失败时段标记 failed 并写明原因（`videoError`），超时由调度循环补做（`tailPending`）。返回 `{ adopted, unchanged?, requeued, paused, tailPending?, tailError?, videoError?, videoSeconds?, resumeError? }` |
 | `GET /dramas/:id/chapters` | 原著目录 `{ chapters }`：全部章节（含预留章节）的 `id`、`title`、`position`、`wordCount`，`reserved=true` 表示尚未加入制作，`episodeNumber` 是使用这一章的第一集；不含原文。摘要里的 `production.chapterCount` / `wordCount` 只统计已加入制作的章节，`reservedChapterCount` / `reservedWordCount` 统计预留章节 |
 | `POST /dramas/:id/chapters/produce` | `{ chapterIds, chaptersPerEpisode? }` 把预留章节加入制作：按章节顺序每 1–12 章建成一集（不传沿用作品的按章分集设置，没有则每章一集；不相邻的章节不合并），集号接在现有分集之后，规划游标推到已加入制作的章节数，返回 `{ episodeIds }`。章节已在制作中、单章超过 1.2 万字、合并后单集超过 4 万字或仍有章节在分集规划时返回 400。已完成的作品回到等待下一步，等待下一步的保持等待；新章节里出现的角色、道具与场景在写剧本时即时建档 |
@@ -891,9 +895,14 @@ schema114 起，DramaCast DTO 增加 `assetId`、`assetVersionId`、`assetDefini
 
 ### 剧情段参考与音色选择
 
+制片台、画布与 Agent 以剧情段 `request.references` 的 `sent` 为准。编辑时 `label` 固定在完整的素材列表上，提交前按原生协议将附图编号与实际图片绑定。未附图的素材只提供名称和文字设定，手写正文仍引用它的编号时拦截提交，原稿保留。附件协议用名称。历史版本继续通过原任务输入读取附图。
+
+`modelMaxImages` 是当前模型输入模式的图片上限，`referenceCapacity` 是扣除续接用图和自动取图限制后的素材图上限。多参考续接在 `firstFramePending` 时预留一张，拿到 `firstFrameResourceId` 后使用该位置。专用首帧输入独占首帧位。单段临时换模型由原操作预演返回 `effects.referencePlan`，Agent 通过 `videoInput.referencePlan` 读取，`attachedImageCount` 包含已就绪尾帧，`reservedImageCount` 只计未就绪尾帧。
+
 `PATCH /dramas/:id/episodes/:episodeId/segments/:index` 还接受以下字段，省略表示保留该项：
 
-- `referenceImages: [{ resourceId, name }]`：替换本段附加参考图，最多 20 张，`[]` 清空。资源必须属于当前用户、已经入库且为就绪图片；不接受远程 URL。图片排在设定参考之后，统一编号为“参考图N”，受模型和作品的参考图数量限制。预演中这类条目 `kind=image`、`castId` 为空、`resourceId` 为实际资源。界面支持素材库与本地上传，上传单张不超过 20 MB；删除只移除本段引用，原素材保留。引用仍存在时，素材删除及孤儿清理保留该资源。
+- 手调时将 `referenceCastIds` 设为完整有序的本段设定与造型 ID，附加图片可在 `referenceImages` 中指定位置。当前版本和段 ID 随原编辑命令提交，服务端按素材身份同步手写稿编号。传 `autoReferences: true` 恢复自动取图并保留上传图片。
+- `referenceImages` 为 `{ resourceId, name, position? }[]`，替换本段附加图片，最多 20 张，空数组清空。资源必须为当前用户已入库的就绪图片。手动模式的 `position` 从 1 开始，按包含设定与上传图的完整顺序递增，省略的图片追加在末尾。自动模式下附加图片排在设定之后。预演中这类条目 `kind=image`、`castId` 为空。上传单张不超过 20 MB。移除只解除本段引用，原素材保留，仍被引用的资源受删除和孤儿清理保护。
 - `audioCastIds: string[]`：手动选择角色音色，顺序即优先发送顺序，`[]` 关闭全部。只接受当前作品已绑定声音样本的角色本体；手动保存数量不得超过当前视频模型的 `request.modelMaxAudios`，超限返回 400。
 - `autoAudioReferences: true`：恢复按本段对白自动选择说话角色（支持别名，造型沿用角色本体声音）。段视图的 `audioReferenceMode` 为 `auto/custom`；自动模式超限时按开口顺序发送，剩余音色在 `request.audioReferences[].note` 说明原因。模型不支持、尾帧续接、缺少参考图、样本超时或失效同样显示实际未发送原因。
 

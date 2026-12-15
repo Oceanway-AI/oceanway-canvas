@@ -10,7 +10,9 @@ import { BookMarked, Check, Eye, FileText, PenLine, RotateCcw, TriangleAlert, Bl
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CHARACTER_VARIABLES, PROP_VARIABLES, renderAssetPrompt, SCENE_VARIABLES, unknownAssetVariables } from "@/lib/drama/asset-prompt";
 import { cn } from "@/lib/utils";
-import { getDramaAssetSchemes, type DramaAssetMode, type DramaAssetSchemeCatalog, type DramaAssetSettings, type DramaModelOption } from "@/services/api/drama";
+import type { DramaAssetMode, DramaAssetSchemeCatalog, DramaAssetSettings, DramaModelOption } from "@/services/api/drama";
+import { dramaSchemesQuery } from "@/lib/drama/price-queries";
+import { useDramaPriceScope } from "./studio/price-query";
 import { skillFileRawURL } from "@/services/api/skills";
 import { SkillLibraryColumn, type SkillChoice } from "./skill-library-column";
 import { useSkillMethodFile } from "./use-skill-method-file";
@@ -21,7 +23,7 @@ const PROMPT_LIMIT = 4000;
 const CUSTOM_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16"];
 
 export function useAssetSchemes() {
-    return useQuery({ queryKey: ["drama-asset-schemes"], queryFn: getDramaAssetSchemes, staleTime: 10 * 60_000 });
+    return useQuery(dramaSchemesQuery(useDramaPriceScope()));
 }
 
 export function defaultAssetSettings(catalog?: DramaAssetSchemeCatalog): DramaAssetSettings | undefined {

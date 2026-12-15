@@ -92,11 +92,12 @@ func (s *Service) ReprocessStudioDramaSegmentVideoCommand(ctx context.Context, s
 				return dramaReprocessConflict()
 			}
 			payload.ReprocessOnly = true
+			payload.Publication = nil
 			raw, err := json.Marshal(payload)
 			if err != nil {
 				return err
 			}
-			if err := tx.MarkDramaVideoReprocessOnly(projectID, original.ID, task.ID, string(raw)); err != nil {
+			if err := tx.UpdateRunningDramaVideoPayload(original, string(raw)); err != nil {
 				return err
 			}
 			result.changed = true

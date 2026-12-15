@@ -1,17 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { previewDramaSettingsPreset } from "@/lib/drama/settings-presets";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
-import { getRecommendedDramaSettingsPreset, type DramaRecommendedSettingsPreset, type DramaSettingsSnapshot } from "@/services/api/drama-settings-presets";
+import type { DramaRecommendedSettingsPreset, DramaSettingsSnapshot } from "@/services/api/drama-settings-presets";
+import { dramaPresetQuery, dramaPriceScope } from "./price-queries";
 import { useUserStore } from "@/stores/use-user-store";
 
 export function useRecommendedDramaSettingsPreset(enabled = true) {
     const userId = useUserStore((state) => state.user?.id);
+    const workspace = useUserStore((state) => state.workspaceContext);
     const canUseSkills = useSkillLibraryAccess();
     return useQuery({
-        queryKey: ["drama-recommended-settings-preset", userId],
-        queryFn: ({ signal }) => getRecommendedDramaSettingsPreset(signal),
+        ...dramaPresetQuery(dramaPriceScope(userId, workspace)),
         enabled: enabled && Boolean(userId),
-        staleTime: 60_000,
         select: canUseSkills ? undefined : (preset): DramaRecommendedSettingsPreset => ({ ...preset, settings: { ...preset.settings, bibleSkill: undefined, scriptSkill: undefined, promptSkill: undefined } }),
     });
 }

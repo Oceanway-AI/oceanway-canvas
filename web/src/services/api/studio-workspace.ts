@@ -10,6 +10,7 @@ export type StudioWorkspaceContext = {
     membershipGeneration: number;
     supported: boolean;
     completeMediaPicker?: boolean;
+    dramaPicker?: boolean;
     pickerSession?: string;
 };
 

@@ -1023,30 +1023,17 @@
 .cut-original {
     border-top: 1px solid var(--drama-line);
     padding-top: var(--space-2);
+    max-height: 42%;
+    overflow-y: auto;
 }
-.cut-original summary {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    cursor: pointer;
+.cut-original h4 {
     color: var(--drama-muted);
-    width: fit-content;
-    list-style: none;
-}
-.cut-original summary::-webkit-details-marker {
-    display: none;
-}
-.cut-original[open] summary svg {
-    transform: rotate(90deg);
+    margin: 0;
 }
 .cut-original-body {
     display: grid;
     gap: var(--space-2);
     padding: var(--space-2) 0;
-}
-.cut-original[open] {
-    max-height: 42%;
-    overflow-y: auto;
 }
 .cut-original-preview {
     position: absolute;

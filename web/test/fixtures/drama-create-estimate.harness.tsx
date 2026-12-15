@@ -55,12 +55,13 @@ const { MemoryRouter, Routes, Route, useLocation } = await import("react-router"
 const { App } = await import("antd");
 const { apiClient, ApiError } = await import("@/services/api/request");
 const api = await import("@/services/api/drama");
+const { dramaPriceScope, dramaRemainingQuery, prefetchDramaCreation, prefetchDramaRemaining } = await import("@/lib/drama/price-queries");
 const creation = await import("@/services/drama-creation-command");
 const { useUserStore } = await import("@/stores/use-user-store");
 const { setActiveUserScope, captureUserSession } = await import("@/lib/user-scope");
 const { DEFAULT_STORYBOARD } = await import("@/lib/drama/storyboard");
 const { default: DramaCreatePage } = await import("@/pages/projects/create");
-const { DramaFeedbackProvider, DramaFeedbackToggle, useDramaApp } = await import("@/pages/projects/studio/feedback-center");
+const { DramaFeedbackProvider, DramaFeedbackIssues, useDramaApp } = await import("@/pages/projects/studio/feedback-center");
 const user = { id: "fixture-alice", username: "alice", displayName: "Alice", role: "user" as const, status: "active" as const, createdAt: "", updatedAt: "" };
 const models: DramaModelCatalog = {
     defaults: { text: { channelId: "platform", modelKey: "text" }, image: { channelId: "platform", modelKey: "image" }, video: { channelId: "platform", modelKey: "video" } },
@@ -96,6 +97,7 @@ let client: InstanceType<typeof QueryClient>;
 let quote: DramaEstimate;
 let quoteError = "";
 let waitRecommendation: Promise<void> | undefined;
+let waitForSchemes: Promise<void> | undefined;
 let draft: DramaDraft | undefined;
 let requested: Array<{ method?: string; path?: string; body?: unknown }>;
 
@@ -108,6 +110,7 @@ beforeEach(() => {
     quote = { ...priced };
     quoteError = "";
     waitRecommendation = undefined;
+    waitForSchemes = undefined;
     draft = undefined;
     requested = [];
     useUserStore.setState({
@@ -129,11 +132,14 @@ beforeEach(() => {
             await waitRecommendation;
             data = { id: "fixture", name: "默认方案", description: "", settings };
         } else if (config.url === "/dramas/models") data = models;
-        else if (config.url === "/dramas/asset-schemes") data = { schemes: [], characterVariables: [], sceneVariables: [], propVariables: [] };
-        else if (config.url === "/dramas/estimate") {
+        else if (config.url === "/dramas/asset-schemes") {
+            await waitForSchemes;
+            data = { schemes: waitForSchemes ? [{ mode: "fourview", ratio: "16:9" }] : [], characterVariables: [], sceneVariables: [], propVariables: [] };
+        } else if (config.url === "/dramas/estimate") {
             if (quoteError) throw new Error(quoteError);
             data = quote;
-        } else if (config.url === "/dramas/saved-draft/draft") data = draft;
+        } else if (config.url === "/dramas/saved-draft/remaining-estimate") data = { version: "plan-2" };
+        else if (config.url === "/dramas/saved-draft/draft") data = draft;
         else throw new Error(`Unexpected request: ${config.method} ${config.url}`);
         return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data } };
     };
@@ -143,9 +149,65 @@ afterEach(async () => {
     client.clear();
     host.remove();
     mock.restore();
-    expect(requested.filter((request) => request.method !== "get").every((request) => request.path === "/dramas/estimate")).toBe(true);
+    expect(requested.filter((request) => request.method !== "get").every((request) => request.path === "/dramas/estimate" || request.path === "/dramas/saved-draft/remaining-estimate")).toBe(true);
 });
 afterAll(() => dom.happyDOM.abort());
+
+test("列表切到创建页复用未完成的配置读取，方案就绪前不询价", async () => {
+    let finish!: () => void;
+    waitRecommendation = waitForSchemes = new Promise<void>((resolve) => {
+        finish = resolve;
+    });
+    prefetchDramaCreation(client, user.id);
+    await render();
+    expect(requested.some((r) => r.method === "post")).toBe(false);
+    finish();
+    for (let i = 0; i < 12 && !requested.some((r) => r.method === "post"); i++) await flush();
+    expect(requested.map((r) => r.path).sort()).toEqual(["/dramas/asset-schemes", "/dramas/estimate", "/dramas/models", "/dramas/settings-presets/recommended"]);
+});
+
+test("影视创建页只消费个人工作区已校验目录，目录未就绪前不询价，挂载不另拉全量模型", async () => {
+    const { useModelCatalogStore } = await import("@/stores/use-model-catalog-store");
+    const workspace = { userId: user.id, workspaceId: "personal", workspaceName: "Personal", workspaceKind: "personal" as const, membershipGeneration: 0, supported: true, completeMediaPicker: true, dramaPicker: true, pickerSession: "drama-fixture" };
+    useUserStore.setState({ workspaceContext: workspace });
+    const before = useModelCatalogStore.getState();
+    try {
+        prefetchDramaCreation(client, user.id, workspace);
+        await render();
+        expect(requested.some((r) => r.method === "post")).toBe(false);
+        const ready = { status: "ready" as const, verified: true, refreshing: false, error: null };
+        await act(async () => useModelCatalogStore.setState({ complete: true, text: ready, media: ready, drama: models }));
+        for (let i = 0; i < 12 && !requested.some((r) => r.method === "post"); i++) await flush();
+        expect(requested.map((r) => r.path).sort()).toEqual(["/dramas/asset-schemes", "/dramas/estimate", "/dramas/settings-presets/recommended"]);
+    } finally {
+        await act(async () => useModelCatalogStore.setState({ ...before, drama: undefined }));
+    }
+});
+
+test("直达作品只按当前版本询价一次，切走、空清单和已入队项不提前询价", async () => {
+    const scope = dramaPriceScope(user.id);
+    const key = (id: string) => dramaRemainingQuery(scope, id, "plan-2");
+    const project = (id: string, prompts: number) => ({ project: { id }, production: { remainingEstimate: { version: "plan-2", prompts, inProgress: 2 } } }) as api.DramaSummary;
+    spyOn(api, "getDrama").mockImplementation(async (id) => project(id, id === "queued" ? 0 : 1));
+    let current = true;
+    const stale = prefetchDramaRemaining(client, scope, "left", () => current);
+    current = false;
+    await stale;
+    await prefetchDramaRemaining(client, scope, "queued", () => true);
+    expect(requested).toHaveLength(0);
+    await prefetchDramaRemaining(client, scope, "saved-draft", () => true);
+    expect(client.getQueryData(key("saved-draft").queryKey)?.version).toBe("plan-2");
+    await client.fetchQuery(key("saved-draft"));
+    expect(requested).toHaveLength(1);
+    expect(client.getQueryData(dramaRemainingQuery(scope, "saved-draft", "plan-3").queryKey)).toBeUndefined();
+    expect(client.getQueryData(dramaRemainingQuery(dramaPriceScope("other"), "saved-draft", "plan-2").queryKey)).toBeUndefined();
+});
+
+test("待制作询价使用带浏览器来源的 POST，只传清单版本", async () => {
+    const quote = await api.getDramaRemainingEstimate("saved-draft", "plan-2");
+    expect(quote.version).toBe("plan-2");
+    expect(requested).toEqual([{ method: "post", path: "/dramas/saved-draft/remaining-estimate", body: { version: "plan-2" } }]);
+});
 
 const flush = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
 const budget = () => host.querySelector<HTMLInputElement>('[aria-label="预算上限"]')!;
@@ -159,7 +221,10 @@ async function render() {
             <QueryClientProvider client={client}>
                 <App>
                     <MemoryRouter initialEntries={[draft ? "/projects/new?draft=saved-draft" : { pathname: "/projects/new", state: { prefill: { name: "合成测试", sourceFormat: "script", text: source } } }]}>
-                        <DramaCreatePage />
+                        <Routes>
+                            <Route path="/projects/new" element={<DramaCreatePage />} />
+                            <Route path="/projects/:projectId/*" element={null} />
+                        </Routes>
                         <CurrentRoute />
                     </MemoryRouter>
                 </App>
@@ -263,11 +328,14 @@ test("仅有未知原提交时从冻结输入回配置并按原号恢复选择�
     expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/new");
     expect(budget().value).toBe("77");
     expect(requested.filter((request) => request.path === "/dramas/estimate").at(-1)?.body).toMatchObject({ chapterCount: 1 });
+    expect(host.textContent).toContain("已选章节预估");
+    expect(host.textContent).toContain("整剧预算上限");
     expect(send).not.toHaveBeenCalled();
     await act(async () => checkSubmission()!.click());
     await flush();
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toEqual(record.input);
+    expect(send).not.toHaveBeenCalled();
+    expect(localDrafts.get(pendingKey())).toEqual(record);
+    expect(budget().value).toBe("77");
     expect([...localDrafts.keys()].some((key) => key.includes("creation-form"))).toBe(false);
 });
 test("自动恢复第二次本机读取完成前没有可编辑配置可被晚到内容覆盖", async () => {
@@ -465,6 +533,12 @@ test("高级面板关闭重开保留字段并纳入同一表单，零生成调�
     const open = () => (host.querySelector('[aria-label="视觉风格高级配置"]') as HTMLButtonElement).click();
     await act(async () => open());
     await flush();
+    expect(document.querySelector("details.drama-style-presets")).toBeNull();
+    const presets = document.querySelector(".drama-style-presets");
+    expect(presets?.querySelectorAll(".drama-style-swatch img").length).toBeGreaterThan(0);
+    const covers = (container: string) => [...document.querySelectorAll<HTMLImageElement>(container + " .drama-visual-option img")].map((img) => img.src);
+    expect(covers(".drama-styles")).toHaveLength(4);
+    expect(covers(".drama-styles")).toEqual(covers(".drama-visual-selector"));
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".drama-config-subnav button")].find((button) => button.textContent === "世界设定")!.click());
     await flush();
     const input = document.querySelector<HTMLTextAreaElement>('.drama-config-panel textarea[placeholder="填写年代、地域、技术、器物及原作允许的例外"]')!;
@@ -504,7 +578,7 @@ test("统一配置窗口跨区域切换，声音及段落衔接归制作路线�
     expect(group("声音与衔接").getAttribute("aria-pressed")).toBe("true");
 });
 
-test("操作结果仅收入状态toggle，关闭不改变正文并按作用域清空", async () => {
+test("操作失败收入需处理，不改变正文并按作用域隔离", async () => {
     function Demo() {
         const { message } = useDramaApp();
         return (
@@ -512,15 +586,13 @@ test("操作结果仅收入状态toggle，关闭不改变正文并按作用域�
                 <main data-stable>分镜内容</main>
                 <button onClick={() => message.success({ key: "save", content: "保存成功" })}>模拟保存</button>
                 <button onClick={() => message.error({ key: "save", content: "保存失败" })}>模拟失败</button>
-                <DramaFeedbackToggle count={1}>
-                    <div>生成超时，未扣费</div>
-                </DramaFeedbackToggle>
+                <DramaFeedbackIssues />
             </>
         );
     }
     const show = (scope: string) => (
         <App>
-            <DramaFeedbackProvider key={scope}>
+            <DramaFeedbackProvider key={scope} scope={scope}>
                 <Demo />
             </DramaFeedbackProvider>
         </App>
@@ -530,26 +602,65 @@ test("操作结果仅收入状态toggle，关闭不改变正文并按作用域�
     await act(async () => button("模拟保存").click());
     await act(async () => button("模拟失败").click());
     expect(host.querySelector("main")?.textContent).toBe("分镜内容");
-    expect(host.textContent).not.toContain("保存失败");
-    const toggle = host.querySelector<HTMLButtonElement>('[aria-label="状态与通知"]')!;
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    await act(async () => toggle.click());
-    await flush();
-    expect(document.querySelector(".drama-feedback-center")?.textContent).toContain("生成超时，未扣费");
-    expect(document.querySelector(".drama-feedback-center")?.textContent).toContain("保存失败");
-    expect(document.querySelector(".drama-feedback-center")?.textContent).not.toContain("保存成功");
+    expect(host.querySelector(".drama-task-feedback")?.textContent).toContain("保存失败");
+    expect(host.querySelector(".drama-task-feedback")?.textContent).not.toContain("保存成功");
     await act(async () => root.render(show("second")));
     await flush();
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="状态与通知"]')!.click());
-    await flush();
-    expect(document.querySelector(".drama-feedback-center")?.textContent).not.toContain("保存失败");
+    expect(host.textContent).not.toContain("保存失败");
 });
 
 test("完整报价显示原费用区间并向上取整填入预算，不自动开工", async () => {
     await render();
-    expect(host.querySelector(".drama-compose-estimate")?.textContent).toContain("90–140");
+    expect(host.querySelector(".drama-compose-estimate")?.textContent).toContain("90–141");
     expect(budget().value).toBe("141");
     expect(requested.some((request) => request.path === "/dramas/estimate")).toBe(true);
+});
+
+test("初次打开时等参考图默认规格就绪，只按最终规格估价一次", async () => {
+    let showSchemes!: () => void;
+    waitForSchemes = new Promise<void>((resolve) => (showSchemes = resolve));
+    await render();
+    const requests = () => requested.filter((r) => r.path === "/dramas/estimate");
+    expect(requests()).toHaveLength(0);
+    await act(async () => showSchemes());
+    await flush();
+    await flush();
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0].body).toMatchObject({ settings: { assets: { characterRatio: "16:9" } } });
+    expect(budget().value).toBe("141");
+});
+
+test("整剧建议预算随报价变化，缺价后不沿用旧上限", async () => {
+    await render();
+    expect(budget().value).toBe("141");
+    quote = { ...priced, maxMicrocredits: 300_000_000 };
+    await refreshQuote();
+    expect(budget().value).toBe("300");
+    quote = { ...priced, priced: false };
+    await refreshQuote();
+    expect(budget().value).toBe("");
+    expect(requested.some((r) => r.path.includes("/commands"))).toBe(false);
+});
+
+test("本站未开启生成时在按钮内说明原因，保留草稿及手填预算，开放后不自动提交", async () => {
+    const features = useUserStore.getState().features;
+    useUserStore.setState({ features: { ...features, dramaRunBudgetEnabled: false, dramaEditor: { ...features.dramaEditor!, commandOperations: ["draft.create", "draft.save"] } } });
+    await render();
+    await fillBudget("77");
+    const footer = host.querySelector(".drama-create-launch")!;
+    const [start, save] = footer.querySelectorAll<HTMLButtonElement>(":scope > button");
+    expect(start.disabled).toBe(true);
+    expect(start.textContent).toContain("模型生成未开启");
+    expect(save.disabled).toBe(false);
+    expect(save.textContent).toContain("保存为草稿");
+    expect(footer.querySelector('[role="alert"]')).toBeNull();
+
+    await act(async () => useUserStore.setState({ features }));
+    await flush();
+    expect(launch().disabled).toBe(false);
+    expect(launch().textContent).not.toContain("模型生成未开启");
+    expect(budget().value).toBe("77");
+    expect(requested.filter((r) => r.method === "post").map((r) => r.path)).toEqual(["/dramas/estimate"]);
 });
 
 test("报价刷新保留手动预算，主动清空也不重新填入", async () => {
@@ -561,13 +672,70 @@ test("报价刷新保留手动预算，主动清空也不重新填入", async ()
     await fillBudget("");
     await refreshQuote();
     expect(["", "0"]).toContain(budget().value);
-    expect([...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("开始制作第 1 集样片"))?.disabled).toBe(true);
+    expect(launch().disabled).toBe(true);
 });
 
 test("已保存草稿预算保持原额", async () => {
     draft = { projectId: "saved-draft", name: "已有草稿", sourceFormat: "script", chapterCount: 1, selectedChapters: [0], settings, budgetMicrocredits: 42_000_000, form: { sourceText: source } } as DramaDraft;
     await render();
     expect(budget().value).toBe("42");
+});
+
+const savedDraft = (): DramaDraft => ({ projectId: "saved-draft", productionRevision: 7, name: "已有草稿", sourceFormat: "script", chapterCount: 1, selectedChapters: [0], settings, budgetMicrocredits: 42_000_000, form: { sourceText: source } });
+const draftStoryboardButton = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("打开已保存的分镜表"))!;
+async function openSavedStoryboard(episodes: Pick<api.DramaEpisodeRow, "number" | "id" | "title">[], planDone = true) {
+    draft = savedDraft();
+    const read = spyOn(api, "getDrama").mockResolvedValue({ project: { id: draft.projectId }, production: { planDone }, episodes } as api.DramaSummary);
+    await render();
+    expect(read).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain("换素材");
+    await fillBudget("77");
+    await act(async () => draftStoryboardButton().click());
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(requested.filter((request) => request.method !== "get").every((request) => request.path === "/dramas/estimate")).toBe(true);
+}
+test("已保存的单集草稿按真实分集 ID 打开分镜表，离开前保留手动预算", async () => {
+    await openSavedStoryboard([{ id: "stable-one", number: 1, title: "开场" }]);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/saved-draft/e/stable-one?tab=board&layout=table");
+    const local = [...localDrafts.entries()].find(([key]) => key.includes("creation-form"));
+    expect((local?.[1] as { value: { budgetCredits: number } })?.value.budgetCredits).toBe(77);
+});
+test("多集草稿按所选集进入分镜，不能误进首集", async () => {
+    await openSavedStoryboard([
+        { id: "one", number: 1, title: "开场" },
+        { id: "two", number: 2, title: "回家" },
+    ]);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/new?draft=saved-draft");
+    const second = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("回家"));
+    await act(async () => second!.click());
+    await flush();
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/saved-draft/e/two?tab=board&layout=table");
+});
+test("无已保存分集且可新增时进入分集目录，不创建或提交", async () => {
+    await openSavedStoryboard([]);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/saved-draft?view=studio");
+});
+test("未分集时留在草稿选择分集方式，不发起提交", async () => {
+    await openSavedStoryboard([], false);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/new?draft=saved-draft");
+    expect(document.querySelector('[aria-label="制作路线参数"]')).not.toBeNull();
+    expect(budget().value).toBe("77");
+});
+test("保存草稿回执未知时检查按钮不再发送保存请求", async () => {
+    draft = savedDraft();
+    const save = spyOn(api, "saveDramaDraft").mockRejectedValue(new Error("unknown"));
+    const observe = spyOn(creation, "observeDramaCreationCommand").mockResolvedValue(null);
+    await render();
+    const button = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("保存为草稿"));
+    await act(async () => button!.click());
+    await flush();
+    await act(async () => checkSubmission()!.click());
+    await flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(observe.mock.calls[1][2].input).toEqual(save.mock.calls[0][1]);
+    expect(localDrafts.get(creation.dramaCreationCommandKey(captureUserSession(), "", draft.projectId)!)).toEqual(observe.mock.calls[1][2]);
 });
 
 test("服务端草稿重开自动恢复未提交修改，不显示原地恢复提示", async () => {
@@ -643,7 +811,7 @@ test("带原上传信息重开自动恢复本机输入，不出现恢复按钮�
     expect(budget().value).toBe("77");
     expect(requested.filter((request) => request.method !== "get").every((request) => request.path === "/dramas/estimate")).toBe(true);
 });
-const launch = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("开始制作第 1 集样片"))!;
+const launch = () => host.querySelector<HTMLButtonElement>(".drama-compose-launch button.ant-btn-primary")!;
 const checkSubmission = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.replace(/\s/g, "") === "检查提交结果");
 const summary = { project: { id: "created-fixture" }, production: { revision: 2, hasDraftForm: false } } as api.DramaSummary;
 const pendingKey = () => creation.dramaCreationCommandKey(captureUserSession(), "", "")!;
@@ -716,7 +884,7 @@ test("明确拒绝自动回到编辑状态，只保留实际错误", async () =>
     expect(checkSubmission()).toBeUndefined();
     expectQuietCreation();
 });
-test("未知提交停止后台等待，显式检查只以原号原输入接续一次", async () => {
+test("未知提交检查只读原号，不重发、不丢失提交记录和后来编辑的预算", async () => {
     const send = spyOn(api, "createDrama").mockRejectedValueOnce(new Error("network unknown")).mockResolvedValue(summary);
     const observe = spyOn(creation, "observeDramaCreationCommand").mockResolvedValue(null);
     await render();
@@ -733,11 +901,12 @@ test("未知提交停止后台等待，显式检查只以原号原输入接续�
     await flush();
     await act(async () => checkSubmission()!.click());
     await flush();
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+    expect(send).toHaveBeenCalledTimes(1);
     expect(observe).toHaveBeenCalledTimes(2);
-    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/created-fixture");
-    expect(localDrafts.has(pendingKey())).toBe(false);
+    expect(observe.mock.calls[1][2]).toEqual(original);
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/new");
+    expect(localDrafts.get(pendingKey())).toEqual(original);
+    expect(checkSubmission()?.disabled).toBe(false);
     const local = [...localDrafts.entries()].find(([key]) => key.includes("creation-form"));
     expect((local?.[1] as { value: { budgetCredits: number } })?.value.budgetCredits).toBe(77);
 });
@@ -794,7 +963,7 @@ test("服务端草稿原号确认拒绝后重开保留同名并生成新开工�
     expect(save.mock.calls[0][1].commandId).not.toBe("server-rejected-start");
     expectQuietCreation();
 });
-test("服务端草稿仍在接纳中的稳定原号不会被替换", async () => {
+test("服务端草稿仍在接纳中只能回读原号，确认接受才打开作品", async () => {
     draft = {
         projectId: "saved-draft",
         productionRevision: 7,
@@ -806,13 +975,23 @@ test("服务端草稿仍在接纳中的稳定原号不会被替换", async () =>
         budgetMicrocredits: 42_000_000,
         form: { sourceText: source, startCommandId: "server-admitting-start" },
     } as DramaDraft;
-    spyOn(api, "getDramaCommand").mockResolvedValue({ commandId: "server-admitting-start", projectId: "saved-draft", product: "studio", operation: "production.start", workspaceId: "", state: "admitting" } as api.DramaCommandReceipt);
+    const receipt = { commandId: "server-admitting-start", projectId: "saved-draft", product: "studio", operation: "production.start", workspaceId: "" };
+    const read = spyOn(api, "getDramaCommand")
+        .mockResolvedValueOnce({ ...receipt, state: "admitting" } as api.DramaCommandReceipt)
+        .mockRejectedValueOnce(new Error("network unknown"))
+        .mockResolvedValue({ ...receipt, state: "accepted" } as api.DramaCommandReceipt);
     const save = spyOn(api, "saveDramaDraft").mockResolvedValue({ project: { id: "saved-draft" }, production: { revision: 8, hasDraftForm: false } } as api.DramaSummary);
     await render();
     expect(save).not.toHaveBeenCalled();
-    await act(async () => launch().click());
+    expect(launch().disabled).toBe(true);
+    await act(async () => checkSubmission()!.click());
     await flush();
-    expect(save.mock.calls[0][1].commandId).toBe("server-admitting-start");
+    expect(launch().disabled).toBe(true);
+    await act(async () => checkSubmission()!.click());
+    await flush();
+    expect(read.mock.calls.map(([id]) => id)).toEqual(Array(3).fill("server-admitting-start"));
+    expect(save).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-route]")?.textContent).toBe("/projects/saved-draft");
     expectQuietCreation();
 });
 test("拒绝后恢复本机稿并修改名称时使用新开工编号，不复活被拒绝的原号", async () => {

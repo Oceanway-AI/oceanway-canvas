@@ -35,6 +35,9 @@ func TestStudioDramaVideoPlanChangedModelReadOnly(t *testing.T) {
 	if err != nil || !preview.Allowed || provider.quotes.Load() != 1 || provider.otherWrites.Load() != 0 {
 		t.Fatalf("new model preview: %v %v", preview.Dependencies, err)
 	}
+	if plan, ok := preview.Effects["referencePlan"].(map[string]any); !ok || plan["operation"] == "" || plan["referenceCapacity"] == nil {
+		t.Fatalf("missing transient model plan: %+v", preview.Effects)
+	}
 	after, err := s.repo.StudioExecution("1", project)
 	if err != nil || before.EnvelopeEncrypted != after.EnvelopeEncrypted || before.AuthorizationEncrypted != after.AuthorizationEncrypted {
 		t.Fatal("preview changed production grant")

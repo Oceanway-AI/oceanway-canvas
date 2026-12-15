@@ -61,6 +61,8 @@ export function ScriptView({
     onDeleteShot,
     onDiscussShot,
     onSourceSaved,
+    sourceOpen,
+    onToggleSource,
     empty,
 }: {
     projectId: string;
@@ -76,6 +78,8 @@ export function ScriptView({
     onDiscussShot: (shot: DramaShot) => void;
     /** 原文已保存；rescript=true 时需要按新原文重新改编。 */
     onSourceSaved: (rescript: boolean) => void;
+    sourceOpen: boolean;
+    onToggleSource: () => void;
     empty: EpisodeEmpty;
 }) {
     const [processOpen, setProcessOpen] = useState(false);
@@ -83,7 +87,6 @@ export function ScriptView({
     const { modal } = useDramaApp();
     const { episode, shots, chapters } = detail;
     const format = sourceFormatOf(episode.sourceFormat);
-    const [sourceOpen, setSourceOpen] = useState(false);
     const current = shots.find((shot) => shot.id === currentId);
     const scenes = useMemo(() => groupScenes(shots), [shots]);
     const segmentSizes = useMemo(() => {
@@ -120,7 +123,7 @@ export function ScriptView({
                             <Button size="small" type="text" icon={<PenLine className="size-3.5" />} disabled={busy} onClick={onRescript}>
                                 重新改编
                             </Button>
-                            <Button size="small" type="text" icon={sourceOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />} aria-pressed={sourceOpen} onClick={() => setSourceOpen((open) => !open)}>
+                            <Button size="small" type="text" icon={sourceOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />} aria-pressed={sourceOpen} onClick={onToggleSource}>
                                 {sourceOpen ? "关闭原文对照" : "查看原文"}
                             </Button>
                         </div>
@@ -250,12 +253,15 @@ export function ScriptView({
                     <div className="drama-scriptv-pending">
                         <Clapperboard className="size-7" />
                         <strong>{empty.title}</strong>
-                        <span>{empty.text} 右侧可以先读本集对应的小说原文。</span>
+                        <span>
+                            {empty.text}
+                            {chapters.length > 0 && " 可点击“查看原文”对照本集内容。"}
+                        </span>
                         {empty.action}
                     </div>
                 )}
             </div>
-            <JobDetailModal projectId={projectId} job={processOpen ? detail.scriptJob : undefined} onClose={() => setProcessOpen(false)} onLocate={() => undefined} />
+            <JobDetailModal projectId={projectId} job={processOpen ? detail.scriptJob : undefined} onClose={() => setProcessOpen(false)} />
             {sourceOpen ? <SourcePane projectId={projectId} chapters={chapters} sourceIssue={detail.sourceIssue} quote={current?.sourceQuote || ""} onEdit={setEditingChapterId} /> : null}
             <SourceEditModal
                 open={Boolean(editingChapterId)}

@@ -286,6 +286,10 @@ func (s *Service) DramaTakes(userID, projectID, ownerID, kind string) (map[strin
 	if err != nil {
 		return nil, err
 	}
+	legacy, err := s.legacyDramaTakeImages(userID, tasks)
+	if err != nil {
+		return nil, err
+	}
 	views := make([]DramaTakeView, 0, len(takes))
 	currentMarked := false
 	for _, take := range takes {
@@ -295,7 +299,10 @@ func (s *Service) DramaTakes(userID, projectID, ownerID, kind string) (map[strin
 			Prompt: truncateRunes(take.Prompt, 300), DurationMs: take.DurationMs, ContentDurationMs: take.ContentDurationMs, Source: dramaTakeSource(take, task.ProjectID, project.ID),
 			CreatedAt: take.CreatedAt.Format(time.RFC3339), Model: task.Model,
 		}
-		if task.InputJSON != "" {
+		if snapshot, ok := legacy[take.TaskID]; ok {
+			view.ReferenceImages = &snapshot.images
+			view.ReferenceImageOrderUnknown = snapshot.unordered
+		} else if task.InputJSON != "" {
 			view.ReferenceImages = dramaTakeImages(task.InputJSON)
 		}
 		// 同一资源可能有多条版本记录（例如重复采用），只把最新一条标为当前。

@@ -115,9 +115,6 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 				plan.Skipped = append(plan.Skipped, DramaActionDependency{ObjectID: id, Reason: "storyboard_exists", Message: "保留已有分镜，只补齐待更新的提示词"})
 				continue
 			}
-			if err := requireDramaEpisodeAssets(repo, p.ProjectID, id); err != nil {
-				return nil, err
-			}
 			if e.Stage != model.DramaEpisodeScript {
 				plan.StoryboardEpisodeIDs = append(plan.StoryboardEpisodeIDs, id)
 			}
@@ -128,18 +125,23 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 			plan.Skipped = append(plan.Skipped, DramaActionDependency{ObjectID: id, Reason: "episode_complete", Message: "本集已有有效成片"})
 			continue
 		}
+		if !options.AssetsOnly {
+			if err := requireDramaEpisodeAssets(repo, p.ProjectID, id); err != nil {
+				return nil, err
+			}
+		}
 		if !options.AssetsOnly && (!e.MediaReleased || !e.Approved || e.RewriteReviewRequired) {
 			plan.ReleaseEpisodeIDs = append(plan.ReleaseEpisodeIDs, e.ID)
-		}
-		shots, err := repo.DramaShots(e.ID)
-		if err != nil {
-			return nil, err
 		}
 		segments, err := repo.DramaSegments(e.ID)
 		if err != nil {
 			return nil, err
 		}
 		if options.AssetsOnly {
+			shots, err := repo.DramaShots(e.ID)
+			if err != nil {
+				return nil, err
+			}
 			if dramaEpisodeAssetPlanMissing(e, shots) {
 				revision := e.Revision
 				if e.Stage != model.DramaEpisodeAssets || e.Error != "" {
@@ -165,9 +167,7 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 				return nil, BadAuthRequest("本集还有未完成的视频提示词")
 			}
 		}
-		for _, segment := range segments {
-			collectDramaShotCasts(castIDs, dramaSelectedReferenceShots(segment, shots), []int{segment.SegmentIndex})
-		}
+		// 已通过本集必备清单及显式引用校验。镜头里提及的可选道具不触发补图。
 		episodes = append(episodes, *e)
 	}
 	seen, visiting := map[string]bool{}, map[string]bool{}
@@ -186,15 +186,19 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 			return NotFound("引用的角色、道具或场景不存在")
 		}
 		extract, hasExtract := pendingExtract[id]
-		ready := false
 		if cast.ImageStatus == model.DramaMediaReady && cast.ImageResourceID != "" {
 			resource, err := repo.Resource(cast.ImageResourceID)
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			ready = err == nil && resource.Status == model.ResourceStatusReady && resource.Kind == "image"
+			// 已绑定的原图临时不可读时，不能把它当作同意重新生成。
+			if err != nil || resource.Status != model.ResourceStatusReady || resource.Kind != "image" {
+				plan.Skipped = append(plan.Skipped, DramaActionDependency{ObjectID: id, Reason: "resource_unavailable", Message: cast.Name + "引用不可用，请检查原素材"})
+			}
+			seen[id] = true
+			return nil
 		}
-		if ready || cast.ImageStatus == model.DramaMediaRunning {
+		if cast.ImageStatus == model.DramaMediaRunning {
 			seen[id] = true
 			return nil
 		}
@@ -222,7 +226,8 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 			if !ok {
 				return NotFound("角色基础图不存在")
 			}
-			if base.ImageStatus != model.DramaMediaQueued && base.ImageStatus != model.DramaMediaRunning && (base.ImageStatus != model.DramaMediaReady || base.ImageResourceID == "") {
+			if slices.ContainsFunc(plan.Skipped, func(item DramaActionDependency) bool { return item.ObjectID == base.ID }) ||
+				base.ImageStatus != model.DramaMediaQueued && base.ImageStatus != model.DramaMediaRunning && (base.ImageStatus != model.DramaMediaReady || base.ImageResourceID == "") {
 				seen[id] = true
 				plan.Skipped = append(plan.Skipped, DramaActionDependency{ObjectID: id, Reason: "base_image_unavailable", Message: "角色基础图无法进入制作"})
 				return nil
@@ -257,7 +262,7 @@ func prepareDramaReleasedScope(repo *repository.Repository, p *model.DramaProduc
 			return nil, err
 		}
 		for _, segment := range segments {
-			if !dramaPromptReady(segment) || segment.VideoStatus != "" && segment.VideoStatus != model.DramaMediaQueued {
+			if !dramaPromptReady(segment) || segment.VideoResourceID != "" || segment.VideoStatus != "" && segment.VideoStatus != model.DramaMediaQueued {
 				continue
 			}
 			if segment.VideoStatus == "" {

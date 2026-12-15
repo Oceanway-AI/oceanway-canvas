@@ -4,42 +4,120 @@ import (
 	"fmt"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // 制作页、画布和 Agent 读取同一集级动作，不从页面选择器猜执行范围。
-func dramaEpisodeNextAction(p DramaProductionView, episode DramaEpisodeRow, jobs []model.DramaJob) DramaNextAction {
+func dramaEpisodeNextAction(p DramaProductionView, episode DramaEpisodeRow, jobs []model.DramaJob, state *repository.DramaVideoWaitState) DramaNextAction {
 	a := DramaNextAction{NextEpisodeID: episode.ID, NextEpisodeNumber: episode.Number}
 	set := func(action, reason string) DramaNextAction { a.Action, a.Reason = action, reason; return a }
 	if p.Status == model.DramaStatusDraft {
 		return set(DramaNextActionStart, "开始整理原文、分集与资产清单")
 	}
 	if p.PauseReason == dramaBudgetPauseReason || p.PauseReason == "run_budget_exhausted" {
+		a.ReasonCode = "budget"
 		return set(DramaNextActionBlocked, "当前预算不足或授权不可用，已有内容已保留；原预算上限不会自动提高")
-	}
-	for _, job := range jobs {
-		if job.Kind == model.DramaJobSegmentPrompt && job.Status == model.DramaJobQueued && !episode.AssetReadiness.Ready {
-			continue // 新发现的缺项应回到资产操作，不能显示为无法操作的“制作中”。
-		}
-		if job.Status != model.DramaJobRunning && (job.Status != model.DramaJobQueued || !job.RunWhilePaused) {
-			continue
-		}
-		relevant := job.EpisodeID == episode.ID
-		for _, missing := range episode.AssetReadiness.Missing {
-			relevant = relevant || job.CastID != "" && job.CastID == missing.CastID
-		}
-		if relevant {
-			return set(DramaNextActionWait, firstNonEmpty(job.Label, "正在制作本集"))
-		}
 	}
 	if episode.Error != "" {
 		return set(DramaNextActionRetryFailed, episode.Error)
 	}
+	var waiting, running string
+	active := map[string]string{}
+	for _, job := range jobs {
+		if job.Status != model.DramaJobRunning && (job.Status != model.DramaJobQueued || !job.RunWhilePaused) {
+			continue
+		}
+		relevant := job.EpisodeID == episode.ID && (episode.AssetReadiness.Ready || job.Kind != model.DramaJobSegmentPrompt && job.Kind != model.DramaJobSegmentVideo)
+		for _, missing := range episode.AssetReadiness.Missing {
+			relevant = relevant || job.EpisodeID == "" && job.CastID != "" && job.CastID == missing.CastID
+		}
+		if relevant {
+			active[dramaJobKey(job.Kind, job.EpisodeID, job.ShotID, job.CastID)] = job.Status
+			if job.Status == model.DramaJobRunning {
+				running = firstNonEmpty(running, job.Label, "正在制作本集")
+			} else {
+				waiting = firstNonEmpty(waiting, job.Label, "本集任务")
+			}
+		}
+	}
+	if episode.AssetReadiness.Ready && state != nil {
+		// 只认当前剧情段的状态，历史作业失败不能覆盖已修复的内容。
+		for i, segment := range state.Segments {
+			video := active[dramaJobKey(model.DramaJobSegmentVideo, episode.ID, segment.ID, "")]
+			prompt := active[dramaJobKey(model.DramaJobSegmentPrompt, episode.ID, segment.ID, "")]
+			action := DramaNextActionRetryFailed
+			var reason string
+			switch {
+			case prompt == "" && segment.PromptStatus == model.DramaMediaFailed:
+				reason = "提示词生成失败"
+			case prompt == "" && (segment.PromptStatus == model.DramaPromptConflict || segment.PromptStatus == model.DramaPromptReview && !dramaPromptReady(segment)):
+				action, reason = DramaNextActionReview, "提示词待核对"
+			case video == "" && segment.VideoStatus == model.DramaMediaFailed:
+				reason = "视频生成失败"
+				if segment.VideoResourceID != "" {
+					reason = "视频处理失败"
+				}
+				blocked := 0
+				for _, next := range state.Segments[i+1:] {
+					if active[dramaJobKey(model.DramaJobSegmentVideo, episode.ID, next.ID, "")] != model.DramaJobQueued ||
+						dramaSegmentVideoDone(next) || !dramaSegmentNeedsTail(p.Settings, state.Shots, next.SegmentIndex) {
+						break
+					}
+					blocked++
+				}
+				if blocked > 0 {
+					reason += fmt.Sprintf("，后续 %d 段等待尾帧", blocked)
+				}
+			default:
+				continue
+			}
+			a.NextSegmentID, a.NextSegmentIndex = segment.ID, &segment.SegmentIndex
+			return set(action, fmt.Sprintf("第 %d 段%s", segment.SegmentIndex+1, reason))
+		}
+	}
+	manualCount := 0
+	editReason := ""
+	for _, missing := range episode.AssetReadiness.Missing {
+		var reason string
+		switch missing.Status {
+		case "locked":
+			reason = "已锁定，请解锁或选择已有素材"
+		case "description_missing":
+			reason = "缺少描述，请先补充设定"
+		case "missing", "invalid_references":
+			a.ReasonCode = "asset_edit_required"
+			return set(DramaNextActionBlocked, missing.Name+"引用不可用，请检查本集素材")
+		case "resource_unavailable":
+			reason = "引用不可用，请检查本集素材"
+		default:
+			if missing.CastID != "" && missing.Status != model.DramaMediaRunning && active[dramaJobKey(model.DramaJobCastImage, "", "", missing.CastID)] == "" {
+				a.PrepareCount++
+			}
+			continue
+		}
+		editReason = firstNonEmpty(editReason, missing.Name+reason)
+		manualCount++
+	}
+	if manualCount > 0 && a.PrepareCount == 0 {
+		a.ReasonCode = "asset_edit_required"
+		return set(DramaNextActionBlocked, editReason)
+	}
+	if running != "" {
+		return set(DramaNextActionWait, "执行中 · "+running)
+	}
+	if waiting != "" {
+		return set(DramaNextActionWait, "等待执行 · "+waiting)
+	}
 	for _, missing := range episode.AssetReadiness.Missing {
 		if missing.Kind == "preparation" {
+			a.ReasonCode = "preparation"
 			return set(DramaNextActionPrepareAssets, "继续整理本集资产清单")
 		}
 	}
 	if !episode.AssetReadiness.Ready {
+		if manualCount > 0 {
+			return set(DramaNextActionPrepareAssets, fmt.Sprintf("可补齐 %d 项素材，另有 %d 项需手动处理", a.PrepareCount, manualCount))
+		}
 		return set(DramaNextActionPrepareAssets, episode.AssetReadiness.message())
 	}
 	if episode.Stats.Segments == 0 {

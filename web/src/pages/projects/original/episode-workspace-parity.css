@@ -109,14 +109,7 @@
     & .episode-view-toolbar > .episode-export-menu {
         margin-left: auto;
     }
-    & .episode-workspace-ratio {
-        display: flex;
-        gap: 7px;
-        align-items: center;
-        white-space: nowrap;
-        font-size: 13px;
-        color: #aaa;
-    }
+
     & .production-console-account {
         margin-left: 0;
         flex: none;
@@ -418,9 +411,7 @@
             order: 3;
             flex-basis: 100%;
         }
-        & .episode-workspace-ratio {
-            display: none;
-        }
+
         & .production-console-account {
             margin-left: auto;
         }

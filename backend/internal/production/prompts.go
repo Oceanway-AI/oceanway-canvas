@@ -315,18 +315,45 @@ func sourceFormatRules(format, novelDialogueMode string) string {
 	return rules + "入选短句逐字引用，保留原说话人；旁白逐字摘自原文叙述。\n"
 }
 
+// ScriptReferenceLimits describes the two native inputs a segment can use.
+// Capacities count asset images only. Model limits include any opening image.
+type ScriptReferenceLimits struct {
+	Enabled, Continue, AcrossScenes          bool
+	ModelMax, Independent, TailMax, WithTail int
+}
+
+func (limits ScriptReferenceLimits) guide() string {
+	if !limits.Enabled {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "【每段图片容量】独立起幅的模型上限为 %d 张，最多附 %d 张素材图。", limits.ModelMax, limits.Independent)
+	if limits.Continue {
+		mode := "同场续接，换场独立起幅"
+		if limits.AcrossScenes {
+			mode = "首段后逐段续接，换场也续接"
+		}
+		fmt.Fprintf(&b, "%s。续接的模型上限为 %d 张，上一段尾帧预留 1 张，最多再附 %d 张素材图。", mode, limits.TailMax, limits.WithTail)
+	} else {
+		b.WriteString("并行出片，各段独立起幅，不留尾帧位。")
+	}
+	b.WriteString("同段重复使用同一素材只计一次，角色使用选定造型。优先安排主要人物与说话人的造型、当前场景、参与动作的关键道具，再安排配角、群众和装饰。保持镜序、对白和已登记的关联，用动作明确持物关系。超额项保留文字设定，不编造图片编号，不为凑图数增删镜头。\n")
+	return b.String()
+}
+
 type ScriptContext struct {
-	Title          string
-	Settings       Settings
-	VisualRules    string
-	WorldDirection string
-	EpisodeNumber  int
-	EpisodeTitle   string
-	Synopsis       string
-	Hook           string
-	Cliffhanger    string
-	CastSummary    string
-	PropSummary    string
+	ReferenceLimits ScriptReferenceLimits
+	Title           string
+	Settings        Settings
+	VisualRules     string
+	WorldDirection  string
+	EpisodeNumber   int
+	EpisodeTitle    string
+	Synopsis        string
+	Hook            string
+	Cliffhanger     string
+	CastSummary     string
+	PropSummary     string
 	// Segment 是剧情段切分约束，由分镜规则与视频模型单次上限共同决定。
 	Segment        SegmentLimits
 	SceneSummary   string
@@ -350,6 +377,7 @@ func ScriptPrompt(ctx ScriptContext) string {
 		b.WriteString("【作品世界锚卡】\n" + ctx.WorldDirection + "\n")
 	}
 	b.WriteString(sourceFormatRules(format, settings.NovelDialogueMode))
+	b.WriteString(ctx.ReferenceLimits.guide())
 	b.WriteString("【角色表】（引用已准备的角色及标准名称；未登记群众只写在动作描述中）\n" + firstNonEmpty(ctx.CastSummary, "无") + "\n")
 	b.WriteString("【道具表】（props 只引用已登记的关键道具。配饰、布景和未登记物件写在 action/imagePrompt 中，不新增必备资产）\n" + firstNonEmpty(ctx.PropSummary, "无") + "\n")
 	b.WriteString("【场景表】（scene 沿用场景名称或已登记别名，同一场使用同一名称。按原稿保留换场及明确的转场）\n" + firstNonEmpty(ctx.SceneSummary, "无") + "\n\n")

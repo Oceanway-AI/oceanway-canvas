@@ -106,6 +106,19 @@ func registerDramaDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 			c.Header("Cache-Control", "private, no-store")
 			return svc.GetStudioDramaCommand(c.Request.Context(), platformintegration.Session(c.Request), owner, c.Param("commandId"), c.Query("projectId"))
 		}))
+		// 只读估价也要转发浏览器真实 Origin，供 Platform 的价格预览 POST 校验。
+		r.POST("/dramas/:id/remaining-estimate", dramaRoute(svc, 4<<10, func(c *gin.Context, owner string) (any, error) {
+			c.Header("Cache-Control", "private, no-store")
+			var req struct {
+				Version string `json:"version" binding:"required"`
+			}
+			if err := bindDramaJSON(c, &req); err != nil {
+				return nil, err
+			}
+			estimate, response, err := svc.StudioDramaRemainingEstimate(c.Request.Context(), platformintegration.Session(c.Request), owner, c.Param("id"), req.Version)
+			response.AppendCookies(c.Writer.Header())
+			return estimate, err
+		}))
 		r.GET("/dramas/:id/run-budget", dramaRoute(svc, 0, func(c *gin.Context, owner string) (any, error) {
 			return svc.StudioDramaBudget(c.Request.Context(), owner, c.Param("id"))
 		}))
@@ -512,7 +525,7 @@ func registerDramaProductionReads(r *gin.RouterGroup, svc *service.Service) {
 		if err != nil {
 			return nil, service.BadAuthRequest("数量无效")
 		}
-		return svc.DramaJobs(userID, c.Param("id"), limit, c.Query("cursor"), c.Query("status"))
+		return svc.DramaJobs(userID, c.Param("id"), limit, c.Query("cursor"), c.Query("status"), c.Query("episodeId"))
 	}))
 	r.GET("/dramas/:id/jobs/:jobId", dramaRoute(svc, 0, func(c *gin.Context, userID string) (any, error) {
 		return svc.DramaJobDetail(userID, c.Param("id"), c.Param("jobId"))

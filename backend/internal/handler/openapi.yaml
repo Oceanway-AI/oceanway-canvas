@@ -951,7 +951,8 @@ paths:
           $ref: "#/components/responses/Error"
   /model-catalog/media-snapshot:
     get:
-      summary: 当前个人会话的 Studio 图片和视频编辑目录
+      summary: 当前个人会话的图片和视频编辑目录
+      description: Studio 与 Drama 使用相同的原生表单格式，各自校验产品权限和价格。Drama 的可选 drama 字段以变更表单的摘要为键，提供编辑用规格与续接信息。同版响应沿用已校验的本会话快照。
       parameters:
         - { name: base_revision, in: query, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
       responses:
@@ -2806,6 +2807,7 @@ paths:
   /auth/workspace-context:
     get:
       summary: 核验当前空间与画布归属
+      description: 个人工作区通过 completeMediaPicker 启用独立文本摘要与媒体快照。dramaPicker 为真时，影视编辑从同一份数据读取可用型号，按 pickerSession 隔离。
       parameters: []
       responses:
         "200":
@@ -5006,6 +5008,39 @@ paths:
             schema:
               type: object
               additionalProperties: true
+  /dramas/{id}/remaining-estimate:
+    post:
+      tags:
+        - drama
+      summary: 按已保存的制作设置预估待制作费用
+      description: >-
+        使用作品摘要的 remainingEstimate.version 和浏览器来源向 Platform 只读询价。
+        仅计算已知缺项，排除已完成和在途工作。不会修改预算、创建任务或预占费用。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "409":
+          description: 制作清单版本已变化，请刷新作品摘要
+        default:
+          $ref: "#/components/responses/Error"
+      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS
   /dramas/{id}/episodes:
     post:
       tags:

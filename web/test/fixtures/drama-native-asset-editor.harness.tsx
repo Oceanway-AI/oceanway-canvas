@@ -79,11 +79,19 @@ test("segment reference card locates its native source, switches one look and di
         expect(saved).toEqual([{ referenceCastIds: ["red"], expectedRevision: 4, expectedSegmentId: "s" }]);
         expect(renderToStaticMarkup(<DramaSourceLines map={map} selected={new Set()} />)).not.toContain("<path");
         expect(renderToStaticMarkup(<DramaSourceLines map={map} selected={new Set([source.id])} />)).toContain("<path");
-        expect(renderToStaticMarkup(<TakeReferenceImages segment={segment} />)).toContain("原任务未记录可追溯");
+        expect(renderToStaticMarkup(<TakeReferenceImages segment={segment} />)).toContain("参考图记录不完整");
         const take = { version: 1, referenceImages: [{ resourceId: "archived", label: "原参考图" }] } as import("@/services/api/drama").DramaTake;
         const archived = renderToStaticMarkup(<TakeReferenceImages segment={segment} take={take} />);
         expect(archived).toContain("原参考图");
         expect(archived).toContain("本段参考已更新");
+        const unordered = renderToStaticMarkup(
+            <TakeReferenceImages
+                segment={{ ...segment, request: { ...segment.request, references: [{ ...segment.request.references[0]!, sent: true, resourceId: "archived" }], firstFrameResourceId: "tail" } }}
+                take={{ ...take, referenceImageOrderUnknown: true, referenceImages: [...take.referenceImages!, { resourceId: "tail", label: "参考图" }] }}
+            />,
+        );
+        expect(unordered).toContain("无法核对原图顺序");
+        expect(unordered).not.toContain("本段参考已更新");
         expect(renderToStaticMarkup(<TakeReferenceImages segment={segment} take={{ ...take, referenceImages: [] }} />)).toContain("此版未使用参考图");
         expect(network).toBe(0);
     } finally {

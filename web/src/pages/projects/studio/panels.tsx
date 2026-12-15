@@ -1,6 +1,7 @@
 import { useDramaApp } from "./feedback-center";
 import { DramaNativeAssetEditor } from "./native-asset-editor";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Checkbox, Input, InputNumber, Select, Switch } from "antd";
 import { BookCopy, Clapperboard, Film, Inbox, Lock, RefreshCw, Search, ScrollText, UserRound, UsersRound, Cpu, Play, Plus, Link2, Trash2 } from "lucide-react";
@@ -51,6 +52,8 @@ import { DramaSoundField, WorldNotesField } from "../drama-shared";
 import { StoryboardRules } from "../storyboard-rules";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { uploadResourceFile } from "@/services/api/resources";
+import { useDramaLiveJobs } from "@/components/drama/live-content";
+import { imagePhase } from "./asset-image";
 import { AssetWorkspaceDetail, AssetWorkspaceGrid } from "./asset-workspace";
 import { CastAppearanceComposer, type CastMetadataRequest, type CastMetadataSection } from "./cast-appearance-composer";
 import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
@@ -68,7 +71,7 @@ import type { DramaSettingsSnapshot } from "@/services/api/drama-settings-preset
 // ===== 设定 =====
 
 const CAST_KINDS: DramaCastKind[] = ["character", "prop", "scene"];
-type CastFilter = "all" | "failed" | "busy" | "locked";
+type CastFilter = "all" | "failed" | "queued" | "running" | "locked";
 export type CastRatios = { character: string };
 
 export function CastPanel({
@@ -78,6 +81,7 @@ export function CastPanel({
     ratios,
     focusId,
     assetsPending,
+    releaseLabel,
     releasing,
     onFocus,
     onOpenAffected,
@@ -95,6 +99,7 @@ export function CastPanel({
     ratios: CastRatios;
     focusId: string;
     assetsPending: boolean;
+    releaseLabel?: string;
     releasing: boolean;
     onFocus: (id: string) => void;
     onOpenAffected?: (item: DramaCastImpact["items"][number]) => void;
@@ -121,6 +126,15 @@ export function CastPanel({
     const [editorActions, setEditorActions] = useState<CastEditorActions>();
     const [metadataRequest, setMetadataRequest] = useState<CastMetadataRequest>();
     const [batchSelection, setBatchSelection] = useState<DramaCast[]>();
+    const jobs = useDramaLiveJobs(projectId);
+    const imageJobs = useMemo(() => {
+        const byCast = new Map<string, (typeof jobs)[number]>();
+        for (const job of jobs) {
+            if (job.kind === "cast_image" && job.castId && !byCast.has(job.castId)) byCast.set(job.castId, job);
+        }
+        return byCast;
+    }, [jobs]);
+    const phaseOf = (row: DramaCast) => imagePhase(row, imageJobs.get(row.id));
     const groups = useMemo(() => groupDramaCasts(cast), [cast]);
     const groupsByMember = useMemo(() => indexDramaCastGroups(groups), [groups]);
     const focused = cast.find((item) => item.id === focusId);
@@ -130,15 +144,17 @@ export function CastPanel({
     }, [focusId, activeKind]);
     const bases = groups.map((group) => group.primary);
     const categories = castCategories(kind, bases);
-    const failed = cast.filter((item) => item.imageStatus === "failed").length;
+    const failed = cast.filter((item) => phaseOf(item) === "failed").length;
     const ofKind = bases.filter((item) => item.kind === kind && (category === undefined || (item.category || "") === category));
     const group = (item: DramaCast) => groupsByMember.get(item.id)?.members || [item];
-    const matchesStatus = (item: DramaCast, state: CastFilter) => (state === "failed" ? item.imageStatus === "failed" : state === "busy" ? mediaBusy(item.imageStatus) : state === "locked" ? item.locked : true);
+    const matchesStatus = (item: DramaCast, state: CastFilter) => state === "all" || (state === "locked" ? item.locked : phaseOf(item) === state);
+    const countGroups = (state: CastFilter) => ofKind.filter((item) => group(item).some((row) => matchesStatus(row, state))).length;
     const filters: Array<[CastFilter, string, number]> = [
         ["all", "全部", ofKind.length],
-        ["failed", "失败", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "failed"))).length],
-        ["busy", "生成中", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "busy"))).length],
-        ["locked", "已锁定", ofKind.filter((item) => group(item).some((row) => matchesStatus(row, "locked"))).length],
+        ["failed", "失败", countGroups("failed")],
+        ["queued", "等待中", countGroups("queued")],
+        ["running", "生成中", countGroups("running")],
+        ["locked", "已锁定", countGroups("locked")],
     ];
     const query = search.trim().toLocaleLowerCase();
     const list = ofKind.filter((item) => group(item).some((row) => matchesStatus(row, filter)) && (!query || group(item).some((row) => [row.name, row.lookName, ...parseList(row.aliasesJson)].some((value) => value?.toLocaleLowerCase().includes(query)))));
@@ -213,6 +229,7 @@ export function CastPanel({
             {focused && focusedGroup ? (
                 <AssetWorkspaceDetail
                     key={focusedGroup.id}
+                    imageJobs={imageJobs}
                     projectId={projectId}
                     cast={focused}
                     group={focusedGroup}
@@ -280,9 +297,9 @@ export function CastPanel({
                             <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
                                 新增{CAST_KIND_LABEL[kind]}
                             </Button>
-                            {assetsPending && cast.some((item) => item.imageStatus === "" || item.imageStatus === "draft") ? (
+                            {assetsPending ? (
                                 <Button type="primary" icon={<Play className="size-4" />} loading={releasing} onClick={onReleaseAssets}>
-                                    生成全部参考图
+                                    {releaseLabel || "补齐全剧必备素材"}
                                 </Button>
                             ) : null}
                         </div>
@@ -321,7 +338,7 @@ export function CastPanel({
                     </div>
                     <div className="drama-asset-library-scroll thin-scrollbar">
                         {list.length ? (
-                            <AssetWorkspaceGrid groups={list.map((item) => groupsByMember.get(item.id)!)} showLooks={showLooks} onSelect={select} />
+                            <AssetWorkspaceGrid imageJobs={imageJobs} groups={list.map((item) => groupsByMember.get(item.id)!)} showLooks={showLooks} onSelect={select} />
                         ) : (
                             <div className="drama-empty">
                                 <UserRound className="size-7" />
@@ -355,7 +372,8 @@ export function CastPanel({
                     character={creatingLook}
                     onClose={() => setCreatingLook(undefined)}
                     onCreated={(look) => {
-                        setCreatingLook(undefined);
+                        // 路由会同步检查未保存内容，先卸载已保存的造型表单。
+                        flushSync(() => setCreatingLook(undefined));
                         onChanged();
                         onFocus(look.id);
                     }}
@@ -480,7 +498,8 @@ export function CastEditor({
         const operation = request
             .then((value) => {
                 if (currentEditKey.current !== savedKey) throw new Error("编辑内容已变化，本次未提交生成，当前修改仍保留");
-                adoptFields(value);
+                // 切换资产前提交服务端版本，避免离开检查再次拦截同一次保存。
+                flushSync(() => adoptFields(value));
                 void localDraft.clear().catch(() => {});
                 return value;
             })
@@ -685,8 +704,8 @@ export function CastEditor({
                         </div>
                         {isLook ? <p className="drama-editor-note">所属角色：{parent?.name || cast.name}</p> : null}
                         <Button onClick={() => void nativeTransition(() => setNativeEditorOpen(true))}>编辑资产资料与素材</Button>
-                        <details className="drama-asset-advanced">
-                            <summary>当前资产高级设置{imageDirty || voiceInstructions !== baseline.voiceInstructions ? " · 有修改" : ""}</summary>
+                        <section className="drama-asset-advanced">
+                            <h4>当前资产高级设置{imageDirty || voiceInstructions !== baseline.voiceInstructions ? " · 有修改" : ""}</h4>
                             <div className="drama-asset-advanced-fields">
                                 {isLook ? (
                                     parent?.category && <p className="drama-editor-note">创作分类 · {parent.category}（随角色）</p>
@@ -734,7 +753,7 @@ export function CastEditor({
                                 ) : null}
                                 {isCharacter ? <CastLooks projectId={projectId} productionRevision={productionRevision} character={cast} looks={looks} restyle={restyle} onChanged={onChanged} /> : null}
                             </div>
-                        </details>
+                        </section>
                         {isLook ? (
                             <Button
                                 danger
@@ -920,7 +939,7 @@ export const SettingsPanel = memo(function SettingsPanel({
     useEffect(() => {
         contentRef.current?.scrollTo({ top: 0 });
     }, [section]);
-    const catalog = useDramaModelCatalog().data;
+    const catalog = useDramaModelCatalog(true, "video").data;
     const videoOptions = catalog?.options.video;
     const videoOptionFor = useCallback(
         (choice?: DramaModelChoice) => {
@@ -1189,7 +1208,7 @@ export const SettingsPanel = memo(function SettingsPanel({
                                         options={[0, 1, 2, 3, 4, 5].map((value) => ({ value, label: value === 0 ? "关闭自动重试" : `最多重试 ${value} 次${value === 3 ? "（推荐）" : ""}` }))}
                                         onChange={(mediaRetries) => setSettings({ mediaRetries })}
                                     />
-                                    <p className="drama-cfg-note">明确失败后依次等待 5、15、30 秒再试，之后每次等待 30 秒；始终使用原预算。次数用尽后进入任务面板的“需处理”，可修正原因后继续。</p>
+                                    <p className="drama-cfg-note">明确失败后依次等待 5、15、30 秒再试，之后每次等待 30 秒；始终使用原预算。次数用尽后进入顶部“需处理”，可修正原因后继续。</p>
                                     <p className="drama-cfg-note">超时但结果未明时继续查询原任务；已有结果只恢复保存，不重复生成。额度不足、参数或权限错误需要先处理。保存不会重试历史失败任务。</p>
                                 </section>
                                 <section className="drama-cfg-card" data-settings-section="execution">

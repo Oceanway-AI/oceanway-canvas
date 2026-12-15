@@ -1016,11 +1016,8 @@ export function FinalView({
                 )}
             </div>
             {editor.sources.length > 0 && (
-                <details className="cut-original">
-                    <summary>
-                        <ChevronRight />
-                        分镜合成与剪映导出
-                    </summary>
+                <section className="cut-original">
+                    <h4>按原分镜顺序合成与剪映导出</h4>
                     <div className="cut-original-body">
                         <p>
                             使用本集分镜顺序。{missing > 0 && `跳过 ${missing} 段未就绪视频。`}
@@ -1049,7 +1046,7 @@ export function FinalView({
                         </div>
                         {draftOpen && <JianyingDraftPanel projectId={projectId} episodeId={episode.id} episodeLabel={`第 ${episode.number} 集`} onClose={() => setDraftOpen(false)} />}
                     </div>
-                </details>
+                </section>
             )}
         </section>
     );

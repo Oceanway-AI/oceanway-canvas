@@ -3,7 +3,7 @@ import { STUDIO_STORAGE_NAME } from "@/lib/studio-identity";
 import { captureUserSession, assertCurrentUserSession } from "@/lib/user-scope";
 import { dramaEditDraftKey } from "@/lib/drama/edit-draft-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { createDrama, saveDramaDraft, prepareDramaCreationInput, getDramaCommand, getDrama, type CreateDramaInput } from "@/services/api/drama";
+import { createDrama, saveDramaDraft, prepareDramaCreationInput, getDramaCommand, getDrama, type CreateDramaInput, type DramaCommandReceipt } from "@/services/api/drama";
 import { ApiError } from "@/services/api/request";
 
 const records = localforage.createInstance({ name: STUDIO_STORAGE_NAME, storeName: "drama_creation_commands" });
@@ -27,6 +27,9 @@ export function makeDramaCreationCommand(draftId: string, workspaceId: string, i
 }
 function operation(record: DramaCreationCommand) {
     return record.input.start ? "production.start" : record.draftId ? "draft.save" : "draft.create";
+}
+function assertOriginalReceipt(receipt: DramaCommandReceipt, record: DramaCreationCommand) {
+    if (receipt.commandId !== record.input.commandId || receipt.operation !== operation(record) || receipt.workspaceId !== record.workspaceId || (record.draftId && receipt.projectId !== record.draftId)) throw new Error("提交结果暂时无法确认");
 }
 export function isRejectedDramaCreationCommand(reason: unknown, record: DramaCreationCommand) {
     return reason instanceof ApiError && reason.details?.admitted === false && reason.details.commandState === "rejected" && reason.details.commandId === record.input.commandId && reason.details.operation === operation(record);
@@ -68,11 +71,12 @@ export async function recoverDramaCreationCommand(key: string, session: Session,
     const receipt = await getDramaCommand(record.input.commandId!, record.draftId || undefined, signal);
     signal?.throwIfAborted();
     assertScope(session, record.workspaceId);
-    if (receipt.commandId !== record.input.commandId || receipt.operation !== operation(record) || receipt.workspaceId !== record.workspaceId) throw new Error("提交结果暂时无法确认");
+    assertOriginalReceipt(receipt, record);
     if ((receipt.state === "accepted" || receipt.state === "applied") && receipt.projectId) {
         const summary = await getDrama(receipt.projectId, signal);
         signal?.throwIfAborted();
         assertScope(session, record.workspaceId);
+        if (summary.project.id !== receipt.projectId) throw new Error("提交结果与作品不匹配");
         await clearCommand(key, session, record);
         return { receipt, summary };
     }
@@ -122,8 +126,10 @@ export async function observeDramaCreationCommand(key: string, session: Session,
     return null;
 }
 export async function forgetRejectedDramaCreationCommand(key: string, session: Session, record: DramaCreationCommand) {
+    assertScope(session, record.workspaceId);
     const receipt = await getDramaCommand(record.input.commandId!, record.draftId || undefined);
     assertScope(session, record.workspaceId);
+    assertOriginalReceipt(receipt, record);
     if (receipt.state !== "rejected") throw new Error("请先确认上次提交的结果，暂时不能清除记录");
     await clearCommand(key, session, record);
 }

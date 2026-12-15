@@ -1,7 +1,8 @@
+import { dramaIsWorking } from "@/lib/drama/use-drama-cast";
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { dramaKeys, useDramaQueryScope } from "@/lib/drama/drama-query-keys";
-import { getDramaLiveContent, type DramaLiveJob, type DramaSummary } from "@/services/api/drama";
+import { getDramaLiveContent, type DramaJob, type DramaLiveJob, type DramaSummary } from "@/services/api/drama";
 import "./live-content.css";
 
 const names: Record<string, string> = { characters: "角色", scenes: "场景", props: "道具", shots: "分镜", episodes: "分集", logline: "故事概要", tone: "故事基调", worldAnchor: "世界设定", visualRules: "画面规则" };
@@ -12,9 +13,25 @@ export function liveJobMessage({ job, items, text, readError }: DramaLiveJob) {
     if (job.status === "canceled") return "任务已取消，已保存内容保留";
     if (job.status === "queued") return job.wait || "已加入队列，等待执行";
     if (job.status === "succeeded") return "生成完成，正在同步正式内容";
+    if (job.preparingTail && job.taskStage) return job.taskStage;
     if (items.length) return `已接收 ${items.length} 项内容，继续生成中`;
     if (text) return `已接收 ${text.length} 字，继续生成中`;
     return job.providerStage || "请求已受理，等待模型返回内容";
+}
+
+const noJobs: DramaJob[] = [];
+const readJobStates = (data: Awaited<ReturnType<typeof getDramaLiveContent>>) => data.jobs.map((entry) => entry.job);
+
+// 只订阅同一作品已有的预览缓存。请求、轮询及完成后的失效刷新由 DramaLiveContent 统一执行。
+export function useDramaLiveJobs(projectId: string) {
+    useDramaQueryScope();
+    const query = useQuery({
+        queryKey: dramaKeys.resource(projectId, "live-content"),
+        queryFn: ({ signal }) => getDramaLiveContent(projectId, signal),
+        select: readJobStates,
+        enabled: false,
+    });
+    return query.isError ? noJobs : (query.data ?? noJobs);
 }
 
 /** Shared read-only preview. It never writes provisional data into assets or canvas nodes. */
@@ -25,7 +42,7 @@ export function DramaLiveContent({ summary, view, episodeId }: { summary: DramaS
     const query = useQuery({
         queryKey: dramaKeys.resource(projectId, "live-content"),
         queryFn: ({ signal }) => getDramaLiveContent(projectId, signal),
-        refetchInterval: summary.jobCounts.running || summary.jobCounts.queued ? 2000 : 20000,
+        refetchInterval: dramaIsWorking(summary) ? 2000 : 20000,
         retry: false,
     });
     const previous = useRef<{ key: string; jobs: string[] } | undefined>(undefined);

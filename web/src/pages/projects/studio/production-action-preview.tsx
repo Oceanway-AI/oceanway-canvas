@@ -7,24 +7,11 @@ import { useDramaApp } from "./feedback-center";
 export type DramaProductionPreview = DramaActionPreviewInput;
 
 // 用户已经点击了明确的生成动作；报价、版本和预算沿原命令校验，不再要求第二次确认。
-export function ProductionActionPreview({
-    projectId,
-    input,
-    onClose,
-    onSubmitted,
-}: {
-    projectId: string;
-    input: DramaProductionPreview;
-    episodeNames?: Map<string, string>;
-    assetEpisodeId?: string;
-    onAssetScopeChange?: (all: boolean) => void;
-    onClose: () => void;
-    onSubmitted: () => void;
-}) {
+export function ProductionActionPreview({ projectId, input, onClose, onSubmitted }: { projectId: string; input: DramaProductionPreview; onClose: () => void; onSubmitted?: () => void }) {
     const { message } = useDramaApp();
     const action = useDramaActionPreview(projectId, `production:${input.operation}`, input, () => {
         message.success("制作请求已受理，可在执行队列查看进展");
-        onSubmitted();
+        onSubmitted?.();
         onClose();
     });
     const attempted = useRef("");

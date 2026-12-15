@@ -1121,36 +1121,18 @@
     height: 100%;
     object-fit: cover;
 }
-.emptyPreview {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px;
-    color: #71717a;
-    text-align: center;
-    font-size: 12px;
-}
-.assetThumbnail .emptyPreview {
-    padding: 0;
-}
-.assetThumbnail .emptyPreview svg {
-    width: 21px;
-    height: 21px;
-}
-.assetThumbnail .emptyPreview span,
-.treeCard .emptyPreview span {
-    display: none;
-}
+.assetThumbnail .emptyPreview,
 .treeCard .emptyPreview {
-    padding: 0;
+    --oceanway-loader-size: 1.25rem;
 }
+.assetThumbnail .emptyPreview svg,
 .treeCard .emptyPreview svg {
     width: 20px;
     height: 20px;
+}
+.assetThumbnail .emptyPreview span:last-child,
+.treeCard .emptyPreview span:last-child {
+    display: none;
 }
 .mediaPreview {
     position: relative;

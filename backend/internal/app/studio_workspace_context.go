@@ -15,6 +15,7 @@ import (
 )
 
 type StudioWorkspaceEntry struct {
+	DramaPicker          bool   `json:"dramaPicker,omitempty"`
 	CompleteMediaPicker  bool   `json:"completeMediaPicker,omitempty"`
 	UserID               string `json:"userId"`
 	WorkspaceID          string `json:"workspaceId"`
@@ -108,6 +109,7 @@ func (s *Service) StudioWorkspaceContext(ctx context.Context, session platformcl
 	}
 	entry := &StudioWorkspaceEntry{UserID: user.ID, WorkspaceID: w.ID, WorkspaceKind: w.Kind, WorkspaceName: w.Name, MembershipGeneration: w.MembershipGeneration, Supported: w.Kind == "personal", workspace: w}
 	entry.CompleteMediaPicker = entry.Supported
+	entry.DramaPicker = entry.Supported && s.studioGateway(ctx).Product() == "drama"
 	if user.PlatformSessionID != "" {
 		sum := sha256.Sum256([]byte(s.studioGateway(ctx).Product() + ":picker:" + user.PlatformSessionID))
 		entry.PickerSession = hex.EncodeToString(sum[:])

@@ -1,49 +1,13 @@
-import { AlertCircle, Box, Check, Image as ImageIcon, Lock, MapPinned, Shirt, UserRound } from "lucide-react";
+import { Shirt } from "lucide-react";
 import type { DramaCast, DramaCastKind, DramaSettings } from "@/services/api/drama";
 import { dramaChoiceKey } from "@/lib/drama/model-choice";
 import type { DramaCastGroup } from "@/lib/drama/cast-groups";
-import { CAST_KIND_LABEL, MediaThumb, mediaBusy } from "../drama-shared";
+import { CAST_KIND_LABEL } from "../drama-shared";
+import { AssetImage, type ImageJobs } from "./asset-image";
 import { CastVoicePreview } from "./cast-voice";
 import "./asset-workspace.css";
 
-const icons = { character: UserRound, scene: MapPinned, prop: Box };
-function AssetStatus({ cast }: { cast: DramaCast }) {
-    const Icon = cast.imageStatus === "failed" ? AlertCircle : cast.locked ? Lock : cast.imageResourceId ? Check : ImageIcon;
-    return (
-        <span className={`drama-asset-state is-${cast.imageStatus || "draft"}`}>
-            <Icon aria-hidden className="size-3" />
-            {mediaBusy(cast.imageStatus) ? "生成中" : cast.imageStatus === "failed" ? "生成失败" : cast.locked ? "已锁定" : cast.imageResourceId ? "已生成" : "待生成"}
-        </span>
-    );
-}
-
-function AssetImage({ cast, resourceId = cast.imageResourceId, alt }: { cast: DramaCast; resourceId?: string; alt?: string }) {
-    const Icon = icons[cast.kind];
-    return resourceId ? (
-        <MediaThumb
-            resourceId={resourceId}
-            alt={alt || cast.lookName || cast.name}
-            loading={
-                <span className="drama-asset-image-empty" role="status">
-                    正在读取图片
-                </span>
-            }
-            failed={
-                <span className="drama-asset-image-empty">
-                    <AlertCircle className="size-5" />
-                    图片读取失败
-                </span>
-            }
-        />
-    ) : (
-        <span className="drama-asset-image-empty">
-            <Icon className="size-8" aria-hidden />
-            <span>{mediaBusy(cast.imageStatus) ? "生成中" : cast.imageStatus === "failed" ? "生成失败" : "待生成"}</span>
-        </span>
-    );
-}
-
-export function AssetWorkspaceGrid({ groups, showLooks, onSelect }: { groups: DramaCastGroup[]; showLooks: boolean; onSelect: (id: string) => void }) {
+export function AssetWorkspaceGrid({ groups, imageJobs, showLooks, onSelect }: { groups: DramaCastGroup[]; imageJobs: ImageJobs; showLooks: boolean; onSelect: (id: string) => void }) {
     return (
         <div className="asset-library-grid" aria-label="作品资产">
             {groups.map(({ primary: item, members }) => {
@@ -52,8 +16,7 @@ export function AssetWorkspaceGrid({ groups, showLooks, onSelect }: { groups: Dr
                     <article className="production-asset-card" key={item.id} data-asset-group={item.id}>
                         <button type="button" className="asset-open" aria-label={`编辑${item.name}`} onClick={() => onSelect(item.id)}>
                             <span className="asset-thumb">
-                                <AssetImage cast={item} />
-                                {item.imageResourceId || item.locked ? <AssetStatus cast={item} /> : null}
+                                <AssetImage cast={item} job={imageJobs.get(item.id)} badge />
                             </span>
                             <span className="asset-copy">
                                 <h3>{item.name}</h3>
@@ -77,7 +40,7 @@ export function AssetWorkspaceGrid({ groups, showLooks, onSelect }: { groups: Dr
                                 {looks.map((look) => (
                                     <button key={look.id} type="button" aria-label={`切换到${look.lookName || look.name}`} onClick={() => onSelect(look.id)}>
                                         <span>
-                                            <AssetImage cast={look} />
+                                            <AssetImage cast={look} job={imageJobs.get(look.id)} />
                                         </span>
                                         <small>{look.lookName || look.name}</small>
                                     </button>

@@ -410,8 +410,8 @@
     border-block: 1px solid var(--drama-line);
     padding-block: var(--space-3);
 }
-.drama-asset-advanced > summary {
-    cursor: pointer;
+.drama-asset-advanced > h4 {
+    margin: 0;
     font-size: var(--fs-ui);
     font-weight: 600;
 }
@@ -548,8 +548,8 @@
     flex-shrink: 0;
     border-top: 1px solid var(--drama-line);
 }
-.drama-console-advanced > summary {
-    cursor: pointer;
+.drama-console-advanced > h4 {
+    margin: 0;
     padding: var(--space-3) var(--space-2);
     font-size: var(--fs-tiny);
     color: var(--drama-muted);
@@ -568,6 +568,7 @@
     height: auto !important;
 }
 .drama-segment-console .drama-console-generation {
+    container: drama-generation / inline-size;
     position: static;
     margin-top: 0;
     background: transparent;
@@ -961,10 +962,6 @@
 .drama-settings-impact-episode {
     padding-block: var(--space-2);
 }
-.drama-settings-impact-episode > button {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
 .drama-settings-impact ul {
     list-style: disc;
     padding-left: var(--space-4);
@@ -1346,6 +1343,40 @@
     flex-shrink: 0;
     overflow-x: auto;
 }
+.drama-console-reference-count {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: none;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--drama-panel);
+    box-shadow: inset 0 0 0 1px var(--drama-line-strong);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+}
+.drama-console-reference-count:hover {
+    background: var(--drama-sunken);
+}
+.drama-console-reference-count small {
+    display: block;
+    color: var(--drama-muted);
+}
+.drama-console-reference-thumb small {
+    position: absolute;
+    inset: auto 0 0;
+    padding-block: 1px;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    background: var(--drama-sunken);
+    color: var(--text-primary);
+    font-size: var(--fs-label);
+    pointer-events: none;
+}
 .drama-console-reference-thumb {
     display: block;
     width: 48px;
@@ -1520,9 +1551,9 @@
     height: 28px;
 }
 .drama-segment-console .is-console-toolbar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     background: transparent;
     padding: 0;
@@ -1533,12 +1564,26 @@
     gap: 8px;
     min-width: 0;
 }
-.drama-segment-console .is-console-toolbar .drama-sdx-model {
+.drama-segment-console .is-console-toolbar .drama-sdx-toolbar-row > :has(> .drama-sdx-model) {
     flex: 0 1 190px;
     max-width: 190px;
 }
 .is-console-toolbar .drama-sdx-toolbar-row:nth-child(2) {
-    flex-shrink: 0;
+    justify-self: end;
+}
+.is-console-toolbar > :not(.drama-sdx-toolbar-row) {
+    grid-column: 1 / -1;
+    order: -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+@container drama-generation (max-width: 540px) {
+    .drama-segment-console .is-console-toolbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .drama-segment-console .is-console-toolbar .drama-sdx-toolbar-row:first-child {
+        flex-wrap: wrap;
+    }
 }
 .is-console-toolbar .drama-console-ratio-duplicate,
 .is-console-toolbar .drama-console-copy,
@@ -1554,6 +1599,14 @@
     padding: 0;
     height: 36px;
     font-size: 13px;
+}
+.is-console-toolbar .drama-console-quote {
+    display: block;
+    max-width: min(100%, 15em);
+    line-height: 36px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .is-console-toolbar .drama-console-generate {
     height: 36px;
@@ -1588,9 +1641,6 @@
     .drama-console-prompt-body.is-script-open {
         grid-template-columns: minmax(0, 1fr) minmax(180px, 45%);
     }
-    .drama-segment-console .is-console-toolbar {
-        flex-wrap: wrap;
-    }
 }
 @container drama-studio (max-width: 960px) {
     .drama-console-prompt-body {
@@ -1612,9 +1662,6 @@
     }
     .drama-console-editor-head > div {
         gap: 12px;
-    }
-    .drama-segment-console .is-console-toolbar {
-        flex-wrap: wrap;
     }
     .drama-segment-console .drama-sdx-body[data-preview-expanded="true"] .drama-sdx-side,
     .drama-segment-console .drama-sdx-body[data-prompt-expanded="true"] .drama-sdx-main {

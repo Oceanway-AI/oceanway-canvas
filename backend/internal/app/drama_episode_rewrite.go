@@ -99,6 +99,9 @@ func (s *Service) RewriteDramaEpisode(userID, projectID, episodeID string, req R
 	if err != nil {
 		return DramaEpisodeDetail{}, err
 	}
+	if err := requireDramaEpisodeAssets(s.repo, project.ID, episode.ID); err != nil {
+		return DramaEpisodeDetail{}, err
+	}
 	steps, err := s.prepareDramaRewriteSteps(userID, req, projectID)
 	if err != nil {
 		return DramaEpisodeDetail{}, err
@@ -135,6 +138,9 @@ func queueDramaEpisodeRewriteTransaction(repo *repository.Repository, episode *m
 		return nil, err
 	}
 	episode = current
+	if err := requireDramaEpisodeAssets(repo, episode.ProjectID, episode.ID); err != nil {
+		return nil, err
+	}
 	steps.runWhilePaused = status == model.DramaStatusWaiting || status == model.DramaStatusCompleted
 	if err := prepareEpisodeRewriteQueue(repo, episode, steps.runWhilePaused); err != nil {
 		return nil, err

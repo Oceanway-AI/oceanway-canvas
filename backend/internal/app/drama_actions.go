@@ -435,7 +435,9 @@ func saveDramaFinalTransaction(repo *repository.Repository, userID, projectID, e
 	if err != nil {
 		return model.DramaEpisode{}, err
 	}
-	if p.Status == model.DramaStatusWaiting && p.PauseReason == dramaLocalEditPauseReason && p.PlanDone {
+	// Automatic production also waits for an explicit save at the editing stage.
+	// No further scheduler tick is guaranteed once the last final has been saved.
+	if p.Status == model.DramaStatusWaiting && (p.PauseReason == "" || p.PauseReason == dramaLocalEditPauseReason) && p.PlanDone {
 		episodes, err := repo.DramaEpisodes(projectID)
 		if err != nil {
 			return model.DramaEpisode{}, err
@@ -1368,7 +1370,7 @@ func queueDramaSegmentWorkTransaction(repo *repository.Repository, row *model.Dr
 	if status == model.DramaStatusDraft {
 		return nil, BadAuthRequest("请先开始制作")
 	}
-	if kind == model.DramaJobSegmentVideo {
+	if kind == model.DramaJobSegmentVideo || kind == model.DramaJobSegmentPrompt {
 		if err := requireDramaEpisodeAssets(repo, row.ProjectID, episode.ID); err != nil {
 			return nil, err
 		}

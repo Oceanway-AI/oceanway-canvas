@@ -1,3 +1,4 @@
+import { useChangingPriceKey, useDramaPriceScope } from "./studio/price-query";
 import { DramaContentSkeleton, DramaCreateSkeleton } from "@/components/drama/drama-loading";
 import { useDramaApp, DramaFeedbackProvider } from "./studio/feedback-center";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { DEFAULT_DRAMA_STYLE_ID, findDramaStyle } from "@/lib/drama/drama-styles
 import { decodeNovelText } from "@/lib/canvas/canvas-document";
 import { analyzeNovel, EPISODE_GROUP_CHARS, EPISODE_SOURCE_CHARS, sourceChars, titleFromFileName, type NovelAnalysis } from "@/lib/drama/novel-parse";
 import { defaultChapterSelection, groupChapterEpisodes } from "@/lib/drama/chapter-selection";
+import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
 import { useRecommendedDramaSettingsPreset } from "@/lib/drama/platform-preset";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { ApiError } from "@/services/api/request";
@@ -48,7 +50,7 @@ import {
     type DramaSoundMode,
 } from "@/services/api/drama";
 
-import { EpisodeGroupField, formatCount, formatCredits, NovelDialogueField, SOURCE_FORMAT_LABEL, VIDEO_CONTINUITY_LABEL } from "./drama-shared";
+import { EpisodeGroupField, formatCount, NovelDialogueField, SOURCE_FORMAT_LABEL, VIDEO_CONTINUITY_LABEL } from "./drama-shared";
 import { AssetSchemePicker, SchemeGlyph, defaultAssetSettings, useAssetSchemes } from "./asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "./drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "./step-settings";
@@ -142,6 +144,8 @@ function DramaCreateContent() {
     const currentHandoff = !handoffSession.signal.aborted && handoffSession.userId === userId && handoffWorkspace === workspaceId ? handoff : null;
     const recommendation = useRecommendedDramaSettingsPreset(!draftId);
     useDramaModelCatalog();
+    // Read the default image specifications alongside the creation preset.
+    useAssetSchemes();
     const file = useQuery({ queryKey: ["drama-create-file", handoffId], queryFn: () => readDramaSourceFile(handoff!.file!), enabled: !draftId && Boolean(currentHandoff?.file), staleTime: Infinity, gcTime: 0, retry: false });
     const handedSource = currentHandoff?.file ? file.data : currentHandoff?.prefill;
     const importing = !draftId && Boolean(currentHandoff?.file || currentHandoff?.prefill?.text);
@@ -259,6 +263,7 @@ function DramaCreateForm({
     const [recoveryAttempt, setRecoveryAttempt] = useState(0);
     const recoveryRunning = useRef(false);
     const [commandReadAttempt, setCommandReadAttempt] = useState(0);
+    const unresolvedDraftStart = useRef(false);
     const submittingCommand = useRef<DramaCreationCommand | null>(null);
     const submittedFormSnapshot = useRef<string | null>(null);
     const commandMounted = useRef(true);
@@ -292,14 +297,26 @@ function DramaCreateForm({
                                 receipt.projectId === draftId &&
                                 receipt.product &&
                                 receipt.operation === "production.start" &&
-                                receipt.workspaceId === (workspaceContext?.workspaceId || "") &&
-                                receipt.state === "rejected"
+                                receipt.workspaceId === (workspaceContext?.workspaceId || "")
                             ) {
+                                unresolvedDraftStart.current = receipt.state !== "rejected";
+                                if (receipt.state === "accepted" || receipt.state === "applied") {
+                                    void leaveCreation(`/projects/${encodeURIComponent(draftId)}`);
+                                    return;
+                                }
+                                if (receipt.state === "admitting") {
+                                    setCommandError("原开工请求正在确认，请稍后检查");
+                                    return;
+                                }
                                 record = await readDramaCreationCommand(commandKey, creationSession, workspaceContext?.workspaceId || "");
                                 if (active && currentCommandScope() && !record && !submittingCommand.current && startCommand.current === stableCommandId) startCommand.current = createClientUUID();
                             }
                         } catch {
                             // An unavailable original receipt never authorizes replacing its stable command.
+                        }
+                        if (active && unresolvedDraftStart.current) {
+                            setCommandError("暂未确认原开工请求，请稍后检查");
+                            return;
                         }
                     }
                     if (active) {
@@ -373,7 +390,7 @@ function DramaCreateForm({
     const [textThinking, setTextThinking] = useState<DramaTextThinking>(initial.textThinking ?? {});
     const [videoResolution, setVideoResolution] = useState<string | undefined>(initial.videoResolution);
     const [models, setModels] = useState<Partial<DramaModels>>(initial.models ?? {});
-    const [budgetCredits, setBudgetCredits] = useState<number | null>(draft ? draft.budgetMicrocredits / 1_000_000 : initialCommand ? initialCommand.input.budgetMicrocredits / 1_000_000 : null);
+    const [manualBudget, setManualBudget] = useState<number | null>(draft ? draft.budgetMicrocredits / 1_000_000 : initialCommand ? initialCommand.input.budgetMicrocredits / 1_000_000 : null);
     const assetCatalog = useAssetSchemes();
     const [assetDraft, setAssetDraft] = useState<DramaAssetSettings | undefined>(initial.assets);
     const assets = assetDraft || defaultAssetSettings(assetCatalog.data);
@@ -412,7 +429,7 @@ function DramaCreateForm({
         textThinking,
         videoResolution,
         models,
-        budgetCredits,
+        budgetCredits: manualBudget,
         assetDraft,
         chapterMode,
         groupSize,
@@ -465,7 +482,7 @@ function DramaCreateForm({
             setTextThinking(value.textThinking);
             setVideoResolution(value.videoResolution);
             setModels(value.models);
-            setBudgetCredits(value.budgetCredits);
+            setManualBudget(value.budgetCredits);
             setAssetDraft(value.assetDraft);
             setChapterMode(value.chapterMode);
             setGroupSize(value.groupSize);
@@ -484,10 +501,10 @@ function DramaCreateForm({
         window.addEventListener("beforeunload", guard);
         return () => window.removeEventListener("beforeunload", guard);
     }, [locallyChanged]);
-    const leaveCreation = async () => {
+    const leaveCreation = async (target = "/projects") => {
         try {
             if (locallyChanged) await localForm.preserve();
-            navigate("/projects");
+            if (currentCommandScope()) navigate(target);
         } catch (reason) {
             message.error(reason instanceof Error ? reason.message : "本机保存失败，请先保存草稿");
         }
@@ -557,36 +574,44 @@ function DramaCreateForm({
         chaptersPerEpisode,
         ...(assets ? { assets } : {}),
     };
+    const estimateScope = useDramaPriceScope();
+    const estimateKey = JSON.stringify([
+        catalogQuery.data?.catalogRevision,
+        selectedIndexes.length,
+        selectedWords,
+        episodeMode,
+        chaptersPerEpisode,
+        episodeSeconds,
+        aspectRatio,
+        soundMode,
+        storyboard,
+        assets?.resolution,
+        assets?.propResolution,
+        assets?.sceneResolution,
+        assets?.characterRatio,
+        effectiveVideoResolution,
+        resolvedModels,
+    ]);
+    const awaitingAssetDefaults = !assetDraft && assetCatalog.isPending;
+    const estimateReady = Boolean(analysis && resolvedModels && !missingCapabilities.length && selectedIndexes.length && localForm.ready && !awaitingAssetDefaults);
+    const editingPrice = useChangingPriceKey(estimateReady ? estimateKey : null);
     const estimateQuery = useQuery({
-        queryKey: [
-            "drama-estimate",
-            userId,
-            workspaceContext?.workspaceId,
-            workspaceContext?.membershipGeneration,
-            workspaceContext?.pickerSession,
-            selectedIndexes.length,
-            selectedWords,
-            episodeMode,
-            chaptersPerEpisode,
-            episodeSeconds,
-            aspectRatio,
-            videoContinuity,
-            soundMode,
-            JSON.stringify(storyboard),
-            [assets?.resolution, assets?.propResolution, assets?.sceneResolution, assets?.characterRatio].join("|"),
-            effectiveVideoResolution || "",
-            JSON.stringify(resolvedModels || {}),
-        ],
+        queryKey: ["drama-estimate", estimateScope, estimateKey],
         queryFn: ({ signal }) => estimateDrama({ chapterCount: selectedIndexes.length, wordCount: selectedWords, settings, episodeMode }, signal),
-        enabled: Boolean(analysis && resolvedModels && selectedIndexes.length && localForm.ready),
+        enabled: estimateReady && !editingPrice,
+        retry: false,
+        placeholderData: (previous, query) => (query?.queryKey[1] === estimateScope && estimateReady ? previous : undefined),
         staleTime: 30_000,
     });
-    const estimate = estimateQuery.data;
-    useEffect(() => {
-        if (!estimate?.priced || budgetCredits !== null || !Number.isSafeInteger(estimate.maxMicrocredits) || estimate.maxMicrocredits <= 0) return;
-        const suggestedBudget = Math.ceil(estimate.maxMicrocredits / 1_000_000);
-        if (Number.isSafeInteger(suggestedBudget * 1_000_000)) setBudgetCredits(suggestedBudget);
-    }, [estimate, budgetCredits]);
+    const estimate = estimateReady && !estimateQuery.isError ? estimateQuery.data : undefined;
+    const updatingEstimate = awaitingAssetDefaults || editingPrice || estimateQuery.isFetching || estimateQuery.isPlaceholderData;
+    const suggestedBudget = estimate?.priced && !estimateQuery.isError && !updatingEstimate && Number.isSafeInteger(estimate.maxMicrocredits) && estimate.maxMicrocredits > 0 ? Math.ceil(estimate.maxMicrocredits / 1_000_000) : null;
+    const budgetCredits = manualBudget ?? (suggestedBudget && Number.isSafeInteger(suggestedBudget * 1_000_000) ? suggestedBudget : null);
+    const estimateBreakdown = estimate?.breakdown;
+    const costHint =
+        estimate && estimateBreakdown
+            ? `文字约 ${estimate.textCalls} 次，${estimateBreakdown.text} 积分 · 参考图约 ${estimate.images} 张，${estimateBreakdown.images} 积分 · 视频约 ${estimate.videos} 段${estimate.sampleVideoSeconds ? ` × ${estimate.sampleVideoSeconds} 秒` : ""}，${estimateBreakdown.videos} 积分。区间含返工余量，执行前按实际请求报价。`
+            : estimate?.note;
 
     const handedRef = useRef(false);
     // 画布分镜带过来的原画布：作品创建后关联过去，成为它的精修画布。
@@ -674,11 +699,22 @@ function DramaCreateForm({
             } else message.error(dramaFeedback(error, "创建失败，请稍后重试"));
         },
     });
+    const draftSummary = useQuery({ ...dramaSummaryQuery(draftId || ""), enabled: false, retry: false });
     const tooLong = longSelected > 0 || Boolean(oversizedGroup);
     // 保存原文与选择不依赖模型目录或后续视频规格；执行时再检查所需能力。
     const canSaveDraft = Boolean(
-        analysis && selectedIndexes.length && name.trim() && !tooLong && !create.isPending && commandReady && localForm.ready && !pendingCommand && (!platformIdentity || commandOperations?.includes(draftId ? "draft.save" : "draft.create")),
+        analysis &&
+        selectedIndexes.length &&
+        name.trim() &&
+        !tooLong &&
+        !create.isPending &&
+        !draftSummary.isFetching &&
+        commandReady &&
+        localForm.ready &&
+        !pendingCommand &&
+        (!platformIdentity || commandOperations?.includes(draftId ? "draft.save" : "draft.create")),
     );
+    const generationUnavailable = platformIdentity && !runBudgetEnabled && !pendingCommand?.input.start;
     const canStart =
         canSaveDraft &&
         resolvedModels &&
@@ -692,12 +728,8 @@ function DramaCreateForm({
         recoveryRunning.current = true;
         setRecovering(true);
         setCommandError("");
-        const resolveOriginal = async () => {
-            const result = await observeDramaCreationCommand(commandKey, creationSession, pendingCommand, { signal: controller.signal });
-            if (result || recoveryAttempt === 0 || !active || !currentCommandScope()) return result;
-            return { summary: await submitDramaCreationCommand(commandKey, creationSession, pendingCommand), receipt: undefined };
-        };
-        void resolveOriginal()
+        // 无回执不能证明请求未被接纳。自动恢复和“检查提交结果”都只回读原命令。
+        void observeDramaCreationCommand(commandKey, creationSession, pendingCommand, { signal: controller.signal })
             .then(async (result) => {
                 if (!active || !currentCommandScope()) return;
                 if (result?.summary) {
@@ -714,21 +746,10 @@ function DramaCreateForm({
                     setPendingCommand(null);
                     const failure = result.receipt.result as { error?: string; message?: string; reason?: string } | undefined;
                     setCommandError(dramaFeedback(new ApiError(failure?.message || failure?.error || "未能提交，请检查设置后重试", { reason: failure?.reason }), "未能提交，请检查设置后重试"));
-                } else setCommandError("暂未确认提交结果，请稍后检查");
+                } else setCommandError("暂未确认提交结果，已保留原提交，请稍后检查");
             })
-            .catch(async (reason) => {
-                if (!active || !currentCommandScope()) return;
-                if (isRejectedDramaCreationCommand(reason, pendingCommand)) {
-                    const saved = await readDramaCreationCommand(commandKey, creationSession, pendingCommand.workspaceId).catch(() => pendingCommand);
-                    if (!active || !currentCommandScope()) return;
-                    if (!saved) {
-                        if (pendingCommand.input.start) startCommand.current = createClientUUID();
-                        setPendingCommand(null);
-                        setCommandError(dramaFeedback(reason, "未能提交，请检查设置后重试"));
-                        return;
-                    }
-                }
-                setCommandError("暂未确认提交结果，请稍后检查");
+            .catch(() => {
+                if (active && currentCommandScope()) setCommandError("暂时无法读取提交结果，已保留原提交，请稍后检查");
             })
             .finally(() => {
                 if (active && currentCommandScope()) {
@@ -759,6 +780,7 @@ function DramaCreateForm({
             </p>
         ) : null;
     const productionRoute = PRODUCTION_ROUTES.find((route) => route.media === mediaMode);
+    const startLabel = generationUnavailable ? "模型生成未开启" : (productionRoute?.start ?? (mediaMode === "manual" ? "准备作品与资产清单" : "开始全自动制作"));
     const reservedCount = analysis ? analysis.chapters.length - selectedIndexes.length : 0;
     // 超长章节的提示按选择拆开：选中的必须拆开才能开工，没选中的只提醒加入制作前要拆。
     const issues = useMemo(() => {
@@ -785,6 +807,25 @@ function DramaCreateForm({
     const [configPanel, setConfigPanel] = useState<ConfigPanel | null>(null);
     const [panelSections, setPanelSections] = useState<Record<ConfigPanel, number>>({ route: 0, style: 0, references: 0, models: 0 });
     const panelIndex = configPanel ? panelSections[configPanel] : 0;
+    const [choosingEpisode, setChoosingEpisode] = useState(false);
+    const openDraftEpisode = (id: string) => {
+        if (draftId && id) void leaveCreation(`/projects/${encodeURIComponent(draftId)}/e/${encodeURIComponent(id)}?tab=board&layout=table`);
+    };
+    const openDraftStoryboard = async () => {
+        if (!draftId || draftSummary.isFetching) return;
+        const { data, isError } = await draftSummary.refetch();
+        if (!currentCommandScope()) return;
+        if (isError || !data || data.project.id !== draftId) {
+            message.error("无法读取已保存的分集，请稍后再试");
+            return;
+        }
+        if (data.episodes.length === 1) return openDraftEpisode(data.episodes[0].id);
+        if (data.episodes.length > 1) return setChoosingEpisode(true);
+        if (data.production.planDone) return leaveCreation(`/projects/${encodeURIComponent(draftId)}?view=studio`);
+        message.info("草稿尚未分集，请先选择按章分集并保存草稿");
+        setPanelSections((current) => ({ ...current, route: 0 }));
+        setConfigPanel("route");
+    };
     const advancedButton = (panel: ConfigPanel) => (
         <Tooltip title={`${CONFIG_PANELS[panel]}高级配置`}>
             <Button type="text" shape="circle" aria-label={`${CONFIG_PANELS[panel]}高级配置`} icon={<SlidersHorizontal className="size-4" />} onClick={() => setConfigPanel(panel)} />
@@ -827,9 +868,11 @@ function DramaCreateForm({
                         <Button icon={<BookOpenText size={15} />} onClick={() => setSourceOpen(true)}>
                             查看原文
                         </Button>
-                        <Button type="text" onClick={() => void leaveCreation()}>
-                            换素材
-                        </Button>
+                        {platformIdentity && draftId ? (
+                            <Button loading={draftSummary.isFetching} disabled={!commandReady || create.isPending || recovering || Boolean(pendingCommand)} onClick={() => void openDraftStoryboard()}>
+                                打开已保存的分镜表
+                            </Button>
+                        ) : null}
                     </div>
                 </header>
                 <div className="drama-create-notices">
@@ -900,7 +943,7 @@ function DramaCreateForm({
                                     </span>
                                     <span className="drama-route-copy">
                                         <strong>{route.title}</strong>
-                                        <small>{["资产 → 分镜与提示词 → 视频", "按相同顺序自动制作全剧"][index]}</small>
+                                        <small>{route.media === "manual" ? "资产 → 分镜与提示词 → 视频" : "仅自动制作本次选中的内容"}</small>
                                     </span>
                                     {route === productionRoute && <Check size={15} className="drama-route-check" />}
                                 </button>
@@ -1008,20 +1051,28 @@ function DramaCreateForm({
                             <span aria-hidden="true">·</span>
                             <span>{estimate ? formatCount(estimate.shots) : "—"} 镜头</span>
                             <span aria-hidden="true">·</span>
-                            <span>
-                                预计 <strong>{estimateQuery.isFetching ? "计算中…" : estimate?.priced ? `${formatCredits(estimate.minMicrocredits)}–${formatCredits(estimate.maxMicrocredits)}` : "—"}</strong> 积分
-                            </span>
+                            <Tooltip title={costHint}>
+                                <span aria-live="polite" aria-busy={updatingEstimate} tabIndex={0}>
+                                    {reservedCount ? "已选章节预估" : "整剧预估"} <strong>{estimate?.priced ? `${Math.floor(estimate.minMicrocredits / 1_000_000)}–${Math.ceil(estimate.maxMicrocredits / 1_000_000)}` : "—"}</strong> 积分
+                                    {catalogQuery.isError ? (
+                                        <Tooltip title={catalogQuery.error.message}>
+                                            <button type="button" onClick={() => void catalogQuery.refetch()}>
+                                                模型目录读取失败，重新读取
+                                            </button>
+                                        </Tooltip>
+                                    ) : catalogQuery.isPending ? (
+                                        "（读取模型中）"
+                                    ) : (
+                                        updatingEstimate && (estimate?.priced ? "（上次估价，更新中）" : "（估算中）")
+                                    )}
+                                </span>
+                            </Tooltip>
                         </div>
                         <label className="drama-create-budget">
-                            <span>预算上限</span>
-                            <InputNumber size="large" min={0} precision={0} value={budgetCredits} onChange={(value) => setBudgetCredits(value ?? 0)} suffix="积分" aria-label="预算上限" />
+                            <span title={manualBudget === null ? "按所选章节估算，手动填写后保留原值" : "已保留填写或保存的整剧预算，实际费用按请求结算"}>{manualBudget === null ? "建议上限" : "整剧预算上限"}</span>
+                            <InputNumber size="large" min={0} precision={0} value={budgetCredits} onChange={(value) => setManualBudget(value ?? 0)} suffix="积分" aria-label="预算上限" />
                         </label>
-                        {platformIdentity && !runBudgetEnabled ? (
-                            <p className="drama-cfg-note" role="alert">
-                                当前环境可保存草稿并手工编辑首镜头
-                            </p>
-                        ) : null}
-                        {estimate && !estimate.priced && estimate.note ? (
+                        {!updatingEstimate && estimate && !estimate.priced && estimate.note ? (
                             <p role="alert" className="drama-cfg-note">
                                 {estimate.note}
                             </p>
@@ -1033,16 +1084,16 @@ function DramaCreateForm({
                         ) : null}
                         {!selectedIndexes.length ? <div className="text-[var(--fs-tiny)] text-[var(--status-error)]">请至少选择 1 章</div> : null}
                         <Button
-                            type="primary"
+                            type={generationUnavailable ? "default" : "primary"}
                             size="large"
                             block
-                            icon={<Play className="size-4" />}
+                            icon={!generationUnavailable && <Play className="size-4" />}
                             disabled={pendingCommand?.input.start ? create.isPending || recovering : !canStart}
                             loading={(create.isPending && create.variables === true) || (recovering && pendingCommand?.input.start)}
                             onClick={() => (pendingCommand ? checkOriginalCommand() : create.mutate(true))}
                         >
-                            {pendingCommand?.input.start && !create.isPending && !recovering ? "检查提交结果" : (productionRoute?.start ?? (mediaMode === "manual" ? "准备作品与资产清单" : "开始全自动制作"))}
-                            {!pendingCommand && reservedCount && selectedIndexes.length ? `（${formatCount(selectedIndexes.length)} 章）` : ""}
+                            {pendingCommand?.input.start && !create.isPending ? (recovering ? "正在检查提交结果" : "检查提交结果") : startLabel}
+                            {!generationUnavailable && !pendingCommand && reservedCount && selectedIndexes.length ? `（${formatCount(selectedIndexes.length)} 章）` : ""}
                         </Button>
                         <Button
                             size="large"
@@ -1051,17 +1102,25 @@ function DramaCreateForm({
                             loading={(create.isPending && create.variables === false) || (recovering && Boolean(pendingCommand && !pendingCommand.input.start))}
                             onClick={() => (pendingCommand ? checkOriginalCommand() : create.mutate(false))}
                         >
-                            {pendingCommand && !pendingCommand.input.start && !create.isPending && !recovering ? "检查提交结果" : "保存为草稿"}
+                            {pendingCommand && !pendingCommand.input.start && !create.isPending ? (recovering ? "正在检查提交结果" : "检查提交结果") : "保存为草稿"}
                         </Button>
-                        {platformIdentity && draftId ? (
-                            <Button block disabled={create.isPending || recovering || Boolean(pendingCommand)} onClick={() => navigate(`/projects/${encodeURIComponent(draftId)}?manual=1`)}>
-                                打开已保存的分镜工作台
-                            </Button>
-                        ) : null}
                     </footer>
                 </div>
             </div>
 
+            {choosingEpisode && (
+                <AppModal open onCancel={() => setChoosingEpisode(false)} title="选择分集查看分镜表" footer={null} centered>
+                    <div className="thin-scrollbar grid max-h-[60vh] gap-2 overflow-y-auto">
+                        {draftSummary.data?.episodes.map((episode) => (
+                            <Button key={episode.id} block onClick={() => openDraftEpisode(episode.id)}>
+                                <span className="truncate">
+                                    第 {episode.number} 集{episode.title ? ` · ${episode.title}` : ""}
+                                </span>
+                            </Button>
+                        ))}
+                    </div>
+                </AppModal>
+            )}
             <AppModal open={sourceOpen} onCancel={() => setSourceOpen(false)} title="原文与章节" footer={null} centered width={1040} rootClassName="drama-source-modal">
                 <div className="drama-root drama-source-window">
                     <aside className="drama-source-chapters">

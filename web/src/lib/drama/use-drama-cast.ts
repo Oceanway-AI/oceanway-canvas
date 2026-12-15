@@ -7,8 +7,8 @@ const EMPTY_CAST: DramaCast[] = [];
 
 export function dramaIsWorking(summary?: DramaSummary) {
     if (!summary) return false;
-    const activeJobs = (summary.jobCounts.running || 0) + (summary.jobCounts.queued || 0);
-    return (summary.jobCounts.running || 0) > 0 || (summary.production.status === "running" && (activeJobs > 0 || summary.production.nextAction?.action !== "edit_final"));
+    const { running = 0, queued = 0, held = 0, dependency = 0 } = summary.jobCounts;
+    return running > 0 || queued > held + dependency;
 }
 
 export function useDramaCast(projectId: string, summary?: DramaSummary) {

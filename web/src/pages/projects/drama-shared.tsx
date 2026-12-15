@@ -161,7 +161,12 @@ export function SourceFormatPicker({ value, onChange, disabled, row }: { value: 
 export type EpisodeTone = "done" | "active" | "review" | "error" | "idle" | "ready";
 
 export function episodeTone(episode: DramaEpisodeRow): EpisodeTone {
-    if (episode.error || episode.stats.failed > 0) return "error";
+    const action = episode.nextAction?.action;
+    if (action === "review") return "review";
+    if (action === "wait") return "active";
+    if (action === "complete") return "done";
+    if (action === "edit_final") return "ready";
+    if (action === "retry_failed" || (!action && (episode.error || episode.stats.failed > 0))) return "error";
     if (["prepare_assets", "storyboards", "release_media"].includes(episode.nextAction?.action)) return "ready";
     if (episode.nextAction?.action === "blocked") return "error";
     if (episode.stage === "done" && !episode.finalStale) return "done";
@@ -170,8 +175,8 @@ export function episodeTone(episode: DramaEpisodeRow): EpisodeTone {
 }
 
 export function episodeStatusText(episode: DramaEpisodeRow) {
-    if (episode.error) return "需要处理";
     if (episode.nextAction?.reason) return episode.nextAction.reason;
+    if (episode.error) return "需要处理";
     if (episode.awaitingMedia) return `剧本就绪 · ${episode.shotCount} 镜 · 待生成画面`;
     if (episode.stage === "done" && episode.finalStale) return "已修改 · 待重新合成";
     const { stats } = episode;

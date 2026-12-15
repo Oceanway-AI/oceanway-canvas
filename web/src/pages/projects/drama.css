@@ -627,25 +627,24 @@
 /* 风格库：分类 + 搜索 + 封面卡 */
 .drama-styles {
     display: grid;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
 }
 .drama-styles-head {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
+    align-items: center;
+    gap: var(--space-3);
+    flex-wrap: wrap;
 }
 .drama-styles-head h2 {
-    font-size: var(--fs-section);
+    margin: 0;
+    font-size: var(--fs-ui);
     font-weight: 600;
 }
 .drama-styles-head p {
-    margin-top: 4px;
-    font-size: var(--fs-tiny);
+    margin: 0 auto 0 0;
+    font-size: var(--fs-label);
     color: var(--drama-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 .drama-styles-head p b {
     color: var(--foreground);
@@ -657,9 +656,8 @@
 }
 .drama-styles-tabs {
     display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    gap: var(--space-2);
+    flex-wrap: wrap;
 }
 .drama-styles-tab {
     display: inline-flex;
@@ -697,12 +695,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     grid-auto-rows: max-content;
-    gap: 8px;
-    max-height: 268px;
-    overflow-y: auto;
-    padding: 4px 4px 4px 4px;
-    margin: -4px;
-    overscroll-behavior: contain;
+    gap: var(--space-2);
 }
 .drama-style {
     position: relative;
@@ -726,11 +719,10 @@
     width: 100%;
     text-align: left;
 }
-/* 详情入口：悬停或键盘聚焦时显示，触屏设备常显 */
 .drama-style-info {
     position: absolute;
     right: 5px;
-    bottom: 34px;
+    top: 5px;
     display: grid;
     place-items: center;
     width: 22px;
@@ -738,22 +730,13 @@
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
-    opacity: 0;
-    transition:
-        opacity 0.15s,
-        background 0.15s;
+    transition: background-color var(--motion-state) var(--motion-ease-out);
 }
-.drama-style:hover .drama-style-info,
-.drama-style-info:focus-visible {
-    opacity: 1;
+.drama-style[data-active] .drama-style-info {
+    top: 30px;
 }
 .drama-style-info:hover {
     background: rgba(0, 0, 0, 0.78);
-}
-@media (hover: none) {
-    .drama-style-info {
-        opacity: 1;
-    }
 }
 .drama-styles-detail-link {
     margin-left: 8px;
@@ -776,14 +759,13 @@
     position: relative;
     min-height: 0;
 }
-.drama-style-detail-glyph {
+.drama-style-detail-cover > img,
+.drama-style-swatch > img {
     position: absolute;
-    inset: 30% 0 auto;
-    text-align: center;
-    font-size: 72px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.24);
-    mix-blend-mode: overlay;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 .drama-style-detail-palette {
     position: absolute;
@@ -965,17 +947,7 @@
     color: var(--background);
     box-shadow: var(--shadow-sm);
 }
-.drama-style-glyph {
-    position: absolute;
-    inset: 12% 0 auto;
-    text-align: center;
-    font-size: 32px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: rgba(255, 255, 255, 0.22);
-    mix-blend-mode: overlay;
-    pointer-events: none;
-}
+
 @media (max-width: 1280px) {
     .drama-styles-search {
         width: 180px;
@@ -3901,7 +3873,7 @@
     color: var(--foreground);
 }
 /* 窄屏统计横向滚动，不截断；展开按钮贴右侧常驻。 */
-@media (max-width: 720px) {
+@media (max-width: 1100px) {
     .drama-queue-bar {
         gap: 12px;
         padding-left: 12px;
@@ -8039,10 +8011,6 @@
     align-items: center;
     gap: var(--space-1);
     color: var(--text-secondary);
-    font-size: var(--fs-label);
-}
-.drama-reference-tile small {
-    color: var(--status-warning);
     font-size: var(--fs-label);
 }
 .drama-reference-settings summary {

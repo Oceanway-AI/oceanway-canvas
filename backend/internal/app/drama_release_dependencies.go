@@ -12,6 +12,10 @@ func (s *Service) scopedDramaCastExtractPending(projectID, castID string) (bool,
 	if err != nil {
 		return false, err
 	}
+	return dramaCastExtractPending(jobs, castID)
+}
+
+func dramaCastExtractPending(jobs []model.DramaJob, castID string) (bool, error) {
 	for _, job := range jobs {
 		if job.Kind != model.DramaJobCastExtract {
 			continue
@@ -43,24 +47,33 @@ func (r *dramaRun) queuedCastWaits(queued []model.DramaJob, waits map[string]str
 		if err != nil {
 			return err
 		}
+		var base *model.DramaCast
 		if cast.ParentID != "" {
-			base, err := r.s.repo.DramaCast(r.production.ProjectID, cast.ParentID)
+			base, err = r.s.repo.DramaCast(r.production.ProjectID, cast.ParentID)
 			if err != nil {
 				return err
-			}
-			if !base.Locked && (base.ImageStatus == model.DramaMediaQueued || base.ImageStatus == model.DramaMediaRunning) {
-				waits[job.ID] = "等待角色基础参考图生成"
 			}
 		}
+		var pending bool
 		if !dramaCastHasImageBrief(*cast) {
-			pending, err := r.s.scopedDramaCastExtractPending(r.production.ProjectID, cast.ID)
+			pending, err = r.s.scopedDramaCastExtractPending(r.production.ProjectID, cast.ID)
 			if err != nil {
 				return err
 			}
-			if pending {
-				waits[job.ID] = "等待本集新增设定的外貌描述补全"
-			}
+		}
+		if wait := dramaCastWaitReason(base, pending); wait != "" {
+			waits[job.ID] = wait
 		}
 	}
 	return nil
+}
+
+func dramaCastWaitReason(base *model.DramaCast, pending bool) string {
+	if pending {
+		return "等待本集新增设定的外貌描述补全"
+	}
+	if base != nil && !base.Locked && (base.ImageStatus == model.DramaMediaQueued || base.ImageStatus == model.DramaMediaRunning) {
+		return "等待角色基础参考图生成"
+	}
+	return ""
 }

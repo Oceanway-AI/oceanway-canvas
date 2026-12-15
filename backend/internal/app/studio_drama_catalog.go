@@ -54,15 +54,21 @@ func (s *Service) StudioCommerceModels(ctx context.Context, session platformclie
 }
 
 type studioDramaCatalogEntry struct {
-	user, host, revision string
-	catalog              DramaModelCatalog
-	videos               map[string]dramaVideoProfile
+	scope                       studioCatalogScope
+	revision                    string
+	textRevision, mediaRevision string
+	prices                      *dramaEstimatePrices
+	freshUntil                  time.Time
+	catalog                     DramaModelCatalog
+	videos                      map[string]dramaVideoProfile
 }
 
 type studioDramaCatalogCache struct {
 	sync.Mutex
-	entries [8]studioDramaCatalogEntry
-	next    int
+
+	entries     [8]studioDramaCatalogEntry
+	lastPreview map[dramaQuoteTarget]dramaLastQuote
+	next        int
 }
 
 // The unfiltered summary revision is scoped by Platform to actor, product,
@@ -79,12 +85,16 @@ func (s *Service) StudioDramaModels(ctx context.Context, session platformclient.
 	if revision == "" || page.Data.State != "summary" || page.Data.Version != platformclient.ModelCatalogVersion {
 		return DramaModelCatalog{}, nil, page.Response, NewAppError(502, "平台模型目录版本无效")
 	}
+	scope := s.dramaEstimateScope(ctx, session, user)
 	cache := &s.studioDramaCatalog
 	cache.Lock()
-	for _, entry := range cache.entries {
-		if entry.revision == revision && entry.user == user && entry.host == session.Host {
+	for i := range cache.entries {
+		entry := &cache.entries[i]
+		if entry.revision == revision && entry.scope == scope {
+			entry.freshUntil = time.Now().Add(dramaEstimateTTL)
+			cached := *entry
 			cache.Unlock()
-			return entry.catalog, entry.videos, page.Response, nil
+			return cached.catalog, cached.videos, page.Response, nil
 		}
 	}
 	cache.Unlock()
@@ -93,8 +103,9 @@ func (s *Service) StudioDramaModels(ctx context.Context, session platformclient.
 	if err != nil {
 		return DramaModelCatalog{}, nil, page.Response, err
 	}
-	result := DramaModelCatalog{Options: map[string][]DramaModelOption{}, Unavailable: map[string][]DramaModelUnavailable{}}
+	result := DramaModelCatalog{CatalogRevision: revision, Options: map[string][]DramaModelOption{}, Unavailable: map[string][]DramaModelUnavailable{}}
 	videos := map[string]dramaVideoProfile{}
+	prices := newDramaEstimatePrices()
 	for _, kind := range dramaCapabilities {
 		result.Options[kind] = []DramaModelOption{}
 		result.Unavailable[kind] = []DramaModelUnavailable{}
@@ -105,6 +116,10 @@ func (s *Service) StudioDramaModels(ctx context.Context, session platformclient.
 				continue
 			}
 			choice := DramaModelChoice{ChannelID: channel.ID, ModelKey: row.ModelKey, Label: row.DisplayName}
+			var item platformclient.Model
+			if json.Unmarshal(row.Platform, &item) == nil && item.ModelName == row.ModelKey && item.ModelType == row.Capability {
+				prices.addModel(item)
+			}
 			o := DramaModelOption{Choice: choice, Capability: row.Capability, Label: row.DisplayName, PriceLabel: row.PriceLabel}
 			reason := row.UnavailableReason
 			if !row.Available && reason == "" {
@@ -114,32 +129,15 @@ func (s *Service) StudioDramaModels(ctx context.Context, session platformclient.
 			var caps ModelCapabilityConfig
 			if json.Unmarshal(raw, &caps) != nil {
 				reason = "平台模型参数无效"
-			} else if row.Capability == "video" {
-				media := studioDramaMediaModel{Caps: caps}
-				var item platformclient.Model
-				if json.Unmarshal(row.Platform, &item) == nil && item.ModelName == row.ModelKey && item.ModelType == "video" {
+			} else if reason == "" {
+				media := studioDramaMediaModel{Caps: caps, Defaults: row.DefaultOptions}
+				if item.ModelName == row.ModelKey && item.ModelType == "video" {
 					media.Variants = studioDramaManagedVariants(item)
 				}
-				p, err := studioDramaVideoProfile(media, row.ModelKey)
-				if err != nil {
-					reason = err.Error()
-				} else {
-					o.VideoDuration = &p.video.Duration
-					o.VideoRatios, o.MaxVideoSeconds, o.TailFrameChain = p.ratios(), p.maxSeconds(), p.supportsTailFrame()
-					o.VideoResolutions, o.DefaultVideoResolution = dramaVideoResolutionsFor(p.video)
-					o.GenerateAudio, o.MinReferenceImages, o.MaxAudios = &p.GenerateAudio, p.MinImages, p.MaxAudios
-					if reason == "" {
-						videos[row.ModelKey] = p
-					}
-				}
-			} else if row.Capability == "image" && caps.Image != nil {
-				if spec, err := CapabilitySpecFromModelCapabilityConfig(&caps, "image"); err == nil {
-					o.ImageResolutions, o.DefaultImageResolution = dramaImageTiersFor(spec), dramaDefaultImageTier(spec, row.DefaultOptions)
-					for _, ratio := range dramaAssetRatios {
-						if dramaImageRequestForSpec(spec, row.DefaultOptions, ratio, "").Issue == "" {
-							o.ImageRatios = append(o.ImageRatios, ratio)
-						}
-					}
+				var profile dramaVideoProfile
+				profile, reason = studioDramaOptionMedia(&o, media)
+				if row.Capability == "video" && reason == "" {
+					videos[row.ModelKey] = profile
 				}
 			}
 			if reason != "" {
@@ -153,22 +151,36 @@ func (s *Service) StudioDramaModels(ctx context.Context, session platformclient.
 		}
 	}
 	cache.Lock()
-	cache.entries[cache.next] = studioDramaCatalogEntry{user: user, host: session.Host, revision: revision, catalog: result, videos: videos}
+	for i := range cache.entries {
+		if cache.entries[i].scope == scope {
+			cache.entries[i] = studioDramaCatalogEntry{}
+		}
+	}
+	cache.entries[cache.next] = studioDramaCatalogEntry{scope: scope, revision: revision, catalog: result, videos: videos, prices: prices, freshUntil: time.Now().Add(dramaEstimateTTL)}
 	cache.next = (cache.next + 1) % len(cache.entries)
 	cache.Unlock()
 	return result, videos, page.Response, nil
 }
 
 func (s *Service) StudioDramaEstimate(ctx context.Context, session platformclient.SessionContext, user string, req DramaEstimateRequest) (DramaEstimate, *platformclient.Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	_, videos, response, err := s.StudioDramaModels(ctx, session, user)
+	req.Settings.EpisodeMode = firstNonEmpty(req.Settings.EpisodeMode, req.EpisodeMode)
+	settings := req.Settings.normalized()
+	samples := []dramaSample{{kind: "video", choice: settings.Models.Video}}
+	for _, step := range []string{DramaStepBible, DramaStepScript, DramaStepPrompt, DramaStepPlan} {
+		if step != DramaStepPlan || settings.EpisodeMode != DramaEpisodeModeChapter {
+			samples = append(samples, dramaSample{kind: "text", choice: settings.Models.textFor(step)})
+		}
+	}
+	for _, kind := range []string{"character", "prop", "scene"} {
+		samples = append(samples, dramaSample{kind: kind, choice: settings.Models.imageFor(kind)})
+	}
+	entry, response, err := s.dramaEstimateCatalog(ctx, session, user, samples)
 	if err != nil {
 		return DramaEstimate{}, response, err
 	}
-	req.Settings.EpisodeMode = firstNonEmpty(req.Settings.EpisodeMode, req.EpisodeMode)
-	settings := req.Settings.normalized()
-	profile, ok := videos[settings.Models.Video.ModelKey]
+	profile, ok := entry.videos[settings.Models.Video.ModelKey]
 	if !ok || settings.Models.Video.ChannelID != StudioPlatformChannelID {
 		return DramaEstimate{}, response, BadAuthRequest("请选择当前平台目录内的视频模型")
 	}
@@ -176,5 +188,5 @@ func (s *Service) StudioDramaEstimate(ctx context.Context, session platformclien
 	if err != nil {
 		return estimate, response, err
 	}
-	return s.studioPriceDramaEstimate(ctx, session, user, req, settings, profile, estimate, response)
+	return s.studioPriceDramaEstimate(ctx, session, user, req, settings, profile, estimate, response, entry.prices)
 }

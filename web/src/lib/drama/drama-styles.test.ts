@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
-import { DEFAULT_DRAMA_STYLE_ID, DRAMA_STYLE_CATEGORIES, DRAMA_STYLES, filterDramaStyles, findDramaStyle } from "./drama-styles";
+import { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, DRAMA_STYLE_CATEGORIES, DRAMA_STYLE_FORMS, DRAMA_STYLE_THEMES, DRAMA_STYLES, filterDramaStyles, findDramaStyle } from "./drama-styles";
+
+test("all presets and free combinations have a bundled visual sample shared with the form selector", () => {
+    const samples = new Set<string>();
+    for (const form of DRAMA_STYLE_FORMS) {
+        for (const theme of DRAMA_STYLE_THEMES) {
+            const sample = findDramaStyle(composeDramaStyleId(form.id, theme.id))!.cover;
+            assert.equal(sample, form.cover);
+            samples.add(sample);
+        }
+    }
+    assert.equal(samples.size, DRAMA_STYLE_FORMS.length);
+    for (const style of DRAMA_STYLES) samples.add(style.cover);
+    for (const sample of samples) {
+        assert.match(sample, /\/short-drama-styles\/[\w-]+\.jpg$/);
+        assert.ok(existsSync(new URL("../../../public" + sample.slice(sample.lastIndexOf("/short-drama-styles/")), import.meta.url)), sample);
+    }
+});
 
 test("style ids are unique and the default exists", () => {
     assert.equal(new Set(DRAMA_STYLES.map((style) => style.id)).size, DRAMA_STYLES.length);

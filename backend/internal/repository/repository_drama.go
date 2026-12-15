@@ -643,7 +643,7 @@ func (r *Repository) DramaVideoWaitStates(projectID string, episodeIDs []string)
 		states[episodes[index].ID] = &DramaVideoWaitState{Episode: &episodes[index]}
 	}
 	var segments []model.DramaSegment
-	if err := r.db.Select("id", "episode_id", "segment_index", "prompt_status", "video_prompt", "video_prompt_override", "video_status", "video_resource_id", "tail_frame_resource_id", "reference_cast_ids_json", "reference_images_json").
+	if err := r.db.Select("id", "episode_id", "segment_index", "prompt_status", "video_prompt", "video_prompt_override", "video_status", "video_resource_id", "tail_frame_resource_id", "reference_cast_ids_json", "reference_images_json", "video_model_json").
 		Where("project_id = ? AND episode_id IN ?", projectID, episodeIDs).Order("episode_id asc, segment_index asc").Find(&segments).Error; err != nil {
 		return nil, err
 	}
@@ -652,7 +652,7 @@ func (r *Repository) DramaVideoWaitStates(projectID string, episodeIDs []string)
 		state.Segments = append(state.Segments, segment)
 	}
 	var shots []model.DramaShot
-	if err := r.db.Select("episode_id", "segment_index", "scene", "scene_cast_id", "transition", "cast_ids_json", "prop_ids_json", "look_cast_ids_json").
+	if err := r.db.Select("episode_id", "segment_index", "scene", "scene_cast_id", "transition", "cast_ids_json", "prop_ids_json", "look_cast_ids_json", "duration_ms").
 		Where("project_id = ? AND episode_id IN ?", projectID, episodeIDs).Order("episode_id asc, position asc").Find(&shots).Error; err != nil {
 		return nil, err
 	}
@@ -797,8 +797,11 @@ func (r *Repository) RecentDramaJobs(projectID string, limit int) ([]model.Drama
 
 // DramaJobHistory uses immutable creation order so status changes cannot move a
 // request across page boundaries. A cursor must belong to this same project.
-func (r *Repository) DramaJobHistory(projectID string, limit int, cursor string, statuses []string) ([]model.DramaJob, error) {
+func (r *Repository) DramaJobHistory(projectID string, limit int, cursor string, statuses []string, episodeID string, castIDs []string) ([]model.DramaJob, error) {
 	query := r.db.Where("project_id = ?", projectID)
+	if episodeID != "" {
+		query = query.Where("(episode_id = ? OR (COALESCE(episode_id, '') = '' AND cast_id IN ?))", episodeID, castIDs)
+	}
 	if len(statuses) > 0 {
 		query = query.Where("status IN ?", statuses)
 	}
@@ -1707,6 +1710,19 @@ var errReopenRaced = errors.New("drama segment changed during reopen")
 
 func (r *Repository) RecentDramaSegmentJobs(projectID, episodeID string) ([]model.DramaJob, error) {
 	var jobs []model.DramaJob
-	err := r.db.Where("project_id = ? AND episode_id = ? AND kind IN ?", projectID, episodeID, []string{model.DramaJobSegmentPrompt, model.DramaJobSegmentVideo}).Order("created_at desc").Find(&jobs).Error
+	err := r.db.Where("project_id = ? AND episode_id = ? AND kind IN ?", projectID, episodeID, []string{model.DramaJobSegmentPrompt, model.DramaJobSegmentVideo}).Order("created_at desc, id desc").Find(&jobs).Error
+	return jobs, err
+}
+
+// 同一段只有最近一次视频作业可供重新处理。与详情页排序一致，批量取回需处理项。
+func (r *Repository) LatestDramaVideoJobs(projectID string, segmentIDs []string) ([]model.DramaJob, error) {
+	if len(segmentIDs) == 0 {
+		return nil, nil
+	}
+	var jobs []model.DramaJob
+	ranked := r.db.Model(&model.DramaJob{}).
+		Select("shot_id, kind, status, task_id, attempts_json, ROW_NUMBER() OVER (PARTITION BY shot_id ORDER BY created_at DESC, id DESC) AS rn").
+		Where("project_id = ? AND kind = ? AND shot_id IN ?", projectID, model.DramaJobSegmentVideo, segmentIDs)
+	err := r.db.Table("(?) AS ranked", ranked).Where("rn = 1").Find(&jobs).Error
 	return jobs, err
 }

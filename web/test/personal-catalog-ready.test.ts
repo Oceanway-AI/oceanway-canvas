@@ -140,6 +140,7 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
     let readMedia: () => Promise<unknown>;
     let reads: string[];
     let workspaceDenial: number | undefined;
+    let dramaPicker = false;
     beforeEach(async () => {
         invalidateAuthSessionCache();
         await applyUserSession({ provider: "platform", user: null });
@@ -149,14 +150,17 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
         dom.happyDOM.setURL("https://studio.example.test/create");
         reads = [];
         workspaceDenial = undefined;
+        dramaPicker = false;
         readText = async () => textPage();
         readMedia = () => packet();
         apiClient.defaults.adapter = async (config) => {
             reads.push(config.url!);
             if (config.url === "/auth/workspace-context" && workspaceDenial) throw new ApiError("当前空间已不可用", { status: workspaceDenial });
             let data: unknown;
-            if (config.url === "/model-catalog/summaries") data = await readText(config.params?.cursor || "");
-            else if (config.url === "/model-catalog/media-snapshot") data = await readMedia();
+            if (config.url === "/model-catalog/summaries") {
+                if (dramaPicker) expect(config.params.model_type).toBe("text");
+                data = await readText(config.params?.cursor || "");
+            } else if (config.url === "/model-catalog/media-snapshot") data = await readMedia();
             else if (config.url === "/auth/workspace-context")
                 data = {
                     userId: useUserStore.getState().user!.id,
@@ -166,6 +170,7 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
                     membershipGeneration: 0,
                     supported: true,
                     completeMediaPicker: true,
+                    dramaPicker,
                     pickerSession: "session-" + useUserStore.getState().user!.id,
                 };
             else if (config.url === "/user-data/snapshot") data = { assets: [], projects: [] };
@@ -176,6 +181,45 @@ if (process.env.PERSONAL_CATALOG_CHILD !== "1") {
     });
     afterEach(() => resetRemoteUserDataSync());
     afterAll(() => dom.happyDOM.abort());
+
+    test("Drama uses the verified Studio domains, defaults and unchanged media forms without a second model list", async () => {
+        dramaPicker = true;
+        const initial = await packet(["image-default", "video-default", "wan-last"]);
+        const drama = Object.fromEntries(
+            Object.entries(initial.forms).map(([hash, form]) => [hash, { capability: form.kind, ...(form.kind === "video" ? { tailFrameChain: true, videoRatios: ["9:16"], maxVideoSeconds: 15 } : { imageRatios: ["16:9"] }) }]),
+        );
+        readMedia = async () => ({ ...initial, drama });
+        await applyUserSession({ provider: "platform", user: user() });
+        await refreshSystemChannels({ reusePagination: true });
+        const first = useModelCatalogStore.getState().drama!;
+        expect(first.defaults.video.modelKey).toBe("video-default");
+        expect(first.defaults.text.modelKey).toBe("text-default");
+        expect(first.options.video[1]).toMatchObject({ tailFrameChain: true, maxVideoSeconds: 15, videoRatios: ["9:16"] });
+        expect(first.options.image[0].imageRatios).toEqual(["16:9"]);
+        expect(reads.filter((path) => path.startsWith("/model-catalog/")).sort()).toEqual(["/model-catalog/media-snapshot", "/model-catalog/summaries"]);
+        readMedia = async () => ({ version: initial.version, scope_revision: initial.scope_revision, revision: initial.revision, base: initial.revision, unchanged: true, item_count: initial.item_count, form_count: initial.form_count });
+        await refreshSystemChannels();
+        expect(useModelCatalogStore.getState().drama).toEqual(first);
+        expect(reads).not.toContain("/dramas/models");
+        expect(reads).not.toContain("/model-catalog/detail");
+        await applyUserSession({ provider: "platform", user: null });
+        expect(useModelCatalogStore.getState().drama).toBeUndefined();
+    });
+
+    test("Drama rejects media with missing projection rather than reading a fallback catalog", async () => {
+        dramaPicker = true;
+        await applyUserSession({ provider: "platform", user: user() });
+        expect(useModelCatalogStore.getState().media.verified).toBe(false);
+        expect(useModelCatalogStore.getState().drama?.options.video).toHaveLength(0);
+        expect(useModelCatalogStore.getState().drama?.defaults.text.modelKey).toBe("text-default");
+        const start = reads.length;
+        const valid = await packet(["image-default", "video-default"]);
+        readMedia = async () => ({ ...valid, drama: Object.fromEntries(Object.entries(valid.forms).map(([hash, form]) => [hash, { capability: form.kind }])) });
+        await refreshSystemChannels({ reusePagination: true });
+        expect(reads.slice(start).filter((path) => path.startsWith("/model-catalog/"))).toEqual(["/model-catalog/media-snapshot"]);
+        expect(useModelCatalogStore.getState().drama?.defaults.video.modelKey).toBe("video-default");
+        expect(reads).not.toContain("/dramas/models");
+    });
 
     test("slow text last page does not block complete image/video controls", async () => {
         const last = deferred<unknown>();

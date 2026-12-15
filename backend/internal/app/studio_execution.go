@@ -338,6 +338,11 @@ func studioPublicTaskInput(kind string, req CreateTaskRequest) (string, error) {
 	}
 	sort.Strings(ids)
 	public := map[string]any{"mode": kind, "metadata": studioTaskMetadata(req.Input)}
+	if kind == "video" {
+		// The sorted protection index mixes image, audio and video IDs. Keep
+		// image slots separately, after native frame resolution, for history.
+		public["referenceImages"] = studioVideoImageSlots(input)
+	}
 	if len(ids) > 0 {
 		public["referenceResourceIds"] = ids
 	}

@@ -30,7 +30,12 @@ type promptCandidateFixture struct {
 
 func newPromptCandidateFixture(t *testing.T, status string) promptCandidateFixture {
 	t.Helper()
-	s, db, session, provider := newDramaCommandTestService(t)
+	return newPromptCandidateFixtureForProduct(t, status, "studio")
+}
+
+func newPromptCandidateFixtureForProduct(t *testing.T, status, product string) promptCandidateFixture {
+	t.Helper()
+	s, db, session, provider := newDramaCommandTestServiceForProduct(t, product)
 	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "true")
 	t.Setenv("STUDIO_DRAMA_RUN_BUDGET_ENABLED", "true")
 	req := dramaCommandDraftRequest("candidate-work")
@@ -58,7 +63,7 @@ func newPromptCandidateFixture(t *testing.T, status string) promptCandidateFixtu
 	}
 	video := dramaVideoFixture()
 	selection := platformintegration.ModelSelection{Name: "candidate-text", Kind: "text", NativeEndpoint: platformintegration.NativeEndpoint{Protocol: "openai-chat"}, Price: platformintegration.PublishedPrice{Version: "p1"}, TextProtocol: platformclient.ChatCompletions, TextCapability: &platformclient.TextCapability{ContextWindowTokens: 64000, MaxOutputTokens: 16000}}
-	authority := studioDramaAuthority{Payer: "1", Product: "studio", Workspace: "personal-1", StartID: "candidate-start", BudgetID: "candidate-budget", MaxPoints: "100", Expires: time.Now().Add(time.Hour).Unix(), Models: map[string]platformintegration.ModelSelection{selection.Name: selection}, Media: map[string]studioDramaMediaModel{"candidate-video": {Caps: ModelCapabilityConfig{Video: &video}}}, VideoName: "candidate-video"}
+	authority := studioDramaAuthority{Payer: "1", Product: product, Workspace: "personal-1", StartID: "candidate-start", BudgetID: "candidate-budget", MaxPoints: "100", Expires: time.Now().Add(time.Hour).Unix(), Models: map[string]platformintegration.ModelSelection{selection.Name: selection}, Media: map[string]studioDramaMediaModel{"candidate-video": {Caps: ModelCapabilityConfig{Video: &video}}}, VideoName: "candidate-video"}
 	encrypted, err := s.encryptStudioValue(authority)
 	if err != nil {
 		t.Fatal(err)

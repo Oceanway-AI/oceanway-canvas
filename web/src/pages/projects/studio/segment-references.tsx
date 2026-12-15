@@ -1,8 +1,10 @@
 import { useDramaApp } from "./feedback-center";
 import { SegmentLookSelect } from "@/components/drama/segment-look-select";
+import { SegmentReferenceSummary, SegmentReferencePriority } from "@/components/drama/segment-reference-plan";
+import { referenceStatus, referenceUploads, removeReference } from "@/lib/drama/reference-plan";
 import { useRef, useState, type ReactNode } from "react";
 import { Button, Input } from "antd";
-import { ArrowDown, ArrowUp, Check, Library, Plus, RotateCcw, Search, Upload, ZoomIn } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Library, Plus, Search, Upload, ZoomIn } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
@@ -82,7 +84,8 @@ export function ReferenceBoard({
     };
     const { request } = segment;
     const ids = request.references.filter((ref) => ref.castId).map((ref) => ref.castId);
-    const images = request.references.filter((ref) => !ref.castId && ref.resourceId).map((ref) => ({ resourceId: ref.resourceId!, name: ref.name }));
+    const images = referenceUploads(request.references, segment.referenceMode === "custom");
+    const moveImage = (from: number, to: number) => save({ referenceImages: moved(images, from, to).map((image, i) => ({ ...image, position: images[i].position })) });
     const refsById = new Map(request.references.filter((ref) => ref.castId).map((ref) => [ref.castId, ref]));
     const selectedVoices = voiceDraft ?? (request.audioReferences || []).map((voice) => voice.castId);
     const audioLimit = request.modelMaxAudios || 0;
@@ -131,7 +134,8 @@ export function ReferenceBoard({
     };
     const saveIDs = (next: string[]) => save({ referenceCastIds: next });
     const toggleCast = (cast: DramaCast) => {
-        if (ids.includes(cast.id)) saveIDs(ids.filter((id) => id !== cast.id));
+        const ref = refsById.get(cast.id);
+        if (ref) save(removeReference(segment, ref));
         else {
             const last = ids.findLastIndex((id) => castById.get(id)?.kind === cast.kind);
             const next = [...ids];
@@ -235,7 +239,7 @@ export function ReferenceBoard({
                 kind={KIND_LABEL[cast.kind]}
                 assetKind={cast.kind}
                 resourceId={ref?.resourceId || cast.imageResourceId}
-                badge={request.referenceAttachmentsOnly ? undefined : ref?.label}
+                badge={request.referenceAttachmentsOnly || !ref?.sent ? undefined : ref?.label}
                 checked={Boolean(ref)}
                 disabled={busy}
                 note={ref ? (ref.sent ? "随请求发送" : `未附图：${referenceMissingReason(segment, cast, ref.resourceId)}`) : "未选用参考图"}
@@ -259,14 +263,14 @@ export function ReferenceBoard({
                 kind={KIND_LABEL.image}
                 assetKind="image"
                 resourceId={ref.resourceId}
-                badge={request.referenceAttachmentsOnly ? undefined : ref.label}
+                badge={request.referenceAttachmentsOnly || !ref.sent ? undefined : ref.label}
                 checked
                 disabled={busy}
                 note={ref.sent ? "随请求发送" : `未附图：${referenceMissingReason(segment, undefined, ref.resourceId)}`}
-                onToggle={() => save({ referenceImages: images.filter((image) => image.resourceId !== ref.resourceId) })}
+                onToggle={() => save(removeReference(segment, ref))}
                 onPreview={openPreview}
-                onRaise={index > 0 ? () => save({ referenceImages: moved(images, index, index - 1) }) : undefined}
-                onLower={index < images.length - 1 ? () => save({ referenceImages: moved(images, index, index + 1) }) : undefined}
+                onRaise={index > 0 ? () => moveImage(index, index - 1) : undefined}
+                onLower={index < images.length - 1 ? () => moveImage(index, index + 1) : undefined}
             />
         );
     };
@@ -300,17 +304,7 @@ export function ReferenceBoard({
         <section className="drama-sdx-section" aria-label="本段参考资产">
             <div className="drama-sdx-section-head">
                 <strong>本段资产</strong>
-                <span className="drama-sdx-count">
-                    {request.references.length} 项 · 随请求发送 {request.references.filter((ref) => ref.sent).length} 张
-                </span>
-                <small>
-                    {segment.referenceMode === "custom" ? "手动指定" : "按镜头自动取"} · 本段最多发送 {request.referenceCapacity} 张{request.modelMaxImages ? ` · 模型上限 ${request.modelMaxImages} 张（含首帧）` : ""}
-                </small>
-                {segment.referenceMode === "custom" ? (
-                    <Button size="small" type="text" disabled={busy} icon={<RotateCcw className="size-3.5" />} onClick={() => save({ autoReferences: true })}>
-                        恢复自动参考
-                    </Button>
-                ) : null}
+                <SegmentReferenceSummary segment={segment} busy={busy} onSave={save} />
             </div>
             <div className="drama-sdx-assets-foot">
                 <Button size="small" icon={<Library className="size-3.5" />} aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
@@ -396,26 +390,27 @@ export function ReferenceBoard({
                         const resourceId = ref.resourceId || cast?.imageResourceId;
                         const name = cast ? castName(cast) : ref.name;
                         return (
-                            <button
-                                type="button"
-                                key={ref.castId || ref.resourceId || ref.label}
-                                className="drama-reference-tile"
-                                data-asset-kind={ref.kind}
-                                disabled={!resourceId}
-                                aria-label={[name, request.referenceAttachmentsOnly ? "" : ref.label, ref.sent ? "随请求发送" : "未附图"].filter(Boolean).join(" · ")}
-                                title={ref.sent ? `放大查看${name}` : referenceMissingReason(segment, cast, ref.resourceId)}
-                                onClick={() => resourceId && openPreview({ resourceId, name })}
-                            >
-                                <span className="drama-reference-tile-image">
-                                    <MediaThumb resourceId={resourceId} alt={name} fallback={<Library className="size-5" />} />
-                                </span>
-                                <strong>{name}</strong>
-                                <span>
-                                    <span className="drama-asset-kind">{KIND_LABEL[ref.kind]}</span>
-                                    {request.referenceAttachmentsOnly ? null : <span>{ref.label}</span>}
-                                </span>
-                                {!ref.sent ? <small>未附图</small> : null}
-                            </button>
+                            <div key={ref.castId || ref.resourceId || ref.label} className="grid min-w-0 content-start gap-1">
+                                <button
+                                    type="button"
+                                    className="drama-reference-tile"
+                                    data-asset-kind={ref.kind}
+                                    disabled={!resourceId}
+                                    aria-label={[name, request.referenceAttachmentsOnly || (request.operation && !ref.sent) ? "" : ref.label, ref.sent ? "随请求发送" : referenceStatus(request, ref)].filter(Boolean).join(" · ")}
+                                    title={ref.sent ? `放大查看${name}` : referenceMissingReason(segment, cast, ref.resourceId)}
+                                    onClick={() => resourceId && openPreview({ resourceId, name })}
+                                >
+                                    <span className="drama-reference-tile-image">
+                                        <MediaThumb resourceId={resourceId} alt={name} fallback={<Library className="size-5" />} />
+                                    </span>
+                                    <strong>{name}</strong>
+                                    <span>
+                                        <span className="drama-asset-kind">{KIND_LABEL[ref.kind]}</span>
+                                        {request.referenceAttachmentsOnly || !ref.sent ? null : <span title="提示词正文中的编号">{ref.label}</span>}
+                                    </span>
+                                </button>
+                                <SegmentReferencePriority segment={segment} reference={ref} busy={busy} onSave={save} />
+                            </div>
                         );
                     })}
                 </div>

@@ -19,7 +19,6 @@ import (
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/production"
-	"yingce/backend/internal/protocol"
 )
 
 const dramaTailReferenceHeader = "以上一段尾帧作为本段的开场参考。"
@@ -27,6 +26,7 @@ const dramaTailReferenceLabel = "参考图0"
 
 type dramaRevisionPayload struct {
 	ReprocessOnly     bool                      `json:"reprocessOnly,omitempty"`
+	Publication       *dramaPublicationWait     `json:"publicationWait,omitempty"`
 	TextStep          *DramaRewriteStep         `json:"textStep,omitempty"`
 	PreviewBinding    *dramaPreviewMediaBinding `json:"previewBinding,omitempty"`
 	Revision          int64                     `json:"revision"`
@@ -36,6 +36,8 @@ type dramaRevisionPayload struct {
 	ContentDurationMs int64                     `json:"contentDurationMs,omitempty"`
 	// MaxChars 是本次撰稿的实际正文上限，已扣除请求头并受制作台字数上限约束。
 	MaxChars int `json:"maxChars,omitempty"`
+	// nil identifies jobs accepted before the writer had an explicit allowlist.
+	PromptLabels *[]string `json:"promptLabels,omitempty"`
 	// Condensed 是本次撰写已做的自动精简次数。
 	Condensed    int                       `json:"condensed,omitempty"`
 	Rewrite      *dramaRewriteSteps        `json:"rewrite,omitempty"`
@@ -208,19 +210,18 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 	if draft.input.WorldDirection != "" {
 		header = append(header, "【作品世界锚卡】\n"+draft.input.WorldDirection)
 	}
-	tailMode := profile.tailFrameMode()
+	hasAssets := slices.ContainsFunc(draft.view.Request.References, func(ref DramaSegmentReference) bool {
+		return dramaReferenceReady(ref, casts)
+	})
+	plan := profile.imagePlan(settings, previous != nil, hasAssets, draft.view.ReferenceMode == "custom")
+	request.Operation, request.TailFrameAsReference = plan.operation, plan.tailAsReference
+	request.ModelMaxImages, request.ReferenceCapacity = plan.modelMax, plan.capacity
+	request.ReferenceAttachmentsOnly = profile.video != nil && profile.video.attachmentsOnly
 	if previous != nil {
 		if issue := profile.continuityIssue(settings); issue != "" {
 			request.Warning = issue
 			return request, nil, nil, errors.New(issue)
 		}
-		canSendReferenceImages := tailMode == protocol.DramaTailFrameReference && profile.video.maxImagesFor("reference_to_video") > 1 &&
-			slices.ContainsFunc(draft.view.Request.References, func(ref DramaSegmentReference) bool {
-				cast := casts[ref.CastID]
-				return ref.CastID == "" || cast.ImageStatus == model.DramaMediaReady && cast.ImageResourceID != ""
-			})
-		request.Operation = profile.tailFrameOperation(canSendReferenceImages)
-		request.TailFrameAsReference = request.Operation == "reference_to_video" && tailMode == protocol.DramaTailFrameReference
 		role := "first_frame"
 		if request.TailFrameAsReference {
 			role = "reference_image"
@@ -237,58 +238,19 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 			}
 			refs = append(refs, ref)
 		}
-	} else if profile.supports("reference_to_video") {
-		request.Operation = "reference_to_video"
-	} else {
-		request.Operation = "text_to_video"
 	}
 	if !profile.supports(request.Operation) {
 		return request, nil, nil, fmt.Errorf("所选模型不支持本段所需的 %s", request.Operation)
 	}
-	request.ModelMaxImages = profile.video.maxImagesFor(request.Operation)
-	request.ReferenceAttachmentsOnly = profile.video.attachmentsOnly
-	// A dedicated frame input cannot carry the cast gallery as extra frames.
-	// Explicit native omni combinations use reference_to_video above.
 	tailOnly := previous != nil && request.Operation == "image_to_video"
-	if tailOnly {
-		request.ModelMaxImages = min(request.ModelMaxImages, 1)
-	}
-	capacity := request.ModelMaxImages
-	if previous != nil {
-		capacity--
-	}
-	if request.Operation == "text_to_video" {
-		capacity = 0
-	}
-	// 自动取参考图时按“每段最多参考图”收紧，人物排在最前，优先保证角色一致；手动指定的段只受模型上限约束。
-	settingLimited := draft.view.ReferenceMode != "custom" && settings.ReferenceLimit > 0 && settings.ReferenceLimit < capacity
-	if settingLimited {
-		capacity = settings.ReferenceLimit
-	}
-	request.ReferenceCapacity = max(capacity, 0)
 	if request.Operation == "text_to_video" && len(draft.view.Request.References) > 0 {
 		request.Warning = "所选视频模型不支持参考图生视频，本段按文生视频生成，人物、道具与场景只按文字设定"
 	}
 	// 没随请求发送的参考图按原因分开列出：未就绪的点名，超出上限的说明是哪种上限。
 	var missing, overflow []string
-	references := draft.view.Request.References
-	if request.TailFrameAsReference && draft.view.ReferenceMode != "custom" && len(references) > capacity {
-		// Keep the images explicitly cited in the finished prompt when the
-		// preceding tail consumes one slot. Logical labels remain unchanged.
-		references = slices.Clone(references)
-		mentioned := dramaPromptReferenceLabels(firstNonEmpty(segment.VideoPromptOverride, segment.VideoPrompt))
-		slices.SortStableFunc(references, func(a, b DramaSegmentReference) int {
-			left, right := slices.Contains(mentioned, a.Label), slices.Contains(mentioned, b.Label)
-			if left == right {
-				return 0
-			}
-			if left {
-				return -1
-			}
-			return 1
-		})
-	}
-	for _, reference := range references {
+	selected := plan.selectImages(draft, segment, casts, preparation.speakerIndex)
+	for index, reference := range draft.view.Request.References {
+		reference.Sent = selected[index]
 		mediaName := reference.Label
 		headerLine := reference.Label + "：" + reference.Name
 		if request.ReferenceAttachmentsOnly {
@@ -303,7 +265,6 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 			if resource.Kind != "image" || resource.Status != model.ResourceStatusReady {
 				return request, nil, nil, errors.New("自定义参考图片已不可用，请移除后重新添加")
 			}
-			reference.Sent = capacity > 0
 			if reference.Sent {
 				ref, err := dramaImageReference(resource, mediaName, "")
 				if err != nil {
@@ -311,11 +272,10 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 				}
 				ref["id"] = dramaReferenceMediaID(reference)
 				refs = append(refs, ref)
-				capacity--
 				header = append(header, headerLine)
 			} else {
 				header = append(header, "资产“"+reference.Name+"”未附图")
-				if settingLimited {
+				if plan.settingLimited {
 					request.ReferenceLimited = true
 				} else {
 					overflow = append(overflow, reference.Label+" "+reference.Name)
@@ -329,7 +289,6 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 			return request, nil, nil, errors.New("剧情段引用的设定不存在")
 		}
 		reference.ResourceID = cast.ImageResourceID
-		reference.Sent = capacity > 0 && cast.ImageStatus == model.DramaMediaReady && cast.ImageResourceID != ""
 		if reference.Sent {
 			ref, err := preparation.resource.imageReference(cast.ImageResourceID, mediaName, "")
 			if err != nil {
@@ -337,7 +296,6 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 			}
 			ref["id"] = dramaReferenceMediaID(reference)
 			refs = append(refs, ref)
-			capacity--
 			if cast.Locked {
 				// 用户锁定（含上传）的形象是硬约束，文字设定与图片冲突时以图片为准。
 				headerLine += "（已锁定形象：" + map[string]string{"character": "五官、发型、服装", "prop": "外形、材质、颜色", "scene": "空间布局、陈设、光线"}[cast.Kind] + "必须与此图一致，文字描述与图片不符时以图片为准）"
@@ -349,7 +307,7 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 			switch {
 			case !ready:
 				missing = append(missing, reference.Label+" "+reference.Name+"（"+dramaCastImageState(cast)+"）")
-			case settingLimited:
+			case plan.settingLimited:
 				request.ReferenceLimited = true
 			default:
 				overflow = append(overflow, reference.Label+" "+reference.Name)
@@ -357,7 +315,7 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 		}
 		request.References = append(request.References, reference)
 	}
-	if profile.video.referenceContract != nil && !request.ReferenceAttachmentsOnly && slices.ContainsFunc(request.References, func(ref DramaSegmentReference) bool { return ref.Sent }) {
+	if profile.video != nil && profile.video.referenceContract != nil && !request.ReferenceAttachmentsOnly && slices.ContainsFunc(request.References, func(ref DramaSegmentReference) bool { return ref.Sent }) {
 		if err := profile.video.referenceContract.CheckNumbering(profile.video.providerID, profile.video.providerModel); err != nil {
 			request.ReferenceCapacity = 0
 			for index := range request.References {
@@ -756,6 +714,14 @@ func (r *dramaRun) segmentMediaTask(job *model.DramaJob, segment model.DramaSegm
 	return dramaTaskRequest(r.project.ID, segmentVideoChoice(segment, r.settings.Models.Video), "video", request.Operation, prompt, input)
 }
 
+type dramaPublicationWait struct {
+	TaskID    string    `json:"taskId"`
+	Deadline  time.Time `json:"deadline"`
+	NextCheck time.Time `json:"nextCheck"`
+}
+
+const dramaPublicationWindow = 5 * time.Minute
+
 func (r *dramaRun) applySegmentVideo(job *model.DramaJob, task *model.Task) error {
 	resourceID := dramaTaskResource(task)
 	if resourceID == "" {
@@ -765,6 +731,47 @@ func (r *dramaRun) applySegmentVideo(job *model.DramaJob, task *model.Task) erro
 	if err := json.Unmarshal([]byte(job.PayloadJSON), &payload); err != nil {
 		return err
 	}
+	err := r.applySegmentVideoOutput(job, task, resourceID, payload)
+	if errors.Is(err, errStudioMaterialPublishing) {
+		// Release the extraction slot between checks. The original task and its
+		// single settled attempt stay bound, including across scheduler restarts.
+		now := time.Now()
+		wait := payload.Publication
+		if wait == nil || wait.TaskID != task.ID {
+			wait = &dramaPublicationWait{TaskID: task.ID, Deadline: now.Add(dramaPublicationWindow)}
+		}
+		if remaining := wait.Deadline.Sub(now); remaining > 0 {
+			delay := 5 * time.Second
+			if remaining <= dramaPublicationWindow-time.Minute {
+				delay = 15 * time.Second
+			}
+			wait.NextCheck = now.Add(min(delay, remaining))
+			payload.Publication = wait
+			raw, marshalErr := json.Marshal(payload)
+			if marshalErr != nil {
+				return marshalErr
+			}
+			if updateErr := r.s.repo.UpdateRunningDramaVideoPayload(job, string(raw)); updateErr != nil {
+				return &dramaSyncDeferred{err: updateErr}
+			}
+			job.PayloadJSON = string(raw)
+			return &dramaSyncDeferred{err: &dramaPendingTail{resourceID: resourceID}}
+		}
+		err = errors.New("视频已生成，等待素材发布超时，请稍后重新处理视频")
+	}
+	var deferred *dramaSyncDeferred
+	if payload.Publication != nil && !errors.As(err, &deferred) {
+		payload.Publication = nil
+		raw, marshalErr := json.Marshal(payload)
+		if marshalErr != nil {
+			return marshalErr
+		}
+		job.PayloadJSON = string(raw)
+	}
+	return err
+}
+
+func (r *dramaRun) applySegmentVideoOutput(job *model.DramaJob, task *model.Task, resourceID string, payload dramaRevisionPayload) error {
 	// 入库时优先记素材实长，探测不到时保留请求时长。
 	durationMs := int64(payload.Seconds) * 1000
 	seconds := payload.Seconds
@@ -797,6 +804,9 @@ func (r *dramaRun) applySegmentVideo(job *model.DramaJob, task *model.Task) erro
 		segment.VideoResourceID, segment.VideoContentDurationMs, segment.TailFrameResourceID = resourceID, payload.ContentDurationMs, ""
 	}
 	if segment.TailFrameResourceID == "" {
+		if wait := payload.Publication; wait != nil && wait.TaskID == task.ID && time.Now().Before(wait.NextCheck) {
+			return &dramaSyncDeferred{err: &dramaPendingTail{resourceID: resourceID}}
+		}
 		tailKey := dramaTailSourceKey(resourceID, payload.ContentDurationMs)
 		if err := r.s.takeDramaTailFailure(tailKey); err != nil {
 			return err
@@ -833,7 +843,11 @@ func (r *dramaRun) applySegmentVideo(job *model.DramaJob, task *model.Task) erro
 // dramaVideoJobReplayable 表示段视频作业的生成任务已成功，只是结果回写（如抽尾帧）失败；
 // 重新处理会重放同一任务结果，不再提交模型。
 func dramaVideoJobReplayable(job model.DramaJob) bool {
-	if job.Kind != model.DramaJobSegmentVideo || job.Status != model.DramaJobFailed || job.TaskID == "" {
+	return job.Status == model.DramaJobFailed && dramaVideoTaskSucceeded(job)
+}
+
+func dramaVideoTaskSucceeded(job model.DramaJob) bool {
+	if job.Kind != model.DramaJobSegmentVideo || job.TaskID == "" {
 		return false
 	}
 	var attempts []DramaJobAttempt

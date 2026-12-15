@@ -28,7 +28,16 @@ for (const [key, value] of Object.entries({
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 const localforage = (await import("localforage")).default;
 localforage.createInstance = () => ({ getItem: async () => null, setItem: async (_key: string, value: unknown) => value, removeItem: async () => {}, iterate: async () => {} }) as unknown as LocalForage;
+localforage.getItem = async () => null;
+localforage.setItem = async (_key, value) => value;
 mock.module("../../src/components/cached-resource-image", () => ({ CachedResourceImage: ({ storageKey, alt }: { storageKey: string; alt: string }) => <img alt={alt} data-resource={storageKey} /> }));
+mock.module("../../src/components/canvas/canvas-image-preview", () => ({
+    CanvasImagePreview: ({ storageKey, alt, onClose }: { storageKey: string; alt: string; onClose: () => void }) => (
+        <button data-preview={storageKey} onClick={onClose}>
+            {alt}
+        </button>
+    ),
+}));
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { App } = await import("antd");
@@ -42,6 +51,7 @@ const { StudioSegmentFocus } = await import("../../src/pages/projects/studio/seg
 const { DramaEditContext } = await import("../../src/pages/projects/studio/edit-guard");
 const { DramaEditBarrier } = await import("../../src/lib/drama/edit-barrier");
 const { useUserStore } = await import("../../src/stores/use-user-store");
+const { useModelCatalogStore } = await import("../../src/stores/use-model-catalog-store");
 const { useDramaEpisode } = await import("../../src/pages/projects/studio/use-studio");
 const { setActiveUserScope } = await import("../../src/lib/user-scope");
 const api = await import("../../src/services/api/drama");
@@ -165,6 +175,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
     await act(async () => root.unmount());
+    useModelCatalogStore.setState(useModelCatalogStore.getInitialState(), true);
+    useUserStore.setState({ workspaceContext: null });
     client.clear();
     host.remove();
     mock.restore();
@@ -177,18 +189,22 @@ test("episode assets union all segment references and shot bindings without leak
     expect(assets.find((asset) => asset.castId === "look")?.name).toContain("雨衣");
     expect(assets.some((asset) => asset.castId === "hero" || asset.castId === "other")).toBe(false);
 });
-test("episode asset groups open original cast identities and retain all episode items while searching", async () => {
+test("episode assets preview the selected look in place and retain all episode items while searching", async () => {
     const open = mock(() => {});
     await act(async () =>
         root.render(
             <App>
-                <EpisodeAssets detail={detail} castById={castById} collapsed={false} onCollapse={() => {}} onOpenCast={open} onOpenAssets={() => {}} />
+                <EpisodeAssets detail={detail} castById={castById} collapsed={false} onCollapse={() => {}} onOpenAssets={open} />
             </App>,
         ),
     );
     expect(host.querySelectorAll(".drama-episode-asset-card").length).toBe(4);
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="打开主角 · 雨衣"]')!.click());
-    expect(open).toHaveBeenCalledWith("look");
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="预览主角 · 雨衣"]')!.click());
+    const preview = host.querySelector<HTMLButtonElement>('[data-preview="resource:image-look"]')!;
+    expect(preview.textContent).toBe("主角 · 雨衣");
+    expect(open).not.toHaveBeenCalled();
+    await act(async () => preview.click());
+    expect(host.querySelector("[data-preview]")).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="搜索本集资产"]')!.click());
     const input = host.querySelector<HTMLInputElement>('[aria-label="搜索资产名称"]')!;
     await act(async () => {
@@ -205,9 +221,12 @@ test("filmstrip uses original video or reference media and leaves imageless segm
     expect(segmentFilmstripMedia(segments[2], castById).resourceId).toBeUndefined();
     await act(async () => root.render(<SegmentFilmstrip segments={segments} selectedId="s1" castById={castById} onSelect={select} />));
     await flush();
-    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toContain("片段 5");
-    expect(host.querySelector('[aria-pressed="true"]')?.textContent).toContain("2 镜头");
-    expect(host.querySelectorAll(".drama-filmstrip-empty").length).toBe(1);
+    const selected = host.querySelector('[aria-pressed="true"]');
+    expect(selected?.getAttribute("aria-label")).toBe("选择片段 5：收到来信，2 镜头");
+    expect(selected?.querySelector(".video-console-clip b")?.textContent).toBe("5");
+    expect(selected?.textContent).toContain("2 镜头");
+    expect(host.querySelectorAll(".video-console-clip-empty")).toHaveLength(1);
+    expect(host.querySelector('[aria-label^="选择片段 7"] .video-console-clip-empty')?.textContent).toContain("暂无画面");
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="选择片段 5"]')!.click());
     expect(select.mock.calls[0][0]).toBe(segments[1]);
 });
@@ -264,6 +283,66 @@ async function renderConsole(
     await flush();
     return { generate, save, saveReferences, navigate, openAssets };
 }
+async function enableVerifiedPicker() {
+    const workspaceContext = {
+        userId: "fixture",
+        workspaceId: "personal",
+        workspaceName: "Personal",
+        workspaceKind: "personal" as const,
+        membershipGeneration: 0,
+        supported: true,
+        completeMediaPicker: true,
+        dramaPicker: true,
+        pickerSession: "drama-fixture",
+    };
+    useUserStore.setState({ platformIdentity: true, workspaceContext });
+    const ready = { status: "ready" as const, verified: true, refreshing: false, error: null };
+    useModelCatalogStore.setState({ complete: true, text: ready, media: ready, drama: await api.getDramaModels() });
+}
+test("a completed video awaiting publication stays in the monitor with generation disabled", async () => {
+    await enableVerifiedPicker();
+    const preview = spyOn(api, "previewDramaAction").mockImplementation(async () => ({ allowed: false }) as never);
+    const job = { status: "running", preparingTail: true, taskStage: "视频已生成，正在准备尾帧" } as DramaSegment["videoJob"];
+    const segment: DramaSegment = { ...segments[1]!, videoStatus: "running", videoJob: job, videoResourceId: "published-pending" };
+    const { generate } = await renderConsole(4, undefined, false, { ...detail, segments: [segment] });
+    expect(host.querySelector('.drama-sdx-side [role="status"]')?.textContent).toBe("视频已生成，正在准备尾帧");
+    const button = host.querySelector<HTMLButtonElement>(".drama-console-generate")!;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain("准备尾帧中");
+    expect(host.textContent).not.toContain("重新处理视频");
+    expect(preview).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+});
+test("the console shows a tail dependency in video status only and keeps other blockers and the generation gate", async () => {
+    await enableVerifiedPicker();
+    const { features } = useUserStore.getState();
+    useUserStore.setState({ platformIdentity: true, features: { ...features, dramaEditor: { ...features.dramaEditor, contractVersion: 1, previewOperations: ["segment.generate"] } as NonNullable<typeof features.dramaEditor> } });
+    const dependencies = [{ reason: "previous_tail_pending", message: "等待尾帧" }];
+    const preview = spyOn(api, "previewDramaAction").mockImplementation(async () => ({ allowed: false, dependencies: [...dependencies], pricing: {} }) as never);
+    const segment = { ...segments[1]!, request: { ...segments[1]!.request, firstFramePending: true } };
+    try {
+        const { generate } = await renderConsole(4, undefined, false, { ...detail, segments: [segment] });
+        await flush();
+        expect(preview).toHaveBeenCalled();
+        expect(host.querySelector('.drama-sdx-side [role="status"]')?.textContent).toContain("等待第 4 段的尾帧");
+        const toolbar = host.querySelector(".is-console-toolbar")!;
+        expect(toolbar.textContent).not.toContain("尾帧");
+        expect(toolbar.querySelector(".drama-action-preview")?.textContent).toBe("");
+        expect(toolbar.querySelector<HTMLButtonElement>(".drama-console-generate")?.disabled).toBe(true);
+        dependencies.push({ reason: "model_not_in_budget", message: "" });
+        await act(async () => {
+            await client.invalidateQueries({ queryKey: ["drama-action-preview"] });
+        });
+        await flush();
+        expect(toolbar.textContent).toContain("所选模型尚未获准用于本作品");
+        expect(toolbar.textContent).not.toContain("尾帧");
+        expect(generate).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => {
+            useUserStore.setState({ platformIdentity: false, features });
+        });
+    }
+});
 test("console keeps episode assets left, prompt and generation center, video history right and segment filmstrip below", async () => {
     const { generate, save } = await renderConsole();
     expect(host.querySelector('.drama-console-assets [aria-label="本集道具"]')?.textContent).toContain("信封");
@@ -306,10 +385,11 @@ test("unsent reference labels explain missing images or capacity without promisi
     const pending = new Map(castById);
     pending.set("look", { ...castById.get("look")!, imageStatus: "failed" });
     await act(async () => root.render(<SegmentInputs segment={source} castById={pending} thumbnailsVisible={false} />));
-    expect(host.querySelectorAll(".drama-sg-input")[1]?.getAttribute("title")).toContain("参考图生成失败");
+    expect(host.querySelector(".drama-sg-input.is-frame")).toBeNull();
+    expect(host.querySelector(".drama-sg-input:not(.is-frame)")?.getAttribute("title")).toContain("参考图生成失败");
     expect(host.innerHTML).not.toContain("按文字设定生成");
     await act(async () => root.render(<SegmentInputs segment={source} castById={castById} thumbnailsVisible={false} />));
-    expect(host.querySelectorAll(".drama-sg-input")[1]?.getAttribute("title")).toContain("超出每段参考图上限");
+    expect(host.querySelector(".drama-sg-input:not(.is-frame)")?.getAttribute("title")).toContain("超出每段参考图上限");
 });
 test("missing readiness never permits generation or disables browsing and prompt editing", async () => {
     const { generate } = await renderConsole(0, undefined, true, { ...detail, assetReadiness: undefined });
@@ -343,23 +423,40 @@ test("asset completion refreshes the episode even when its revision and media pr
     expect(read.mock.calls.length).toBe(calls + 1);
     expect(host.textContent).toBe("已就绪");
 });
-test("shot deep links expand original shot editing without changing the generation unit", async () => {
-    await renderConsole(4, "b");
-    const shots = [...document.querySelectorAll("details")].find((item) => item.querySelector("summary")?.textContent?.startsWith("段内镜头"));
-    expect(shots?.open).toBe(true);
-    expect(shots?.textContent).toContain("2");
-    expect(host.querySelectorAll(".drama-filmstrip-item").length).toBe(3);
-    expect(host.querySelector('[aria-pressed="true"].drama-filmstrip-item')?.textContent).toContain("片段 5");
+test("shot deep links show the target editor directly without changing the generation unit", async () => {
+    const { generate } = await renderConsole(4, "b");
+    const shots = document.querySelector(".drama-sdx-shots")!;
+    expect(shots.closest("details")).toBeNull();
+    expect(shots.previousElementSibling?.textContent).toContain("段内镜头 2");
+    expect(shots.querySelectorAll(".drama-sdx-shot")).toHaveLength(2);
+    expect(shots.querySelectorAll(".is-editing")).toHaveLength(1);
+    expect(shots.firstElementChild?.classList.contains("is-editing")).toBe(true);
+    expect(host.querySelectorAll('[aria-label="本集片段"] [aria-label^="选择片段"]')).toHaveLength(3);
+    expect(host.querySelector('[aria-label="本集片段"] [aria-pressed="true"]')?.getAttribute("aria-label")).toBe("选择片段 5：收到来信，2 镜头");
+    expect(generate).not.toHaveBeenCalled();
 });
 test("mobile tabs and keyboard resize retain a single episode editor", async () => {
-    await renderConsole();
+    // happy-dom 没有布局引擎。提供真实可调高度，避免时间线最小值与最大值相等。
+    const height = Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype, "clientHeight")!;
+    Object.defineProperty(dom.HTMLElement.prototype, "clientHeight", {
+        ...height,
+        get() {
+            return this.classList.contains("video-console-grid") ? 680 : height.get!.call(this);
+        },
+    });
+    try {
+        await renderConsole();
+    } finally {
+        Object.defineProperty(dom.HTMLElement.prototype, "clientHeight", height);
+    }
     const tab = [...host.querySelectorAll<HTMLButtonElement>(".drama-console-pane-tabs button")].find((button) => button.textContent === "资产")!;
     await act(async () => tab.click());
     expect(host.querySelector(".drama-sdx-body")?.getAttribute("data-pane")).toBe("assets");
-    const separator = host.querySelector<HTMLElement>('[aria-label="调整分镜条高度"]')!;
+    const separator = host.querySelector<HTMLElement>('[role="separator"][aria-label="调整时间线高度"]')!;
     const prior = Number(separator.getAttribute("aria-valuenow"));
     await act(async () => separator.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
     expect(Number(separator.getAttribute("aria-valuenow"))).toBe(prior + 16);
+    expect(host.querySelector<HTMLElement>(".video-console-grid")?.style.getPropertyValue("--video-timeline-height")).toBe(`${prior + 16}px`);
     expect(host.querySelectorAll(".drama-sdx-main").length).toBe(1);
 });
 test("switching segments preserves episode asset filtering but resets the prompt and selected stable identity", async () => {
@@ -375,17 +472,47 @@ test("switching segments preserves episode asset filtering but resets the prompt
     expect(host.querySelector(".drama-console-assets")?.textContent).toContain("信封");
     expect(host.querySelector(".drama-sdx-prompt")?.textContent).toContain("角色拆开信封");
     expect(host.querySelector(".drama-sdx-prompt")?.textContent).not.toContain("角色进入车站");
-    expect(host.querySelector('.drama-filmstrip-item[aria-pressed="true"]')?.textContent).toContain("片段 5");
+    expect(host.querySelector('[aria-label="本集片段"] [aria-pressed="true"]')?.getAttribute("aria-label")).toBe("选择片段 5：收到来信，2 镜头");
 });
 test("existing version preview remains in the right pane and never adopts or generates", async () => {
-    spyOn(api, "listDramaTakes").mockResolvedValue({ takes: [{ id: "take-1", kind: "video", source: "pipeline", resourceId: "older-video", version: 1, current: false, createdAt: "2026-12-01T00:00:00Z" } as api.DramaTake] });
+    const history = spyOn(api, "listDramaTakes").mockResolvedValue({
+        takes: [
+            { id: "take-2", kind: "video", source: "pipeline", resourceId: "video-s0", version: 2, current: true, createdAt: "2026-12-02T00:00:00Z", referenceImages: [{ resourceId: "image-look", label: "参考图1" }] } as api.DramaTake,
+            {
+                id: "take-1",
+                kind: "video",
+                source: "pipeline",
+                resourceId: "older-video",
+                version: 1,
+                current: false,
+                createdAt: "2026-12-01T00:00:00Z",
+                referenceImages: [
+                    { resourceId: "original", label: "开场参考", tail: true },
+                    { resourceId: "original-2", label: "参考图1" },
+                ],
+            } as api.DramaTake,
+        ],
+    });
     const adopt = spyOn(api, "restoreDramaSegmentTake");
     const { generate, save } = await renderConsole();
+    const refs = '[aria-label="此版视频的实际参考图"]';
+    expect(host.querySelectorAll(".drama-sdx-side " + refs).length).toBe(0);
+    expect(history).not.toHaveBeenCalled();
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".drama-console-editor-head button")].find((button) => button.textContent === "版本历史")!.click());
+    await flush();
+    expect(history).toHaveBeenCalledTimes(1);
+    const drawer = document.querySelector(".ant-drawer " + refs)!;
+    expect(drawer.textContent).toContain("V2");
+    expect(drawer.querySelectorAll("figure")).toHaveLength(1);
     const preview = document.querySelector<HTMLButtonElement>('[aria-label="预览 V1，不切换当前版本"]')!;
     expect(preview).not.toBeNull();
     await act(async () => preview.click());
     expect(host.querySelector(".drama-sdx-side")?.textContent).toContain("正在预览 V1");
+    expect(host.querySelectorAll(".drama-sdx-side " + refs).length).toBe(0);
+    expect(drawer.textContent).toContain("V1");
+    expect(drawer.textContent).toContain("开场参考");
+    expect(drawer.querySelectorAll("figure")).toHaveLength(2);
+    expect(history).toHaveBeenCalledTimes(1);
     expect(adopt).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
@@ -421,6 +548,7 @@ test("switching segments cannot carry a historical video preview into the next s
     spyOn(api, "listDramaTakes").mockResolvedValue({ takes: [{ id: "take-1", kind: "video", source: "pipeline", resourceId: "older-video", version: 1, current: false, createdAt: "2026-12-01T00:00:00Z" } as api.DramaTake] });
     await renderConsole();
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".drama-console-editor-head button")].find((button) => button.textContent === "版本历史")!.click());
+    await flush();
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="预览 V1，不切换当前版本"]')!.click());
     expect(host.querySelector(".drama-sdx-side")?.textContent).toContain("正在预览 V1");
     await renderConsole(4);
@@ -477,6 +605,7 @@ test("header save waits for blur persistence while the real parent is busy then 
 test("empty history reports no versions without manufacturing missing billing feedback", async () => {
     await renderConsole();
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".drama-console-editor-head button")].find((item) => item.textContent === "版本历史")!.click());
+    await flush();
     const drawer = [...document.querySelectorAll<HTMLElement>(".ant-drawer")].find((item) => item.textContent?.includes("版本历史"))!;
     expect(drawer.textContent).toContain("暂无版本记录");
     expect(drawer.textContent).not.toContain("结算金额未提供");
@@ -522,6 +651,101 @@ test("attachment-only console decorates only its current full names, retains mis
     expect(save.mock.calls[0][1]).not.toMatch(/参考图\d/);
     expect(generate).not.toHaveBeenCalled();
 });
+test("a temporary model change reuses the single preview to replace the strip and returns to the saved model", async () => {
+    const { features } = useUserStore.getState();
+    useUserStore.setState({ platformIdentity: true, features: { ...features, dramaEditor: { ...features.dramaEditor, contractVersion: 1, previewOperations: ["segment.generate"] } as NonNullable<typeof features.dramaEditor> } });
+    const picker = await import("../../src/pages/projects/drama-model-picker");
+    const current = segments[0];
+    const alternate = { modelKey: "small", channelId: "fixture" };
+    const options = [current.videoModel, alternate].map((choice) => ({ choice, capability: "video", label: choice.modelKey, maxVideoSeconds: 15, videoRatios: ["16:9"] }));
+    spyOn(api, "getDramaModels").mockResolvedValue({ defaults: { video: current.videoModel }, options: { video: options, text: [], image: [] } } as never);
+    spyOn(picker, "DramaModelPicker").mockImplementation(({ value, onChange }) => (
+        <button type="button" data-test-choice onClick={() => onChange(value?.modelKey === "small" ? current.videoModel : alternate)}>
+            换模型
+        </button>
+    ));
+    const referencePlan = { ...current.request, modelMaxImages: 1, referenceCapacity: 0, firstFramePending: true, operation: "image_to_video", references: current.request.references.map((ref) => ({ ...ref, sent: false })) };
+    const preview = spyOn(api, "previewDramaAction").mockImplementation(async (_, input) => ({ allowed: false, dependencies: [], pricing: {}, effects: input.input?.videoModel ? { referencePlan } : {} }) as never);
+    try {
+        const { saveReferences, generate } = await renderConsole();
+        await flush();
+        const toggle = host.querySelector<HTMLButtonElement>("[data-test-choice]")!;
+        const summary = () => host.querySelector<HTMLButtonElement>('[aria-label="片段参考与设置"]')!.title;
+        expect(summary()).toContain("图片位 1/6");
+        await act(async () => toggle.click());
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 170)));
+        await flush();
+        expect(preview.mock.calls.filter((call) => call[1].input?.videoModel)).toHaveLength(1);
+        expect(summary()).toContain("图片位 1/1 · 附图 0 · 尾帧预留 1 · 仅文字 1");
+        await act(async () => toggle.click());
+        await flush();
+        expect(summary()).toContain("图片位 1/6");
+        expect(current.request.references[0].sent).toBe(true);
+        expect(saveReferences).not.toHaveBeenCalled();
+        expect(generate).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => {
+            useUserStore.setState({ platformIdentity: false, features });
+        });
+    }
+});
+
+test("pending opener uses one of nine slots, the ten assets remain adjustable without starting work", async () => {
+    const references = Array.from({ length: 10 }, (_, i) => ({
+        castId: i === 9 ? "" : "cast-" + i,
+        kind: i === 9 ? "image" : "prop",
+        name: "素材" + i,
+        label: "参考图" + (i + 1),
+        resourceId: "img-" + i,
+        sent: i !== 1 && i !== 9,
+    })) as DramaSegment["request"]["references"];
+    const planned = { ...segments[1], request: { ...request, operation: "reference_to_video", references, modelMaxImages: 9, referenceCapacity: 8, firstFramePending: true, tailFrameAsReference: true } } as DramaSegment;
+    const { saveReferences, generate, save } = await renderConsole(4, undefined, false, { ...detail, segments: [segments[0], planned] });
+    const strip = host.querySelector(".drama-console-reference-strip")!;
+    const counts = strip.querySelector<HTMLButtonElement>('[aria-label="片段参考与设置"]')!;
+    expect(counts.title).toContain("图片位 9/9 · 附图 8 · 尾帧预留 1 · 仅文字 2");
+    expect(strip.querySelectorAll(".drama-console-reference-thumb")).toHaveLength(10);
+    expect(strip.querySelectorAll(".drama-console-reference-thumb small")).toHaveLength(2);
+    await act(async () => counts.click());
+    await flush();
+    expect(document.querySelector('[aria-label="预览上一段尾帧"]')).toBeNull();
+    expect(saveReferences).not.toHaveBeenCalled();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="优先附图 素材9"]')!.click());
+    expect(saveReferences).toHaveBeenCalledWith(planned, {
+        expectedSegmentId: planned.id,
+        expectedRevision: planned.revision,
+        referenceCastIds: [0, 2, 3, 4, 5, 6, 7, 8, 1].map((i) => "cast-" + i),
+        referenceImages: [{ resourceId: "img-9", name: "素材9", position: 1 }],
+    });
+    expect(planned.request.references[1].castId).toBe("cast-1");
+    expect(save).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+});
+
+test("new mentions of text-only assets use names while an old manual number stays intact", async () => {
+    const current = {
+        ...segments[0],
+        videoPrompt: "参考图1抬头。",
+        generated: "参考图1抬头。",
+        request: { ...request, referenceAttachmentsOnly: false, references: [segments[0].request.references[0], { castId: "cup", resourceId: "cup-image", kind: "prop", name: "茶杯", label: "参考图2", sent: false }] },
+    } as DramaSegment;
+    const { save, generate } = await renderConsole(0, undefined, false, { ...detail, segments: [current] });
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".drama-console-editor-head button")].find((button) => button.textContent === "编辑")!.click());
+    const editor = (host.querySelector(".tiptap") as HTMLElement & { editor: Editor }).editor;
+    await act(async () => editor.chain().focus("end").insertContent("@").run());
+    await flush();
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((btn) => btn.textContent?.startsWith("茶杯"))!;
+    expect(option.textContent).toContain("仅文字");
+    await act(async () => option.click());
+    await flush();
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".drama-console-editor-head button")].find((button) => button.textContent === "保存")!.click());
+    await flush();
+    expect(save.mock.calls[0][1]).toContain("茶杯");
+    expect(save.mock.calls[0][1]).toContain("参考图1");
+    expect(save.mock.calls[0][1]).not.toContain("参考图2");
+    expect(generate).not.toHaveBeenCalled();
+});
+
 test("reference strip removes only the selected binding through the original segment callback", async () => {
     const { saveReferences, generate } = await renderConsole();
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="移除引用 主角 · 雨衣"]')!.click());

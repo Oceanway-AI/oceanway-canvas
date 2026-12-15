@@ -54,9 +54,7 @@ export function ProductionHeader({
                         <Link to="/projects" aria-label="返回作品列表" title="返回作品列表">
                             <ArrowLeft size={19} />
                         </Link>
-                        <button type="button" title={title} onClick={onSettings}>
-                            {title}
-                        </button>
+                        <strong title={title}>{title}</strong>
                     </>
                 )}
             </div>

@@ -24,11 +24,16 @@ export function isDramaProductPath(pathname: string) {
     return pathname === "/drama" || pathname.startsWith("/drama/");
 }
 
+export function isDramaProjectLibraryPath(pathname: string, product: AppProduct) {
+    return product === "drama" && ["/projects", "/drama/film", "/drama/space"].includes(pathname.replace(/\/+$/, ""));
+}
+
 // Preserve OAC deep links and the homepage's existing destinations. Product
 // identity selects the host; a similar-looking prefix never changes its scope.
 export function isDramaWorkspacePath(pathname: string, product: AppProduct) {
     const path = pathname.replace(/\/+$/, "");
-    if (["/drama/film", "/drama/space", "/drama/assets", "/drama/account"].includes(path)) return product === "drama";
+    if (isDramaProjectLibraryPath(path, product)) return true;
+    if (["/drama/assets", "/drama/account"].includes(path)) return product === "drama";
     return product === "drama" && /^(?:\/projects(?:\/|$)|\/canvas(?:\/|$)|\/(?:assets|settings|tasks)$)/.test(path);
 }
 

@@ -11,7 +11,7 @@ import { preloadWorkspaceNavigationPages } from "@/lib/workspace-route-modules";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { isFocusedDramaPath } from "@/lib/drama/workspace-route";
-import { isDramaProductPath, isDramaWorkspacePath } from "@/lib/drama/product-navigation";
+import { isDramaProductPath, isDramaProjectLibraryPath, isDramaWorkspacePath } from "@/lib/drama/product-navigation";
 import { appProduct } from "@/lib/app-product";
 import { useSuiteCanvasHostStore } from "@/stores/use-suite-canvas-host-store";
 import { useWorkspaceThemeScope } from "@/stores/use-workspace-theme-scope";
@@ -37,7 +37,8 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const focusedDrama = isFocusedDramaPath(pathname);
     const dramaWorkspace = isDramaWorkspacePath(pathname, appProduct);
     const dramaProduction = appProduct === "drama" && (focusedDrama || canvasEditor);
-    useWorkspaceThemeScope(dramaProduction ? "dark" : undefined);
+    const dramaLibrary = isDramaProjectLibraryPath(pathname, appProduct);
+    useWorkspaceThemeScope(dramaProduction || dramaLibrary ? "dark" : undefined);
     const dramaProduct = (appProduct === "drama" && isDramaProductPath(pathname)) || dramaWorkspace;
     const dramaLanding = dramaProduct && !dramaWorkspace;
     const productWorkspace = !adminWorkspace && !canvasEditor && !dramaLanding;
@@ -56,7 +57,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, [canvasEditor, creationWorkspace]);
     // 登录后空闲预取侧栏页面代码，首次切换页面不再闪出加载提示。
     useEffect(() => {
-        if (userId) preloadWorkspaceNavigationPages();
+        if (userId && appProduct !== "drama") preloadWorkspaceNavigationPages();
     }, [userId]);
 
     useLayoutEffect(() => {
@@ -93,7 +94,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                 <DramaLayout workspace={dramaWorkspace} production={dramaProduction}>
                     {dramaWorkspace ? (
                         <div
-                            className={cn("app-user-workspace h-full min-h-0 overflow-hidden text-foreground", spatialWorkbench && "app-spatial-workspace", productWorkspace && "app-product-workspace")}
+                            className={cn("app-user-workspace h-full min-h-0 overflow-hidden text-foreground", spatialWorkbench && "app-spatial-workspace", productWorkspace && "app-product-workspace", dramaLibrary && "drama-project-library")}
                             style={agentDocked ? { paddingRight: agentDock.width } : undefined}
                             data-agent-docked={agentDocked || undefined}
                         >

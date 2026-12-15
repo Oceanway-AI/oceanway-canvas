@@ -233,7 +233,7 @@ export function AddEpisodeModal({
         },
         onSuccess: (id) => {
             void localDraft.clear().catch(() => {});
-            message.success(`已${placement ? "插入" : "添加"}分集，开始${format === "novel" ? "改编" : "拆镜"}`);
+            message.success(placement ? "已插入分集" : "已添加分集");
             onAdded(id);
         },
         onError: (error) => message.error(error instanceof Error ? error.message : placement ? "插入失败" : "添加失败"),
@@ -283,7 +283,7 @@ export function AddEpisodeModal({
                     <span className="flex-1" />
                     <Button onClick={closeLocal}>取消</Button>
                     <Button type="primary" loading={add.isPending} disabled={Boolean(blockedReason) || !chars || chars > EPISODE_SOURCE_CHARS} onClick={() => add.mutate()}>
-                        {format === "storyboard" ? "导入这一集" : placement ? "插入并开始拆镜" : "添加并开始拆镜"}
+                        {placement ? "插入分集" : format === "storyboard" ? "导入分集" : "添加分集"}
                     </Button>
                 </>
             }

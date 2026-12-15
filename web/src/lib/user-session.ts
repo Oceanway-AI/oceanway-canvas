@@ -9,7 +9,9 @@ import { decodeChannelModel, encodeChannelModel } from "@/stores/config-model-op
 import { localForageStorage } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
 import { appRoute } from "@/lib/app-path";
-import { dramaModelCatalogQuery } from "@/lib/drama/model-catalog-query";
+import { dramaCatalogFromPicker, dramaModelCatalogQuery, type PersonalChannel } from "@/lib/drama/model-catalog-query";
+import { dramaPriceScope, prefetchDramaCreation, prefetchDramaRemaining } from "@/lib/drama/price-queries";
+import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { catalogPageCache } from "@/lib/model-catalog-page-cache";
 import { scopedLocalStorage, setActiveUserScope, withUserScopedPersistenceSuppressed } from "@/lib/user-scope";
 import { CANVAS_STORE_KEY, flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
@@ -49,13 +51,14 @@ let hydratingCatalogGeneration: number | null = null;
 let catalogRequest: { generation: number; userId: string; canvasId: string; promise: Promise<void> } | null = null;
 let catalogSnapshot: ModelCatalogResponse | null = null;
 let catalogEpoch = 0;
-let catalogPagination: { epoch: number; promise: Promise<void> } | null = null;
+let catalogPagination: { epoch: number; userId: string; canvasId: string; promise: Promise<void> } | null = null;
 const catalogCursors = new Set<string>();
 let startupExtra: { channel: string; name: string } | undefined;
 const catalogDetails = new Map<string, Promise<void>>();
+let personalCanvasId = "";
 const personalRequests = new Map<ModelCatalogDomain, Promise<void>>();
-const personalCatalogs = new Map<ModelCatalogDomain, PublicChannelCatalog>();
-const personalStartupReads = new Map<ModelCatalogDomain, Promise<PublicChannelCatalog>>();
+const personalCatalogs = new Map<ModelCatalogDomain, PersonalChannel>();
+const personalStartupReads = new Map<ModelCatalogDomain, Promise<PersonalChannel>>();
 
 export async function applyUserSession(payload: AuthSessionPayload) {
     const generation = ++sessionGeneration;
@@ -67,7 +70,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
     personalRequests.clear();
     personalCatalogs.clear();
     personalStartupReads.clear();
-    useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false, text: emptyCatalogRead(), media: emptyCatalogRead() });
+    useModelCatalogStore.setState({ status: payload.user ? "loading" : "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false, drama: undefined, text: emptyCatalogRead(), media: emptyCatalogRead() });
     if (!payload.user) {
         clearPickerPreview(appProduct);
         clearStudioPicker();
@@ -105,8 +108,30 @@ export async function applyUserSession(payload: AuthSessionPayload) {
             if (!context.supported || context.workspaceKind !== "personal" || context.membershipGeneration !== 0) throw new Error("Studio 团队空间尚未开放。请返回 Console 选择可用空间后重新进入。");
             useUserStore.setState({ workspaceContext: context });
             useModelCatalogStore.setState({ complete: Boolean(context.completeMediaPicker) });
-            if (payload.features?.shortDramaEnabled && /^\/projects(?:\/|$)/.test(appRoute(window.location.pathname))) {
-                void appQueryClient.prefetchQuery(dramaModelCatalogQuery(nextUserId, context));
+            const route = appRoute(window.location.pathname);
+            if (payload.features?.shortDramaEnabled && /^\/projects(?:\/|$)/.test(route)) {
+                if (appProduct === "drama") {
+                    const list = /^\/projects\/?$/.test(route);
+                    if (list || (/^\/projects\/new\/?$/.test(route) && !new URLSearchParams(window.location.search).has("draft"))) {
+                        prefetchDramaCreation(appQueryClient, nextUserId, context);
+                        if (list) preloadWorkspaceRoute(route);
+                        preloadWorkspaceRoute("/projects/new");
+                    } else {
+                        if (!context.dramaPicker) void appQueryClient.prefetchQuery(dramaModelCatalogQuery(nextUserId, context));
+                        const projectId = /^\/projects\/([\w-]+)(?:\/e\/[\w-]+)?\/?$/.exec(route)?.[1];
+                        if (projectId && projectId !== "new") {
+                            void prefetchDramaRemaining(
+                                appQueryClient,
+                                dramaPriceScope(nextUserId, context),
+                                projectId,
+                                () => isCurrentSession(generation, nextUserId) && useUserStore.getState().workspaceContext === context && appRoute(window.location.pathname) === route,
+                            );
+                        }
+                        preloadWorkspaceRoute(route);
+                    }
+                } else if (!context.dramaPicker) {
+                    void appQueryClient.prefetchQuery(dramaModelCatalogQuery(nextUserId, context));
+                }
             }
         } catch (error) {
             if (!isCurrentSession(generation, nextUserId)) return;
@@ -124,6 +149,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
         const workspace = useUserStore.getState().workspaceContext;
         const epoch = catalogEpoch;
         const canvasId = modelCatalogCanvasID();
+        personalCanvasId = canvasId;
         const current = () => isCurrentSession(generation, nextUserId) && catalogEpoch === epoch && useUserStore.getState().workspaceContext === workspace && modelCatalogCanvasID() === canvasId;
         for (const domain of ["text", "media"] as const) {
             const reading = readPersonalDomain(domain, nextUserId, workspace?.pickerSession ?? "", current);
@@ -257,17 +283,27 @@ export function revokeWorkspaceCatalog(error: Error) {
     withUserScopedPersistenceSuppressed(() => useConfigStore.getState().invalidateSystemChannels());
     useUserStore.setState({ workspaceContext: null, workspaceError: error.message });
     const denied = { status: "error" as const, refreshing: false, verified: false, error: error.message };
-    useModelCatalogStore.setState({ status: "error", error: error.message, preview: [], hasMore: false, loadingMore: false, text: denied, media: denied });
+    useModelCatalogStore.setState({ status: "error", error: error.message, preview: [], hasMore: false, loadingMore: false, drama: undefined, text: denied, media: denied });
 }
 
-export function refreshSystemChannels(): Promise<void> {
+export function refreshSystemChannels({ reusePagination = false } = {}): Promise<void> {
     const userId = useUserStore.getState().user?.id || "";
     if (!userId || useUserStore.getState().workspaceError || hydratingCatalogGeneration === sessionGeneration) return Promise.resolve();
-    if (useModelCatalogStore.getState().complete) return Promise.all([refreshPersonalDomain("text", sessionGeneration, userId), refreshPersonalDomain("media", sessionGeneration, userId)]).then(() => undefined);
+    if (useModelCatalogStore.getState().complete) {
+        const state = useModelCatalogStore.getState();
+        const refresh = (domain: ModelCatalogDomain) => {
+            if (reusePagination && personalCanvasId === modelCatalogCanvasID() && state[domain].verified && personalCatalogs.has(domain)) return personalRequests.get(domain) ?? Promise.resolve();
+            return refreshPersonalDomain(domain, sessionGeneration, userId);
+        };
+        return Promise.all([refresh("text"), refresh("media")]).then(() => undefined);
+    }
+    // Session hydration can already be reading later pages when the route mounts.
+    // A new session, workspace or catalog invalidates the epoch. Canvas changes also need a fresh first page.
+    if (reusePagination && catalogPagination?.epoch === catalogEpoch && catalogPagination.userId === userId && catalogPagination.canvasId === modelCatalogCanvasID()) return catalogPagination.promise;
     return refreshCurrentSessionCatalog(sessionGeneration, userId);
 }
 
-async function readPersonalTextCatalog(current: () => boolean): Promise<PublicChannelCatalog> {
+async function readPersonalTextCatalog(current: () => boolean): Promise<PersonalChannel> {
     const models: PublicChannelCatalog["models"] = [],
         cursors = new Set<string>(),
         names = new Set<string>();
@@ -302,7 +338,7 @@ async function readPersonalTextCatalog(current: () => boolean): Promise<PublicCh
                     },
                 };
             });
-            return { ...channel, models: currentModels };
+            return { ...channel, models: currentModels, revision };
         }
         if (!page.nextCursor) throw new Error("模型目录分页响应无效");
         cursor = page.nextCursor;
@@ -313,22 +349,36 @@ function publishPersonalCatalog() {
     const models = [...(personalCatalogs.get("media")?.models ?? []), ...(personalCatalogs.get("text")?.models ?? [])];
     const channel = { id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models };
     catalogSnapshot = { source: "platform", channels: [channel], hasMore: false };
+    if (useUserStore.getState().workspaceContext?.dramaPicker) {
+        useModelCatalogStore.setState({ drama: dramaCatalogFromPicker(personalCatalogs.get("text"), personalCatalogs.get("media")) });
+    }
     const state = useModelCatalogStore.getState();
     useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalogSnapshot), state.text.status !== "ready" || state.media.status !== "ready");
 }
 
-async function readPersonalDomain(domain: ModelCatalogDomain, userId: string, pickerSession: string, current: () => boolean): Promise<PublicChannelCatalog> {
+async function readPersonalDomain(domain: ModelCatalogDomain, userId: string, pickerSession: string, current: () => boolean): Promise<PersonalChannel> {
     if (domain === "text") return readPersonalTextCatalog(current);
-    const models = await readStudioPicker(userId, pickerSession, current);
-    return { id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", models };
+    const picker = await readStudioPicker(userId, pickerSession, current, useUserStore.getState().workspaceContext?.dramaPicker);
+    return { id: "oceanway-platform", name: "OceanWay", displayName: "OceanWay", ...picker };
 }
 
 function refreshPersonalDomain(domain: ModelCatalogDomain, generation: number, userId: string): Promise<void> {
+    const canvasId = modelCatalogCanvasID();
+    if (personalCanvasId !== canvasId) {
+        // A canvas can belong to a different product, even for the same user.
+        personalCanvasId = canvasId;
+        catalogEpoch++;
+        personalRequests.clear();
+        personalStartupReads.clear();
+        personalCatalogs.clear();
+        catalogDetails.clear();
+        useModelCatalogStore.setState({ drama: undefined, text: emptyCatalogRead(), media: emptyCatalogRead() });
+        withUserScopedPersistenceSuppressed(() => useConfigStore.getState().invalidateSystemChannels());
+    }
     const existing = personalRequests.get(domain);
     if (existing) return existing;
     const workspace = useUserStore.getState().workspaceContext;
     const epoch = catalogEpoch;
-    const canvasId = modelCatalogCanvasID();
     const current = () => isCurrentSession(generation, userId) && catalogEpoch === epoch && useUserStore.getState().workspaceContext === workspace && modelCatalogCanvasID() === canvasId;
     const before = useModelCatalogStore.getState()[domain];
     const startupRead = personalStartupReads.get(domain);
@@ -537,7 +587,7 @@ export function loadRemainingModelCatalog(): Promise<void> {
     if (catalogPagination?.epoch === epoch) return catalogPagination.promise;
     const generation = sessionGeneration;
     const userId = useUserStore.getState().user?.id || "";
-    const request = { epoch, promise: Promise.resolve() };
+    const request = { epoch, userId, canvasId: modelCatalogCanvasID(), promise: Promise.resolve() };
     request.promise = (async () => {
         while (isCurrentSession(generation, userId) && epoch === catalogEpoch && catalogSnapshot?.hasMore) {
             if (useModelCatalogStore.getState().status !== "ready" || useModelCatalogStore.getState().loadingMore) return;
@@ -746,7 +796,17 @@ function booleanOption(option: OptionConstraint | undefined, fallback: unknown) 
 }
 
 export async function refreshFeatureAvailability() {
-    const payload = await getFeatureAvailability();
-    useUserStore.getState().setFeatures(payload.features);
+    // Switching from the list to the form mounts two guards almost together.
+    // Share only in-flight reads. Every later check still asks the API.
+    const generation = sessionGeneration;
+    const userId = useUserStore.getState().user?.id ?? "";
+    const payload = await appQueryClient.fetchQuery({
+        queryKey: ["feature-availability", generation, userId],
+        queryFn: getFeatureAvailability,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+    });
+    if (isCurrentSession(generation, userId)) useUserStore.getState().setFeatures(payload.features);
     return payload.features;
 }

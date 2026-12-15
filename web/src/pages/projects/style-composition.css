@@ -1,6 +1,6 @@
 .drama-style-composition {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
     min-width: 0;
 }
 
@@ -26,13 +26,6 @@
     font-weight: 400;
 }
 
-.drama-style-composition-forms {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-    gap: var(--space-2);
-}
-
-.drama-style-composition-form,
 .drama-style-composition-theme {
     border: 0;
     background: var(--library-surface);
@@ -43,60 +36,37 @@
         color var(--motion-state) var(--motion-ease-out);
 }
 
-.drama-style-composition-form {
-    display: grid;
-    gap: var(--space-1);
-    padding: var(--space-3);
-    border-radius: var(--r-lg);
-    text-align: left;
-}
-
-.drama-style-composition-form strong {
-    color: inherit;
-    font-size: var(--fs-ui);
-    font-weight: 500;
-}
-
-.drama-style-composition-form span {
-    color: var(--text-tertiary);
-    font-size: var(--fs-tiny);
-    line-height: var(--lh-body);
-}
-
 .drama-style-composition-themes {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-1);
 }
 
 .drama-style-composition-theme {
     min-height: var(--button-height);
-    padding: var(--space-1) var(--space-3);
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--button-radius);
     font-size: var(--fs-ui);
     font-weight: 500;
 }
 
-.drama-style-composition-form:hover:not(:disabled),
 .drama-style-composition-theme:hover:not(:disabled) {
     background: var(--library-surface-hover);
     color: var(--text-primary);
 }
 
-.drama-style-composition-form[aria-pressed="true"],
 .drama-style-composition-theme[aria-pressed="true"] {
     background: var(--control-selected-bg);
     color: var(--control-selected-fg);
     box-shadow: inset 0 0 0 1px var(--control-selected-border);
 }
 
-.drama-style-composition-form[aria-pressed="true"]:hover:not(:disabled),
 .drama-style-composition-theme[aria-pressed="true"]:hover:not(:disabled) {
     background: var(--control-selected-hover-bg);
 }
 
 .drama-style-composition :is(button, select):focus-visible,
-.drama-style-presets > summary:focus-visible {
+.drama-style-presets button:focus-visible {
     outline: var(--focus-ring-width) solid var(--ring);
     outline-offset: 2px;
 }
@@ -156,29 +126,33 @@
     color-scheme: inherit;
 }
 
-.drama-style-presets > summary {
-    width: fit-content;
-    border-radius: var(--r-md);
-    color: var(--text-secondary);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-}
-
-.drama-style-presets > summary span {
-    margin-left: var(--space-2);
-    color: var(--text-tertiary);
-    font-size: var(--fs-tiny);
-}
-
-.drama-style-presets-body {
+.drama-style-presets {
     display: grid;
     min-width: 0;
     gap: var(--space-3);
     padding-top: var(--space-3);
+    border-top: 1px solid var(--drama-line);
+}
+.drama-style-presets-head {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.drama-style-presets .drama-style-presets-head h3 {
+    margin: 0;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--text-primary);
+}
+@media (max-width: 540px) {
+    .drama-styles .drama-visual-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .drama-style-composition-form,
     .drama-style-composition-theme {
         transition: none;
     }

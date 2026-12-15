@@ -3,6 +3,7 @@ import { assertCatalogSubmission, catalogRead, useModelCatalogStore } from "@/st
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
 import { App, Button } from "antd";
 import { appQueryClient } from "@/lib/query-client";
+import { appProduct } from "@/lib/app-product";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EyeOff, FileText, ImagePlus, MoveDiagonal2, X } from "lucide-react";
 import { canvasNodeMentionToken } from "@/lib/canvas/canvas-resource-references";
@@ -447,9 +448,19 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     const [createdSkills, setCreatedSkills] = useState<Skill[]>([]);
 
+    // A closed Drama launcher does not need three skill catalogs while a quote
+    // is loading. Keep the profile, conversation recovery and event stream live.
+    const needsSkills = open || Boolean(prefillRequest) || running || busy || outbox.items.length > 0;
+    const [skillsActivated, setSkillsActivated] = useState(appProduct !== "drama");
+    useEffect(() => {
+        if (needsSkills) setSkillsActivated(true);
+    }, [needsSkills]);
+    const loadSkills = skillsActivated || needsSkills;
+
     // 用户切换后重新加载，旧请求不得把其他账号的数据写回当前面板。
     useEffect(() => {
         let active = true;
+        if (!loadSkills) return;
         presetApplyingRef.current = null;
         setPresetApplyingId("");
         setScenePresets([]);
@@ -463,11 +474,12 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return () => {
             active = false;
         };
-    }, [userId]);
+    }, [loadSkills, userId]);
 
     // 用户自建技能也要能出现在推荐里：官方种子库与剧典走「已装」，自建走 scope=created。
     useEffect(() => {
         let active = true;
+        if (!loadSkills) return;
         setCreatedSkills([]);
         listSkills({ scope: "created", pageSize: 50 })
             .then((result) => {
@@ -479,7 +491,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return () => {
             active = false;
         };
-    }, [userId]);
+    }, [loadSkills, userId]);
 
     // 场景分桶：把「常用 / 推荐配方 / 场景技能」收进同一个维度，一级只显示分类。
     // 常用度：自建 > 已收藏 > 已装，同级按市场热度降序。
@@ -688,6 +700,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     useEffect(() => {
         let active = true;
+        if (!loadSkills) return;
         setSkills([]);
         setSkillCatalogReady(false);
         const refresh = () => {
@@ -712,7 +725,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             window.removeEventListener("canvas-skills-changed", refresh);
             window.removeEventListener("focus", refresh);
         };
-    }, [open, userId]);
+    }, [loadSkills, open, userId]);
 
     // 本地对话会留着已删除技能的 ID，按当前技能库剔除，避免发送时整轮被拒。
     useEffect(() => {
@@ -2765,7 +2778,11 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                             ) : null}
                                         </div>
                                     ) : null}
-                                    {pageContext && <div role="status" className="px-5 py-2 text-xs" style={{ color: theme.node.muted }}>当前作品：{pageLabel || "影视项目"}。已有任务保持原目标。</div>}
+                                    {pageContext && (
+                                        <div role="status" className="px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
+                                            当前作品：{pageLabel || "影视项目"}。已有任务保持原目标。
+                                        </div>
+                                    )}
                                     <AgentChatComposer
                                         prompt={prompt}
                                         submitDisabled={composerSubmitDisabled}
@@ -2773,7 +2790,9 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                         primaryDisabled={composerSubmitMode === "queue" && outboxIsFull}
                                         sending={busy}
                                         running={running}
-                                        placeholder={canvasId ? "说说要做什么，@ 引用节点，/ 或 、 引用技能，可粘贴图片" : pageContext ? "可直接询问或编辑当前作品，准备资产、分镜与提示词；/ 引用技能" : "说说要做什么，/ 或 、 引用技能；进入画布后可引用节点和图片"}
+                                        placeholder={
+                                            canvasId ? "说说要做什么，@ 引用节点，/ 或 、 引用技能，可粘贴图片" : pageContext ? "可直接询问或编辑当前作品，准备资产、分镜与提示词；/ 引用技能" : "说说要做什么，/ 或 、 引用技能；进入画布后可引用节点和图片"
+                                        }
                                         theme={theme}
                                         onPromptChange={setPrompt}
                                         onSubmit={handleComposerSubmit}

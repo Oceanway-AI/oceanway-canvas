@@ -56,19 +56,30 @@ func SegmentWriterPrompt(in SegmentPromptInput, previousEnding string, skill *Wr
 		fmt.Fprintf(&b, "排镜的对白容量按每秒约%s字、句末余量%s秒估算。估值只供核对镜长，不抄入正文。停连、轻重、抢话和留白跟着本场意图走。\n", formatDecimal(in.CharsPerSecond), formatDecimal(float64(in.PauseMs)/1000))
 	}
 	available := make([]string, 0, len(in.References))
-	var attachments []string
+	var attachments, textOnly []string
 	for _, reference := range in.References {
 		if reference.Label != "" {
 			available = append(available, reference.Label)
 		} else if reference.AttachmentOnly {
 			attachments = append(attachments, reference.Name)
+		} else {
+			textOnly = append(textOnly, reference.Name)
 		}
+	}
+	if in.ReferenceCapacity > 0 || in.FirstFrame || in.TailFrameAsReference {
+		if in.FirstFrame || in.TailFrameAsReference {
+			b.WriteString("上一段尾帧已预留 1 张，开场图由系统绑定，不在正文中给它编号。")
+		}
+		fmt.Fprintf(&b, "本段最多附 %d 张素材图，计划附 %d 张。\n", in.ReferenceCapacity, len(available)+len(attachments))
+	}
+	if len(textOnly) > 0 {
+		fmt.Fprintf(&b, "【仅文字参考】%s。保留其动作、位置和文字设定，不给这些素材分配图片编号。\n", strings.Join(textOnly, "、"))
 	}
 	switch {
 	case len(attachments) > 0:
 		fmt.Fprintf(&b, "【可发送参考图】随段附图的资产有%s。正文用资产名称、造型和可见特征指代，图片按普通附件发送，勿用写作技能示例中的图片编号。其余素材按文字设定使用。\n\n", strings.Join(attachments, "、"))
 	case len(available) == 0:
-		b.WriteString("【可发送参考图】本段不会附带参考图。所有角色、道具和场景只能依据下方文字设定，不得写任何“参考图N”。\n\n")
+		b.WriteString("【可发送参考图】本段无可编号的素材图。所有角色、道具和场景只能依据下方文字设定，不得写任何“参考图N”。\n\n")
 	default:
 		fmt.Fprintf(&b, "【可发送参考图】本段只会附带%s。只有这些编号可以写成“参考图N”；没有编号的素材只能按文字设定使用，禁止补造编号。\n\n", strings.Join(available, "、"))
 	}

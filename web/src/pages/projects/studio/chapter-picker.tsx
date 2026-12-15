@@ -103,11 +103,11 @@ export function ChapterPickerModal({
                 id: projectId,
                 input: { ...input, expectedProductionRevision: readRevision, expectedChapters: selected.map((chapter) => ({ id: chapter.id, revision: chapter.revision! })) },
             });
-            if (!result.episodeIds) throw new Error("分集已添加，暂时无法读取列表，请刷新查看");
+            if (!result.episodeIds?.length) throw new Error("暂时无法确认新增分集，请刷新查看");
             return { episodeIds: result.episodeIds };
         },
         onSuccess: (result) => {
-            message.success(`已加入 ${chosen.length} 章，新建 ${result.episodeIds.length} 集，开始改编`);
+            message.success(`已添加 ${result.episodeIds.length} 集`);
             setPicked(null);
             onProduced(result.episodeIds);
         },
@@ -182,7 +182,7 @@ export function ChapterPickerModal({
                     <span className="flex-1" />
                     <Button onClick={onClose}>取消</Button>
                     <Button type="primary" disabled={!chosen.length || Boolean(problem)} loading={produce.isPending} onClick={() => produce.mutate()}>
-                        加入制作
+                        添加分集
                     </Button>
                 </footer>
             </div>

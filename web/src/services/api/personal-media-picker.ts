@@ -2,8 +2,10 @@ import { http } from "./request";
 import { modelCatalogCanvasID, modelCatalogParams } from "@/lib/model-catalog-context";
 import type { PublicChannelModel } from "./logical-models";
 import type { PlatformPrice } from "@/lib/platform-models";
+import type { DramaModelOption } from "./drama";
 
 type Kind = "image" | "video";
+type DramaHints = Record<string, Omit<DramaModelOption, "choice" | "label" | "priceLabel"> & { reason?: string }>;
 type Row = {
     id: number;
     model_name: string;
@@ -33,11 +35,12 @@ type Packet = {
     item_count: number;
     form_count: number;
     forms?: Record<string, Form>;
+    drama?: DramaHints;
     upsert?: Row[];
     removed?: number[];
     drop_forms?: string[];
 };
-type Stored = { scope: string; revision: string; rows: Row[]; forms: Record<string, Form> };
+type Stored = { scope: string; revision: string; rows: Row[]; forms: Record<string, Form>; drama?: DramaHints };
 const key = "studio:personal-media-picker:v2";
 const invalid = () => new Error("模型目录或表单版本不一致，请重新加载");
 const digest = /^[0-9a-f]{64}$/;
@@ -58,6 +61,7 @@ export async function applyStudioPicker(d: Packet, prior?: Stored): Promise<Stor
             d.order?.length ||
             d.removed?.length ||
             d.drop_forms?.length ||
+            Object.keys(d.drama ?? {}).length ||
             Object.keys(d.forms ?? {}).length
         )
             throw invalid();
@@ -66,10 +70,12 @@ export async function applyStudioPicker(d: Packet, prior?: Stored): Promise<Stor
     const old = d.reset ? undefined : prior,
         rows = new Map(old?.rows.map((r) => [r.id, r])),
         forms: Record<string, Form> = Object.assign(Object.create(null), old?.forms);
+    const drama: DramaHints | undefined = old?.drama || d.drama ? Object.assign(Object.create(null), old?.drama) : undefined;
     for (const id of d.removed ?? []) if (!rows.delete(id)) throw invalid();
     for (const hash of d.drop_forms ?? []) {
         if (!Object.hasOwn(forms, hash)) throw invalid();
         delete forms[hash];
+        if (drama) delete drama[hash];
     }
     await Promise.all(
         Object.entries(d.forms ?? {}).map(async ([hash, form]) => {
@@ -85,6 +91,11 @@ export async function applyStudioPicker(d: Packet, prior?: Stored): Promise<Stor
             )
                 throw invalid();
             forms[hash] = form;
+            if (drama) {
+                const hint = d.drama?.[hash];
+                if (!hint || hint.capability !== form.kind) throw invalid();
+                drama[hash] = hint;
+            }
         }),
     );
     const changed = new Set<number>();
@@ -113,7 +124,7 @@ export async function applyStudioPicker(d: Packet, prior?: Stored): Promise<Stor
         return r;
     });
     if (new Set(ordered.map((r) => r.model_name)).size !== ordered.length || new Set(ordered.map((r) => r.form_revision)).size !== d.form_count) throw invalid();
-    return { scope: d.scope_revision, revision: d.revision, rows: ordered, forms };
+    return { scope: d.scope_revision, revision: d.revision, rows: ordered, forms, drama };
 }
 
 export function studioPickerRows(snapshot: Stored): PublicChannelModel[] {
@@ -161,9 +172,9 @@ export function clearStudioPicker() {
         /* optional storage */
     }
 }
-export async function readStudioPicker(user: string, session: string, current: () => boolean) {
+export async function readStudioPicker(user: string, session: string, current: () => boolean, drama = false) {
     if (!user || !session || !current()) throw invalid();
-    const owner = JSON.stringify([user, session, modelCatalogCanvasID()]);
+    const owner = JSON.stringify([user, session, modelCatalogCanvasID(), ...(drama ? ["drama"] : [])]);
     let prior: Stored | undefined;
     try {
         const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -174,6 +185,7 @@ export async function readStudioPicker(user: string, session: string, current: (
     try {
         const d = await http.get<Packet>("/model-catalog/media-snapshot", { params: { ...modelCatalogParams(), ...(prior ? { base_revision: prior.revision } : {}) } });
         const next = await applyStudioPicker(d, prior);
+        if (drama && next.rows.some((row) => row.submission !== "workbench" || !next.drama?.[row.form_revision])) throw invalid();
         if (!current()) throw invalid();
         if (next !== prior) {
             const payload = JSON.stringify(next),
@@ -185,7 +197,7 @@ export async function readStudioPicker(user: string, session: string, current: (
                 /* quota is not an authorization result */
             }
         }
-        return studioPickerRows(next);
+        return { models: studioPickerRows(next), revision: next.revision, drama: next.drama && Object.fromEntries(next.rows.map((row) => [row.model_name, next.drama![row.form_revision]])) };
     } catch (error) {
         const status = (error as { status?: number }).status;
         if (current() && (status === 401 || status === 403 || (error instanceof Error && error.message === invalid().message))) clearStudioPicker();

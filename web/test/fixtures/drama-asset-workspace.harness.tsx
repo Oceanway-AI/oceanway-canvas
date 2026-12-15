@@ -27,6 +27,7 @@ for (const [key, value] of Object.entries({
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 const { act, useState } = await import("react");
 mock.module("@/components/cached-resource-image", () => ({ CachedResourceImage: ({ storageKey, alt }: { storageKey: string; alt: string }) => <img data-resource={storageKey} alt={alt} /> }));
+mock.module("@/components/layout/studio-account-bar", () => ({ StudioAccountBar: () => null }));
 const localforage = (await import("localforage")).default;
 const stored = new Map<string, unknown>();
 localforage.createInstance = () =>
@@ -48,8 +49,9 @@ const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { App, ConfigProvider } = await import("antd");
 const { CastPanel } = await import("@/pages/projects/studio/panels");
-const { DramaEditContext } = await import("@/pages/projects/studio/edit-guard");
-const { DramaEditBarrier } = await import("@/lib/drama/edit-barrier");
+const { ProductionHeader } = await import("@/pages/projects/original/production-workspace");
+const { DramaEditContext, useDramaEditGuard } = await import("@/pages/projects/studio/edit-guard");
+const { createMemoryRouter, RouterProvider, useSearchParams } = await import("react-router");
 const { dramaKeys } = await import("@/lib/drama/drama-query-keys");
 const { useUserStore } = await import("@/stores/use-user-store");
 const { useGlobalAgentStore } = await import("@/stores/use-global-agent-store");
@@ -60,6 +62,8 @@ const api = await import("@/services/api/drama");
 const cast = (id: string, kind: DramaCast["kind"], name: string, extra: Partial<DramaCast> = {}): DramaCast => ({
     id,
     projectId: "work",
+    assetId: `asset-${id}`,
+    assetVersionId: `version-${id}`,
     revision: 2,
     kind,
     name,
@@ -78,7 +82,7 @@ const cast = (id: string, kind: DramaCast["kind"], name: string, extra: Partial<
     ...extra,
 });
 const rows = [cast("hero", "character", "陈观"), cast("second", "character", "李青"), cast("look", "character", "陈观", { parentId: "hero", lookName: "夜行", imageResourceId: "look-image" }), cast("scene", "scene", "院落"), cast("prop", "prop", "信封")];
-let host: HTMLDivElement, root: ReturnType<typeof createRoot>, client: InstanceType<typeof QueryClient>, barrier: InstanceType<typeof DramaEditBarrier>;
+let host: HTMLDivElement, root: ReturnType<typeof createRoot>, client: InstanceType<typeof QueryClient>, router: ReturnType<typeof createMemoryRouter>;
 let selected: string;
 let setRows: (rows: DramaCast[]) => void;
 let releases: number;
@@ -107,51 +111,53 @@ async function fill(label: string, text: string, scope: ParentNode = host) {
 async function metadata() {
     if (button("形象资料与更多操作").getAttribute("aria-expanded") !== "true") await click("形象资料与更多操作");
 }
-async function fillMetadata(label: string, value: string) {
-    await metadata();
-    await fill(label, value, document);
-}
 async function history() {
     const summary = [...host.querySelectorAll<HTMLElement>("details > summary")].find((item) => item.textContent?.trim() === "更换")!;
     expect(summary).toBeDefined();
     await act(async () => summary.click());
     await click("历史记录");
 }
-function Page({ initial = "", initialRows = rows }: { initial?: string; initialRows?: DramaCast[] }) {
-    const [focus, setFocus] = useState(initial);
+function Page({ initialRows }: { initialRows: DramaCast[] }) {
+    const [params, setParams] = useSearchParams();
+    const focus = params.get("cast") || "";
+    const setFocus = (id: string) => setParams(id ? { view: "cast", cast: id } : { view: "cast" });
+    const { barrier, dialog } = useDramaEditGuard("work");
     const [cast, updateCast] = useState(initialRows);
     selected = focus;
     setRows = updateCast;
     return (
-        <CastPanel
-            projectId="work"
-            productionRevision={4}
-            cast={cast}
-            ratios={{ character: "16:9" }}
-            focusId={focus}
-            assetsPending
-            releasing={false}
-            onFocus={setFocus}
-            onOpenInbox={() => {}}
-            onChanged={() => {}}
-            onReleaseAssets={() => {
-                releases++;
-            }}
-            onOpenCanvas={() => {}}
-        />
+        <DramaEditContext value={barrier}>
+            {focus ? <ProductionHeader title="合成作品" stage="assets" context={{ title: "资产详情", backLabel: "返回资产列表", onBack: () => setFocus("") }} onStage={() => {}} onSettings={() => {}} canvas={null} tools={[]} /> : null}
+            <CastPanel
+                projectId="work"
+                productionRevision={4}
+                cast={cast}
+                ratios={{ character: "16:9" }}
+                focusId={focus}
+                assetsPending
+                releasing={false}
+                onFocus={setFocus}
+                onOpenInbox={() => {}}
+                onChanged={() => {}}
+                onReleaseAssets={() => {
+                    releases++;
+                }}
+                onOpenCanvas={() => {}}
+            />
+            {dialog}
+        </DramaEditContext>
     );
 }
 async function render(initial = "", initialRows = rows) {
+    router = createMemoryRouter([{ path: "/projects/work", element: <Page initialRows={initialRows} /> }], { initialEntries: [`/projects/work?view=cast${initial ? `&cast=${encodeURIComponent(initial)}` : ""}`] });
     await act(async () =>
         root.render(
             <QueryClientProvider client={client}>
                 <ConfigProvider theme={{ token: { motion: false } }}>
                     <App>
-                        <DramaEditContext value={barrier}>
-                            <div className="drama-root">
-                                <Page initial={initial} initialRows={initialRows} />
-                            </div>
-                        </DramaEditContext>
+                        <div className="drama-root">
+                            <RouterProvider router={router} />
+                        </div>
                     </App>
                 </ConfigProvider>
             </QueryClientProvider>,
@@ -171,11 +177,21 @@ beforeEach(() => {
     document.body.append(host);
     root = createRoot(host);
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    barrier = new DramaEditBarrier();
     client.setQueryData(dramaKeys.summary("work"), {
         production: { settings: { models: { image: { channelId: "platform", modelKey: "published-image" }, characterImage: { channelId: "platform", modelKey: "character-image" } }, assets: { characterRatio: "16:9", resolution: "2k" } } },
     } as DramaSummary);
     apiClient.defaults.adapter = async (config) => {
+        if (config.method === "post" && config.url === "/resources/access") {
+            const requests = JSON.parse(config.data) as Array<{ resourceId: string; purpose: string; variant: string }>;
+            if (requests.length > 0 && requests.every(({ resourceId, purpose }) => resourceId === "look-image" && purpose === "display")) {
+                reads.push(config.url);
+                const items = requests.map(({ resourceId, variant }) => ({
+                    resourceId,
+                    access: { resourceId, url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", requestedVariant: variant, actualVariant: variant, delivery: "cdn" },
+                }));
+                return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { items } } };
+            }
+        }
         if (config.method === "post" && config.url?.endsWith("/image-prompt")) {
             promptPreviews.push({ path: config.url, input: JSON.parse(config.data || "{}") });
             return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { imagePrompt: `免费预览 ${config.url}`, imageStyleId: "", imageStyleName: "", imageStylePrompt: "" } } };
@@ -201,6 +217,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
     await act(async () => root.unmount());
+    router?.dispose();
     client.clear();
     host.remove();
     mock.restore();
@@ -217,6 +234,37 @@ test("library uses three categories and shows character appearances without open
     expect(host.querySelector('[aria-label="陈观的造型"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="资产详情"]')).toBeNull();
     expect(reads).toEqual([]);
+});
+test("image placeholders follow each cast and look, separating queued retries, active work and failures", async () => {
+    client.setQueryData(dramaKeys.resource("work", "live-content"), {
+        jobs: [
+            { job: { kind: "cast_image", status: "queued", castId: "look", autoRetry: 1, wait: "等待配额" } },
+            { job: { kind: "cast_image", status: "failed", castId: "second", error: "绘图服务不可用" } },
+            { job: { kind: "cast_image", status: "queued", castId: "hero", wait: "等待账号空位" } },
+        ],
+    });
+    await render("", [
+        cast("hero", "character", "陈观", { imageStatus: "running", imageResourceId: "" }),
+        cast("second", "character", "李青", { imageStatus: "failed", imageResourceId: "" }),
+        cast("look", "character", "陈观", { imageStatus: "queued", imageResourceId: "", parentId: "hero", lookName: "夜行" }),
+        cast("third", "character", "赵齐", { imageStatus: "running", imageResourceId: "" }),
+        cast("fourth", "character", "李四", { imageStatus: "draft", imageResourceId: "" }),
+        cast("old", "character", "林舟", { imageStatus: "running" }),
+    ]);
+    const card = (id: string) => host.querySelector(`[data-asset-group="${id}"]`)!;
+    expect(card("hero").textContent).toContain("排队中");
+    expect(card("hero").textContent).toContain("等待重试");
+    expect(card("hero").querySelector(".oceanway-loader")).toBeNull();
+    expect(card("second").querySelector(".is-failed")?.textContent).toContain("生成失败");
+    expect(card("second").querySelector(".oceanway-loader")).toBeNull();
+    expect(card("third").querySelector(".oceanway-loader")).not.toBeNull();
+    expect(card("fourth").textContent).toContain("待生成");
+    expect(card("old").querySelector(".drama-asset-state")?.textContent).toContain("生成中");
+    expect(reads).toEqual([]);
+    expect(host.querySelector(".drama-asset-library-filters")?.textContent).toContain("等待中");
+    await click("等待中1");
+    expect(host.querySelectorAll(".production-asset-card")).toHaveLength(1);
+    expect(card("hero")).not.toBeNull();
 });
 test("running image generation does not trap navigation in the detail workspace", async () => {
     await render("hero");
@@ -250,7 +298,9 @@ test("selected character opens the preview and compact prompt editor with metada
     expect(button("新增子形象")).toBeDefined();
     expect(button("重新生成")).toBeDefined();
     await click("编辑基础造型资料");
-    expect(document.querySelector<HTMLDetailsElement>(".drama-asset-advanced")?.open).toBe(false);
+    expect(document.querySelector("section.drama-asset-advanced h4")?.textContent).toContain("当前资产高级设置");
+    expect(document.querySelector("details.drama-asset-advanced")).toBeNull();
+    expect(button("编辑资产资料与素材", document)).toBeDefined();
     expect(button("保存设定", document).disabled).toBe(true);
     expect(button("添加造型", document)).toBeDefined();
     expect(reads.filter((path) => path.includes("takes"))).toHaveLength(0);
@@ -281,60 +331,101 @@ test("current preview follows a newly adopted image while explicit history stays
     expect(host.querySelector(".drama-asset-preview img")?.getAttribute("data-resource")).toBe("resource:hero-latest");
 });
 test("appearance selection keeps the original cast identity and does not create children", async () => {
+    spyOn(api, "listDramaCast").mockResolvedValue({ cast: rows });
     await render("hero");
     await click("切换到夜行");
     expect(selected).toBe("look");
     await click("编辑夜行资料");
-    expect(document.querySelector<HTMLInputElement>('[aria-label="造型名称"]')?.value).toBe("夜行");
     expect(host.querySelector(".drama-asset-preview img")?.getAttribute("data-resource")).toBe("resource:look-image");
     expect(button("删除造型", document)).toBeDefined();
+    await click("编辑资产资料与素材", document);
+    const current = document.querySelector<HTMLSelectElement>('[aria-label="当前资产形象"]')!;
+    expect(current.value).toBe("look");
+    expect(current.selectedOptions[0]?.textContent).toBe("夜行");
+    await act(async () => document.querySelector<HTMLButtonElement>(".ant-modal-close")!.click());
+    await flush();
     await click("切换到基础造型");
     expect(selected).toBe("hero");
 });
 test("failed dirty save blocks sibling navigation and keeps the original input", async () => {
     const save = spyOn(api, "updateDramaCast").mockRejectedValue(new Error("save conflict"));
     await render("hero");
-    await fillMetadata("外貌描述", "本地新描述");
+    await fill("生成提示词", "本地新描述");
     await click("切换资产 李青");
-    expect(save).toHaveBeenCalledWith("work", "hero", expect.objectContaining({ expectedRevision: 2, appearance: "本地新描述" }));
+    expect(save).toHaveBeenCalledWith("work", "hero", { expectedRevision: 2, imagePrompt: "本地新描述" });
     expect(selected).toBe("hero");
-    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="外貌描述"]')?.value).toBe("本地新描述");
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="生成提示词"]')?.value).toBe("本地新描述");
+});
+test("a late successful save cannot replace input edited while switching assets", async () => {
+    let finish!: (value: { cast: DramaCast }) => void;
+    const save = spyOn(api, "updateDramaCast").mockImplementation(
+        () =>
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+    );
+    await render("hero");
+    await fill("生成提示词", "切换前版本");
+    await click("切换资产 李青");
+    expect(selected).toBe("hero");
+    expect(save).toHaveBeenCalledWith("work", "hero", { imagePrompt: "切换前版本", expectedRevision: 2 });
+    await fill("生成提示词", "保存期间新输入");
+    await act(async () => finish({ cast: { ...rows[0]!, revision: 3, imagePrompt: "切换前版本" } }));
+    await flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(selected).toBe("hero");
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="生成提示词"]')?.value).toBe("保存期间新输入");
+    await click("返回资产列表");
+    expect(button("保存后离开", document)).toBeDefined();
+    expect(selected).toBe("hero");
 });
 test("returning to grid saves dirty input before navigating without generating", async () => {
-    const save = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...rows[0]!, revision: 3, appearance: "已保存描述" } });
+    const save = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...rows[0]!, revision: 3, imagePrompt: "已保存描述" } });
     await render("hero");
-    await fillMetadata("外貌描述", "已保存描述");
+    await fill("生成提示词", "已保存描述");
+    expect(host.querySelectorAll('[aria-label="返回资产列表"]')).toHaveLength(1);
     await click("返回资产列表");
+    expect(save).not.toHaveBeenCalled();
+    expect(selected).toBe("hero");
+    await click("保存后离开", document);
     expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith("work", "hero", { expectedRevision: 2, imagePrompt: "已保存描述" });
     expect(selected).toBe("");
     expect(host.querySelector('[aria-label="资产详情"]')).toBeNull();
     expect(host.querySelectorAll("article")).toHaveLength(2);
 });
 test("polling a new revision retains dirty fields and makes save unavailable", async () => {
     await render("scene");
-    await fillMetadata("环境描述", "本地院落");
-    await act(async () => setRows(rows.map((item) => (item.id === "scene" ? { ...item, revision: 3, appearance: "另一版本" } : item))));
-    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="环境描述"]')?.value).toBe("本地院落");
+    await fill("生成提示词", "本地院落");
+    await act(async () => setRows(rows.map((item) => (item.id === "scene" ? { ...item, revision: 3, imagePrompt: "另一版本" } : item))));
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="生成提示词"]')?.value).toBe("本地院落");
     expect(host.textContent).toContain("该设定已有新版本");
+    await metadata();
     expect(button("保存设定", document).disabled).toBe(true);
     expect(host.querySelector('[aria-label="角色造型序列"]')).toBeNull();
 });
-test("explicit aliases group root identities and every appearance still saves its own cast", async () => {
+test("aliases are searchable but independent roots never merge or save over the other character", async () => {
     const alias = cast("alias-root", "character", "主角", { aliasesJson: '["陈观"]' });
-    const save = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...alias, revision: 3, appearance: "新外观" } });
+    const save = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: { ...alias, revision: 3, imagePrompt: "新外观" } });
     await render();
     await act(async () => setRows([...rows, alias]));
-    expect(host.querySelectorAll(".drama-asset-card")).toHaveLength(2);
-    await click("切换到主角");
+    expect([...host.querySelectorAll("article[data-asset-group]")].map((item) => item.getAttribute("data-asset-group"))).toEqual(["hero", "second", "alias-root"]);
+    await fill("搜索资产名称", "陈观");
+    expect(host.querySelectorAll("article[data-asset-group]")).toHaveLength(2);
+    expect(button("编辑陈观")).toBeDefined();
+    await click("编辑主角");
     expect(selected).toBe(alias.id);
-    expect(host.querySelector(".drama-asset-visual-head h2")?.textContent).toContain("陈观");
-    expect(host.querySelectorAll(".drama-asset-appearance-card")).toHaveLength(3);
-    await fillMetadata("外貌描述", "新外观");
+    expect(host.querySelector(".drama-asset-visual-head h2")?.textContent).toContain("主角");
+    expect(host.querySelectorAll(".drama-asset-appearance-card")).toHaveLength(1);
+    await fill("生成提示词", "新外观");
+    await metadata();
     await click("保存设定", document);
-    expect(save).toHaveBeenCalledWith("work", alias.id, expect.objectContaining({ appearance: "新外观", expectedRevision: 2 }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith("work", alias.id, { imagePrompt: "新外观", expectedRevision: 2 });
     await click("层级视图");
     expect(host.querySelector('[data-appearance-node="alias-root"]')).not.toBeNull();
     expect(host.querySelector('[data-child="alias-root"]')).toBeNull();
+    expect(host.querySelector('[data-appearance-node="hero"]')).toBeNull();
 });
 test("same-group appearance changes retain history layout but isolate historical preview", async () => {
     const takes = spyOn(api, "listDramaTakes").mockResolvedValue({ takes: [{ id: "old-hero", resourceId: "hero-old", version: 1, current: false, source: "pipeline", createdAt: "2026-12-03T00:00:00Z" } as DramaTake] });
@@ -360,13 +451,13 @@ test("orphan appearances remain visible and tree does not drop deeper descendant
     expect(host.querySelector('[data-parent="look"][data-child="deep"]')).not.toBeNull();
 });
 test("creating an appearance reloads the saved parent revision and never generates", async () => {
-    const fresh = { ...rows[0]!, revision: 3, appearance: "父形象新描述" };
+    const fresh = { ...rows[0]!, revision: 3, imagePrompt: "父形象新提示词" };
     const save = spyOn(api, "updateDramaCast").mockResolvedValue({ cast: fresh });
     const listing = spyOn(api, "listDramaCast").mockResolvedValue({ cast: [fresh, ...rows.slice(1)] });
     const added = cast("new-look", "character", "陈观", { parentId: "hero", lookName: "制服" });
     const add = spyOn(api, "addDramaCastLook").mockResolvedValue({ look: added });
     await render("hero");
-    await fillMetadata("外貌描述", fresh.appearance);
+    await fill("生成提示词", fresh.imagePrompt);
     await click("新增子形象");
     expect(save).toHaveBeenCalledTimes(1);
     expect(listing).toHaveBeenCalledWith("work");
@@ -374,6 +465,7 @@ test("creating an appearance reloads the saved parent revision and never generat
     await fill("造型外观", "蓝色制服", document);
     await click("确认保存", document);
     expect(add).toHaveBeenCalledWith("work", "hero", expect.objectContaining({ parentRevision: 3, lookName: "制服", appearance: "蓝色制服" }));
+    expect([...router.state.blockers.values()].map((item) => item.state)).not.toContain("blocked");
     expect(selected).toBe("new-look");
 });
 test("closing a filled appearance dialog never creates it", async () => {
@@ -409,9 +501,9 @@ test("a late parent read cannot open a dialog after switching assets", async () 
 test("category navigation waits for dirty member save and selects the requested asset type", async () => {
     const save = spyOn(api, "updateDramaCast")
         .mockRejectedValueOnce(new Error("save conflict"))
-        .mockResolvedValue({ cast: { ...rows[0]!, revision: 3, appearance: "保留描述" } });
+        .mockResolvedValue({ cast: { ...rows[0]!, revision: 3, imagePrompt: "保留描述" } });
     await render("hero");
-    await fillMetadata("外貌描述", "保留描述");
+    await fill("生成提示词", "保留描述");
     const chooseScene = async () => {
         const select = host.querySelector<HTMLSelectElement>('[aria-label="资产类型"]')!;
         await act(async () => {
@@ -422,12 +514,13 @@ test("category navigation waits for dirty member save and selects the requested 
     };
     await chooseScene();
     expect(selected).toBe("hero");
-    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="外貌描述"]')?.value).toBe("保留描述");
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="生成提示词"]')?.value).toBe("保留描述");
     await chooseScene();
     expect(save).toHaveBeenCalledTimes(2);
+    expect([...router.state.blockers.values()].map((item) => item.state)).not.toContain("blocked");
     expect(selected).toBe("scene");
-    await metadata();
-    expect(document.querySelector('[aria-label="环境描述"]')).not.toBeNull();
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="资产类型"]')?.value).toBe("scene");
+    expect(host.querySelector<HTMLTextAreaElement>('[aria-label="生成提示词"]')?.value).toBe("院落的图片提示词");
 });
 
 test("main prompt saves only the changed prompt when appearance is empty", async () => {

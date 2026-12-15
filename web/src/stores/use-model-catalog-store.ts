@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DramaModelCatalog } from "@/services/api/drama";
 import type { PickerPreviewRow } from "@oceanway/model-picker/preview-cache";
 
 export type ModelCatalogStatus = "idle" | "loading" | "ready" | "error";
@@ -14,6 +15,7 @@ export const useModelCatalogStore = create<{
     hasMore: boolean;
     loadingMore: boolean;
     complete: boolean;
+    drama?: DramaModelCatalog;
     text: ModelCatalogRead;
     media: ModelCatalogRead;
 }>(() => ({ status: "idle", error: null, preview: [], hasMore: false, loadingMore: false, complete: false, text: emptyCatalogRead(), media: emptyCatalogRead() }));
