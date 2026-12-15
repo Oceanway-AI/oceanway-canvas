@@ -395,7 +395,7 @@ export function EcommerceResultGallery({
                                                 <span>重新生成</span>
                                             </button>
                                         </Popover>
-                                        <Popconfirm title="从结果区移除这张图片？" description="原图片仍保留在资产库与任务历史中。" onConfirm={() => onRemove(image)}>
+                                        <Popconfirm title="从结果区移除这张图片？" description="原图片仍保留在素材库与任务历史中。" onConfirm={() => onRemove(image)}>
                                             <button type="button">
                                                 <Trash2 size={15} />
                                                 <span>移除图片</span>

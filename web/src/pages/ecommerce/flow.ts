@@ -56,7 +56,7 @@ function stepDetail(key: CommerceFlowStepKey, input: CommerceFlowInput): string 
             if (!input.submitted) return input.direct ? "点「开始创作」直接按设置出图" : "确认方案后逐张出图";
             return `已完成 ${input.completed} / ${input.planCount} 张${input.failed ? `，${input.failed} 张失败可重试` : ""}`;
         case "deliver":
-            return "全部完成，已保存到资产库，可导出、做成视频或继续下一组";
+            return "全部完成，已保存到素材库，可导出、做成视频或继续下一组";
     }
 }
 

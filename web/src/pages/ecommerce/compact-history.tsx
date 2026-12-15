@@ -193,7 +193,7 @@ export function CompactEcommerceHistory({
                     if (!deleting) setDeleteTarget(null);
                 }}
             >
-                <p>将删除「{deleteTarget?.name?.trim() || "未命名商品"}」。删除后项目无法恢复，已生成的图片仍保留在资产库。</p>
+                <p>将删除「{deleteTarget?.name?.trim() || "未命名商品"}」。删除后项目无法恢复，已生成的图片仍保留在素材库。</p>
             </Modal>
         </div>
     );
