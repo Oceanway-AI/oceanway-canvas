@@ -29,6 +29,7 @@ const StudioProjectDetailPage = lazy(() => import("@/pages/studio/project-detail
 const SharedCanvasPage = lazy(() => import("@/pages/canvas/shared"));
 const ArkPortraitResultPage = lazy(() => import("@/pages/ark-portrait-result"));
 const CreatePage = workspaceRoutePages.create;
+const ViralRecreationPage = workspaceRoutePages.viralRecreation;
 const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
@@ -117,6 +118,7 @@ export const router = createBrowserRouter(
             element: <AuthenticatedWorkspaceLayout />,
             errorElement: <RouteErrorPage />,
             children: [
+                ...(appProduct === "studio" ? [{ path: "/viral-recreation", element: deferred(<ViralRecreationPage />) }] : []),
                 { path: "/", element: <ProductHome product={appProduct}>{deferred(<CreatePage />)}</ProductHome> },
                 { path: "/create", element: deferred(<CreatePage />) },
                 { path: "/drama/film", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },

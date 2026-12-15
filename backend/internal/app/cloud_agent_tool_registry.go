@@ -76,7 +76,9 @@ func buildCloudAgentRegistry() *agenttool.Registry[cloudAgentToolHandler] {
 func cloudAgentToolScope(req CloudAgentRequest, profile bool) agenttool.Scope {
 	return agenttool.Scope{
 		Canvas: len(req.ContextScope) > 0, Skills: req.SkillsEnabled,
-		Vision: req.VisionEnabled, ReadOnly: req.PermissionMode == "read_only", IncludeProfile: profile,
+		Recreation:         req.ChannelID == StudioPlatformChannelID && req.VisionEnabled && req.Recreation != nil && req.Recreation.allowsTool(agenttool.HypitDirect),
+		RecreationProposal: req.ChannelID == StudioPlatformChannelID && req.RecreationEnabled && req.Recreation == nil && req.PageContext == nil && !req.DramaLinked && req.CanvasID != "",
+		Vision:             req.VisionEnabled, ReadOnly: req.PermissionMode == "read_only", IncludeProfile: profile,
 		Drama:  req.DramaLinked,
 		Memory: req.MemoryMode == model.AgentMemoryDocumentModeAuto || req.MemoryMode == model.AgentMemoryDocumentModeReview,
 	}

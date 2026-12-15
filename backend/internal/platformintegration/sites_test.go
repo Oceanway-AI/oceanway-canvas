@@ -8,6 +8,42 @@ import (
 	"testing"
 )
 
+func TestIsolatedStudioRequiresExplicitMode(t *testing.T) {
+	env := map[string]string{
+		"STUDIO_PUBLIC_ORIGIN": "https://test.example", "STUDIO_PUBLIC_BASE_PATH": "/studio",
+		"STUDIO_PLATFORM_ORIGIN": "https://platform.example", "STUDIO_PLATFORM_PRODUCT_KEY": "studio-fixture",
+		"STUDIO_PLATFORM_SESSION_HOSTS": "test.example", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://test.example",
+	}
+	read := func(k string) string { return env[k] }
+	for _, mode := range []string{"", "suite", "typo"} {
+		env["STUDIO_SITE_MODE"] = mode
+		if _, err := NewSitesFromEnv(read); err == nil {
+			t.Fatal("implicitly enabled single site", mode)
+		}
+	}
+	env["STUDIO_SITE_MODE"] = "studio-only"
+	sites, err := NewSitesFromEnv(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := sites.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ContextGateway(r.Context()).Product() != "studio" || r.URL.Path != "/api/tasks" {
+			t.Fatal("wrong gateway or path")
+		}
+		w.WriteHeader(204)
+	}))
+	for _, test := range []struct {
+		path string
+		code int
+	}{{"/studio/api/tasks", 204}, {"/api/tasks", 404}, {"/commerce/api/tasks", 404}, {"/drama/api/tasks", 404}} {
+		w := httptest.NewRecorder()
+		serve.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://test.example"+test.path, nil))
+		if w.Code != test.code {
+			t.Errorf("%s: %d", test.path, w.Code)
+		}
+	}
+}
+
 func TestThreeSitePathsSelectRegisteredIdentity(t *testing.T) {
 	env := map[string]string{}
 	for _, product := range []string{"studio", "drama", "commerce"} {

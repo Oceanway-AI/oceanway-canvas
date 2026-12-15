@@ -2,15 +2,64 @@ package handler
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"yingce/backend/internal/app"
 	"yingce/backend/internal/platformintegration"
 	"yingce/backend/internal/service"
 )
 
 func RegisterStudioTaskRoutes(r *gin.RouterGroup, svc *service.Service) {
+	if os.Getenv("STUDIO_RECREATION_DATA") != "" {
+		g := r.Group("/viral-recreations", func(c *gin.Context) {
+			if svc.SiteProduct(c.Request.Context()) != "studio" {
+				c.Abort()
+				failService(c, app.NotFound("复刻功能仅在 Studio 提供"))
+				return
+			}
+			c.Next()
+		})
+		registerRecreationLibrary(g, svc)
+		g.POST("/runs", func(c *gin.Context) {
+			user, e := currentUser(c, svc)
+			if e != nil {
+				failService(c, e)
+				return
+			}
+			policy, available := loadRuntimePolicy(c, svc)
+			if !available || !enforceRateLimit(c, "tasks:"+user.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+			var req app.RecreationInput
+			if c.ShouldBindJSON(&req) != nil {
+				failService(c, service.BadAuthRequest("复刻参数无效"))
+				return
+			}
+			run, e := svc.StartRecreation(user, platformintegration.Session(c.Request), req)
+			if e != nil {
+				failService(c, e)
+				return
+			}
+			ok(c, run)
+		})
+		g.GET("/runs/:command", func(c *gin.Context) {
+			user, e := currentUser(c, svc)
+			if e != nil {
+				failService(c, e)
+				return
+			}
+			run, e := svc.RecreationStatus(user.ID, c.Param("command"))
+			if e != nil {
+				failService(c, e)
+				return
+			}
+			ok(c, run)
+		})
+	}
 	r.POST("/tasks/estimate", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

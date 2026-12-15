@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
@@ -41,6 +42,8 @@ func (s *Service) CreateStudioCloudAgentRun(ctx context.Context, userID string, 
 	if req.ChannelID != StudioPlatformChannelID || req.LogicalModelID != "" {
 		return nil, response, BadAuthRequest("请选择已发布的平台文本模型")
 	}
+	req.allowRecreation = req.Recreation == nil && req.PageContext == nil && s.SiteProduct(ctx) == "studio" &&
+		os.Getenv("STUDIO_RECREATION_DATA") != "" && os.Getenv("STUDIO_HYPIT_ROOT") != "" && os.Getenv("STUDIO_HYPIT_SKILL") != ""
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req.PlatformTextCapability = nil
@@ -279,7 +282,7 @@ func (s *Service) enqueueStudioAgentTask(run *model.CloudAgentExecution, state *
 		return err
 	}
 	materials := s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{ExecutionAuthorization: authorization})
-	body, err := s.studioTextBodyWithMaterials(ctx, run.UserID, materials, req, authority.Selection)
+	body, err := s.studioTextBodyForRun(ctx, run.UserID, run.ID, materials, req, authority.Selection)
 	if err != nil {
 		return err
 	}

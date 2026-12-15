@@ -179,8 +179,8 @@ func studioAgentVisionVerifiedPixels(t *testing.T, policyOnly bool) {
 			t.Fatalf("%s pixels absent or unsafe body: %v", protocol, err)
 		}
 	}
-	if reads != 3 || accessCalls != 3 {
-		t.Fatal("vision did not resolve original pixels")
+	if reads != 1 || accessCalls != 3 {
+		t.Fatalf("expected one verified download and three authorization checks; got %d reads and %d checks", reads, accessCalls)
 	}
 	ordinary := req
 	ordinary.Input = map[string]any{"config": req.Input["config"], "referenceImages": req.Input["referenceImages"], "textOptions": map[string]any{"maxOutputTokens": 4096}}
@@ -198,8 +198,8 @@ func studioAgentVisionVerifiedPixels(t *testing.T, policyOnly bool) {
 	if _, err := s.studioTextBodyWithMaterials(context.Background(), "user", materials, req, selected); err == nil {
 		t.Fatal("expired image ticket accepted")
 	}
-	if reads != 6 {
-		t.Fatal("invalid authority fetched pixels")
+	if reads != 1 || accessCalls != 7 {
+		t.Fatalf("cached pixels must still require valid authority: %d reads, %d checks", reads, accessCalls)
 	}
 	expired = false
 	if policyOnly {

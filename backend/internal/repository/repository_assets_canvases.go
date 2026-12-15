@@ -95,15 +95,18 @@ func (r *Repository) ReplaceAssets(userID string, assets []model.Asset) error {
 	})
 }
 
+// The internal Pi workspace is not the single output node handed to the user.
+const visibleCanvas = `NOT (id ~ '^vr[0-9a-f]{32}$' AND title = '复刻制作 · 工作素材')`
+
 func (r *Repository) CanvasProjects(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Where("COALESCE(project_id, '') = ''").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Where("COALESCE(project_id, '') = ''").Where(visibleCanvas).Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
 	return projects, err
 }
 
 func (r *Repository) CanvasProjectSummaries(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Where("COALESCE(project_id, '') = ''").Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Where("COALESCE(project_id, '') = ''").Where(visibleCanvas).Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
 	return projects, err
 }
 

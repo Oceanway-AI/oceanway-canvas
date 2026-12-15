@@ -20,7 +20,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
-import { canvasAssetHandoffIds, canvasResourceHandoffIds } from "@/lib/canvas/canvas-asset-handoff";
+import { canvasAssetHandoffIds, canvasResourceHandoffIds, consumeCanvasAssetHandoff } from "@/lib/canvas/canvas-asset-handoff";
 import { loadCanvasResourceHandoffPayloads } from "@/services/canvas-resource-handoff";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { createCanvasGenerationLiveProjectAdapter, registerCanvasGenerationLiveProject } from "@/services/canvas-generation-consumer";
@@ -958,7 +958,11 @@ function CanvasViewportPage() {
     const selectedCharacterAudio = nodes.find((node) => selectedNodeIds.has(node.id) && node.type === CanvasNodeType.Audio && resourceIdFromStorageKey(node.metadata?.storageKey));
 
     useEffect(() => {
-        if (!projectLoaded || searchParams.get("mode") !== "handoff") return;
+        if (searchParams.get("mode") !== "handoff") {
+            assetHandoffRef.current = "";
+            return;
+        }
+        if (!projectLoaded) return;
         const ids = canvasAssetHandoffIds(searchParams);
         if (ids.length) void loadAssetsForUse(ids).catch((error) => message.error(error instanceof Error ? error.message : "转入素材读取失败"));
     }, [projectLoaded, searchParams, message]);
@@ -975,7 +979,7 @@ function CanvasViewportPage() {
                 return `${assetId}:${asset?.kind || "missing"}`;
             })
             .join("|");
-        const handoffKey = `${projectId}:${assetReadiness}:${resourceIds.join("|")}`;
+        const handoffKey = `${projectId}:${assetReadiness}:${resourceIds.join("|")}:${searchParams.get("recreation") ?? ""}`;
         if (assetHandoffRef.current === handoffKey) return;
         assetHandoffRef.current = handoffKey;
 
@@ -996,7 +1000,27 @@ function CanvasViewportPage() {
         };
         void (async () => {
             const resourcePayloads = await loadCanvasResourceHandoffPayloads(resourceIds);
+            const recreation=searchParams.get("recreation");
+            if(recreation){
+                const {viralRecreations}=await import("@/services/api/viral-recreations");
+                const result=await viralRecreations.run(recreation);
+                const video=resourcePayloads[0];
+                if(!result.finalOutput || resourcePayloads.length!==1 || video?.kind!=="video" || result.finalOutput.resourceId!==resourceIds[0] || assetIds.length){
+                    throw new Error("复刻作品与所选成片不一致");
+                }
+                video.title="视频复刻";
+                video.recreationRunId=recreation;
+            }
             if (scope !== getActiveUserScope() || assetHandoffRef.current !== handoffKey) return;
+            if (recreation) {
+                const existing = nodesRef.current.find(node => node.metadata?.recreationRunId === recreation &&
+                    node.metadata.storageKey === `resource:${resourceIds[0]}`);
+                if (existing) {
+                    setSelectedNodeIds(new Set([existing.id]));
+                    setSearchParams(consumeCanvasAssetHandoff(searchParams), { replace: true });
+                    return;
+                }
+            }
             const pendingPayloads = uninsertedCanvasAssetHandoffPayloads(nodesRef.current, [...payloads, ...resourcePayloads]);
             const created = pendingPayloads.length ? await handleProjectAssetsInsert(pendingPayloads) : [];
             if (scope !== getActiveUserScope() || assetHandoffRef.current !== handoffKey) return;

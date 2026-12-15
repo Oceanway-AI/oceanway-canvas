@@ -36,6 +36,7 @@ export const zhCN = {
             manage: "工作台管理",
         },
         sidebar: {
+            viralRecreation: "爆款视频复刻",
             drama: "Drama 工作台",
             home: "创作",
             projects: "短剧制作",

@@ -35,6 +35,7 @@ export const deDE: Messages = {
             manage: "Arbeitsbereich",
         },
         sidebar: {
+            viralRecreation: "Virale Videos nachstellen",
             drama: "Drama",
             home: "Erstellen",
             projects: "Kurzserien",

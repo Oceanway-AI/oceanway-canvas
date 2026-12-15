@@ -162,10 +162,10 @@ func (s *Service) SkillVersionTextPaths(versionIDs []string) (map[string][]strin
 	return result, nil
 }
 
-// AgentReadableSkillPath 是 Agent 可读文件的唯一判定：只读 Markdown、纯文本和 JSON。
+// AgentReadableSkillPath 仅开放资料与声明式工程文本；不加载或执行包内脚本。
 func AgentReadableSkillPath(filePath string) bool {
 	switch strings.ToLower(path.Ext(filePath)) {
-	case ".md", ".txt", ".json":
+	case ".md", ".txt", ".json", ".svml", ".svs", ".svrun":
 		return true
 	default:
 		return false

@@ -51,7 +51,12 @@ type CloudAgentRequest struct {
 	ExpectedConnectionRevision     int64              `json:"expectedConnectionRevision,omitempty"`
 	PermissionMode                 string             `json:"permissionMode"`
 	// PinnedSkillIDs 是用户为对话固定或在本条消息里点名的技能；其他已安装技能由 Agent 按目录自动发现。
-	PinnedSkillIDs        []string `json:"pinnedSkillIds,omitempty"`
+	PinnedSkillIDs []string           `json:"pinnedSkillIds,omitempty"`
+	Recreation     *RecreationContext `json:"recreation,omitempty"`
+	// Only the Studio admission path can enable the proposal tool. Pin the
+	// decision for subsequent steps of this conversation.
+	RecreationEnabled     bool `json:"recreationEnabled,omitempty"`
+	allowRecreation       bool
 	ContextScope          []string `json:"contextScope"`
 	FocusNodeIDs          []string `json:"focusNodeIds,omitempty"`
 	FocusNodeOmittedCount int      `json:"focusNodeOmittedCount,omitempty"`
@@ -454,9 +459,11 @@ func (s *Service) createCloudAgentRun(userID string, req CloudAgentRequest, pare
 	req.ProfileRevision = profile.Revision
 	// 下面这些字段由服务端推导，客户端传入值不参与幂等指纹。
 	req.VisionEnabled, req.DramaLinked, req.SkillsEnabled, req.MemoryMode = false, false, false, ""
+	req.RecreationEnabled = false
 	req.SuiteSource = req.suiteSource
 	id := cloudAgentID(userID, req.IdempotencyKey)
 	fingerprint := cloudAgentFingerprint(req, parentID)
+	req.RecreationEnabled = req.allowRecreation
 	if existing, state, lookupErr := s.cloudAgentTask(userID, id); lookupErr == nil {
 		if state.Fingerprint == "" || state.Fingerprint != fingerprint {
 			return nil, kernel.NewAppError(409, "幂等键已用于不同请求，请使用新的幂等键")
@@ -613,6 +620,14 @@ func (s *Service) createCloudAgentRun(userID string, req CloudAgentRequest, pare
 	system, policy, err := compileCloudAgentPolicies(req, appearance.Canvas.AgentName, &skillPool.Catalog, "", profile, creativeAnchor)
 	if err != nil {
 		return nil, err
+	}
+	if req.Recreation != nil {
+		guides, err := s.recreationGuides(userID, req, skillPool.Pinned)
+		if err != nil {
+			return nil, err
+		}
+		system += guides
+		skillPool.Hints = "本轮复刻所需的原版 Hypit 指南已完整提供，其他资料用 skill_read_file 按需查阅。"
 	}
 	state := cloudAgentState{Version: 1, Request: req, ParentID: parentID, Fingerprint: fingerprint, CreativeAnchor: creativeAnchor, Plan: inheritedPlan, ConfirmationRounds: inheritedConfirmationRounds, ConfirmationFingerprints: inheritedConfirmationFingerprints, Skills: skillPool.Pinned, SkillVersions: skillPool.Versions, SkillHints: skillPool.Hints, Memory: memory, Profile: profile, Policy: policy}
 	canonical := cloudAgentCanonicalFor(system, history, req.Prompt, req, len(profile.Layers) > 0)

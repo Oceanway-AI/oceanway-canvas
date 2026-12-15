@@ -35,6 +35,7 @@ export const jaJP: Messages = {
             manage: "ワークスペース",
         },
         sidebar: {
+            viralRecreation: "バズ動画の再現",
             drama: "Drama",
             home: "作成",
             projects: "ショートドラマ制作",

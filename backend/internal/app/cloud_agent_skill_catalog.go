@@ -381,4 +381,10 @@ func cloudAgentAttachRunContext(canonical *canonicalAgentRequest, state *cloudAg
 	}
 	insertCloudAgentContextMessage(canonical, cloudAgentMemoryContextSource, state.Memory.Text)
 	insertCloudAgentContextMessage(canonical, cloudAgentSkillHintsSource, state.SkillHints)
+	if state.ContextCompactionCount > 0 && len(state.ImageViews) > 0 && state.Request.VisionEnabled {
+		remaining := max(0, state.imageObservationLimit()-state.cloudAgentImageInspectionCalls())
+		canonical.Messages = append(canonical.Messages, cloudAgentRuntimeMessage(cloudAgentRuntimeContext{
+			Kind: cloudAgentContextPriorViews, PreviousViews: state.ImageViews, RemainingImages: &remaining,
+		}))
+	}
 }

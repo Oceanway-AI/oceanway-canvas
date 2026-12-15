@@ -14,6 +14,11 @@ export function canvasResourceHandoffIds(searchParams: URLSearchParams) {
     return unique(searchParams.getAll(RESOURCE_PARAM));
 }
 
+export function recreationCanvasPath(canvasId: string, taskId: string, resourceId: string) {
+    const params = new URLSearchParams({ mode: "handoff", resource: resourceId, recreation: taskId });
+    return `/canvas/${encodeURIComponent(canvasId)}?${params}`;
+}
+
 export function creationCanvasHandoffPath(assetIds: Iterable<string>, expectedCount?: number) {
     const ids = unique(assetIds);
     if (!ids.length || (expectedCount !== undefined && ids.length !== expectedCount)) return undefined;
@@ -31,6 +36,7 @@ export function consumeCanvasAssetHandoff(searchParams: URLSearchParams) {
     next.delete("mode");
     next.delete(ASSET_PARAM);
     next.delete(RESOURCE_PARAM);
+    next.delete("recreation");
     return next;
 }
 

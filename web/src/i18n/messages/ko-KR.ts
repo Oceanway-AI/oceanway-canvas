@@ -35,6 +35,7 @@ export const koKR: Messages = {
             manage: "워크스페이스",
         },
         sidebar: {
+            viralRecreation: "인기 동영상 재현",
             drama: "Drama",
             home: "창작",
             projects: "숏드라마 제작",

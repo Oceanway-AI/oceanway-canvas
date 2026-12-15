@@ -1,6 +1,7 @@
 import { agentCanvasActions, agentCanvasActionLabel } from "@/lib/canvas/agent-canvas-actions";
 import { Button } from "antd";
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { RecreationProposalCard } from "./recreation-proposal-card";
 
 import { motion, useReducedMotion } from "motion/react";
 import { Check, CheckCircle2, ChevronDown, ChevronUp, CircleAlert, CircleDot, Copy, CornerUpLeft, HelpCircle, ListChecks, LoaderCircle, RotateCcw, Undo2, XCircle, Blocks, FoldVertical, Info } from "lucide-react";
@@ -509,6 +510,8 @@ export const AgentChatMessage = memo(function AgentChatMessage({
         );
     }
     if (item.role === "tool") {
+        const proposal=objectField(objectField(item.detail,"result"),"proposal");
+        if(proposal && objectField(item.detail,"toolName")==="recreate_video")return <RecreationProposalCard proposal={proposal}/>;
         if (objectField(item.detail, "status") === "pending") return <AgentPendingToolCard summary={item.text} detail={item.detail} theme={theme} onReject={() => onRejectTool?.(item.id)} onApprove={() => onApproveTool?.(item.id)} />;
         return (
             <div className="flex min-w-0 items-start">
@@ -942,6 +945,7 @@ export function AgentToolCard({
 }) {
     const state = toolCardState(title, text, detail);
     const toolName = agentToolName(title, detail);
+    const proposal=objectField(objectField(detail,"result"),"proposal");
     const category = agentToolCategory(toolName, detail);
     const categoryLabel = agentToolCategoryLabel(toolName, category);
     const summary = friendlyAgentToolSummary(toolName, text, detail);
@@ -950,6 +954,7 @@ export function AgentToolCard({
     const undoState: AgentCanvasUndoState | undefined = objectField(detail, "undoStatus") === "undone" ? { status: "done" } : undoTarget ? undoStates?.[agentCanvasUndoKey(undoTarget)] : undefined;
     const isNodeRead = toolName === "canvas_get_state" && category === "read";
     const [readExpanded, setReadExpanded] = useState(false);
+    if (toolName === "recreate_video" && proposal) return <RecreationProposalCard proposal={proposal} />;
     const visibleActions = actions.slice(0, isNodeRead && !readExpanded ? 1 : 8);
     const collapsedReadNodeCount = isNodeRead ? Math.max(0, actions.length - visibleActions.length) : 0;
     const isPlain = !actions.length && !state.isError;
