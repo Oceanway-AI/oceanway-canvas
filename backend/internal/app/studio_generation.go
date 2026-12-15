@@ -55,13 +55,9 @@ func (s *Service) createStudioGeneration(ctx context.Context, userID string, ses
 			}
 		}
 	}
-	encoded, err := s.encryptStudioValue(command)
-	if err != nil {
-		return nil, response, err
-	}
 	now := time.Now()
 	task := model.Task{PlatformProduct: s.studioGateway(ctx).Product(), ID: id, UserID: userID, ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Provider: "platform", Model: selected.Name, Prompt: req.Prompt, InputJSON: input, Status: model.TaskStatusRunning, Stage: "正在提交生成", StartedAt: &now, TraceID: req.TraceID, RequestID: req.RequestID, WorkbenchKind: workbenchKindFromTaskInput(req.Input, req.Type), PlatformGenerationRequest: command.RequestID, PlatformWorkspaceID: command.WorkspaceID}
-	ex := model.StudioExecution{TaskID: id, UserID: userID, CommandID: req.CommandID, IntentHash: hash, State: "generation_v1", EnvelopeEncrypted: encoded}
+	ex := model.StudioExecution{TaskID: id, UserID: userID, CommandID: req.CommandID, IntentHash: hash, State: "generation_v1"}
 	if budget != nil {
 		ex.DramaProjectID, ex.AuthorizationEncrypted, ex.Released = budget.ProjectID, budget.Authority.grant, true
 	}
@@ -71,14 +67,19 @@ func (s *Service) createStudioGeneration(ctx context.Context, userID string, ses
 		}
 	}
 	var first bool
-	if budget != nil {
-		err = s.registerStudioDramaCanvasChild(budget, userID, func(repo *repository.Repository) error {
-			var e error
-			first, e = repo.RegisterStudioGeneration(ex, &task)
+	register := func(repo *repository.Repository) error {
+		frozen, e := s.freezeMediaOrigin(repo, &task, ex.DramaProjectID, &command)
+		if e != nil {
 			return e
-		})
+		}
+		ex.EnvelopeEncrypted = frozen
+		first, e = repo.RegisterStudioGeneration(ex, &task)
+		return e
+	}
+	if budget != nil {
+		err = s.registerStudioDramaCanvasChild(budget, userID, register)
 	} else {
-		first, err = s.repo.RegisterStudioGeneration(ex, &task)
+		err = s.repo.Transaction(register)
 	}
 	if errors.Is(err, repository.ErrTaskStateConflict) {
 		return nil, response, NewAppError(409, "此任务命令已用于不同的创作意图")

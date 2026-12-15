@@ -91,7 +91,7 @@ func (s *Service) projectSiteContext(ctx context.Context, user, id string) (cont
 			return ctx, canvasErr
 		}
 		if canvas.ProjectID == "" {
-			return ctx, nil
+			return s.siteContext(ctx, model.ProjectHomeStudio)
 		}
 		project, err = repo.ProjectForUser(user, canvas.ProjectID)
 	}
