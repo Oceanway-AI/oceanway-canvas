@@ -78,7 +78,7 @@ func workspaceCanvasSummary(document model.CanvasProject, mainCanvasID string) W
 		Role: role, Revision: document.Revision, UpdatedAt: document.UpdatedAt}
 }
 
-func (s *Service) WorkspaceProjects(userID, site, query, cursor string, limit int) (WorkspaceProjectPage, error) {
+func (s *Service) WorkspaceProjects(userID, site, projectType, query, cursor string, limit int) (WorkspaceProjectPage, error) {
 	page := WorkspaceProjectPage{Items: make([]WorkspaceProjectSummary, 0)}
 	site = strings.TrimSpace(site)
 	if site == "" {
@@ -86,6 +86,9 @@ func (s *Service) WorkspaceProjects(userID, site, query, cursor string, limit in
 	}
 	if site != "all" && site != model.ProjectHomeStudio && site != model.ProjectHomeDrama && site != model.ProjectHomeCommerce {
 		return page, BadAuthRequest("项目站点无效")
+	}
+	if projectType != "" && projectType != model.ProjectTypeShortDrama && projectType != model.ProjectTypeCommerce && projectType != model.ProjectTypeGeneral {
+		return page, BadAuthRequest("项目类型无效")
 	}
 	if limit < 1 || limit > 100 || utf8.RuneCountInString(query) > 240 {
 		return page, BadAuthRequest("项目查询范围无效")
@@ -97,7 +100,7 @@ func (s *Service) WorkspaceProjects(userID, site, query, cursor string, limit in
 			return page, BadAuthRequest("项目分页游标无效")
 		}
 	}
-	projects, err := s.repo.WorkspaceProjects(userID, site, strings.TrimSpace(query), after.ID, after.UpdatedAt, limit+1)
+	projects, err := s.repo.WorkspaceProjects(userID, site, projectType, strings.TrimSpace(query), after.ID, after.UpdatedAt, limit+1)
 	if err != nil {
 		return page, err
 	}

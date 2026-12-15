@@ -34,7 +34,7 @@ export type WorkspaceProjectDetail = {
 export type WorkspaceProjectPage = { items: WorkspaceProjectSummary[]; nextCursor?: string };
 export type WorkspaceProjectSite = AppProduct | "all";
 
-export function listWorkspaceProjects(options: { site?: WorkspaceProjectSite; query?: string; cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
+export function listWorkspaceProjects(options: { site?: WorkspaceProjectSite; type?: WorkspaceProjectSummary["type"]; query?: string; cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
     return http.get<WorkspaceProjectPage>("/workspace/projects", { params: compactApiParams(options), signal });
 }
 

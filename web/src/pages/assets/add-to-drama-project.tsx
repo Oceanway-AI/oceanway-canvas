@@ -1,26 +1,33 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Select } from "@/components/ui/base/select";
-import { listProjects } from "@/services/api/projects";
+import { ReferenceProjectSelect } from "@/components/assets/reference-project-select";
+import { useWorkspaceProjectScope, workspaceProjectScope } from "@/lib/workspace-project-scope";
 import { addLibraryReferenceToDramaProject } from "@/services/library-project-reference";
-import { useUserStore } from "@/stores/use-user-store";
+
 import type { LibraryAsset } from "./asset-library-format";
 
 export function AddToDramaProject({ asset, onClose }: { asset: LibraryAsset; onClose: () => void }) {
-    const actor = useUserStore((s) => s.user?.id);
+    const scope = useWorkspaceProjectScope();
+    return <ScopedReference key={scope + asset.id} scope={scope} asset={asset} onClose={onClose} />;
+}
+
+function ScopedReference({ asset, onClose, scope }: { asset: LibraryAsset; onClose: () => void; scope: string }) {
+    const client = useQueryClient();
     const { message } = App.useApp();
     const [projectId, setProjectId] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const projects = useQuery({ queryKey: ["drama-reference-projects", actor], queryFn: () => listProjects(), retry: false });
-    const options = (projects.data?.projects || []).filter((p) => p.project.type === "short-drama").map((p) => ({ value: p.project.id, label: p.project.name }));
     const submit = async () => {
+        if (!projectId || busy || scope !== workspaceProjectScope()) return;
         setBusy(true);
         setError("");
         try {
-            await addLibraryReferenceToDramaProject(projectId, asset);
+            await addLibraryReferenceToDramaProject(projectId, asset, scope);
+            if (scope !== workspaceProjectScope()) return;
+            void client.invalidateQueries({ queryKey: ["workspace-project"] });
+            void client.invalidateQueries({ queryKey: ["material-usage", scope] });
             message.success("已加入项目参考，可在作品画布的项目资产中引入");
             onClose();
         } catch (e) {
@@ -30,26 +37,22 @@ export function AddToDramaProject({ asset, onClose }: { asset: LibraryAsset; onC
         }
     };
     return (
-        <AppModal open title="加入项目参考" okText="确认加入" onCancel={onClose} onOk={() => void submit()} confirmLoading={busy} okButtonProps={{ disabled: !projectId || !options.some((p) => p.value === projectId) }}>
+        <AppModal open title="加入项目参考" okText="确认加入" onCancel={onClose} onOk={() => void submit()} confirmLoading={busy} okButtonProps={{ disabled: !projectId }}>
             <p className="mb-3">{asset.title}</p>
-            <Select
-                ariaLabel="选择影视项目"
-                appearance="field"
-                showSearch
-                optionFilterProp="label"
-                value={projectId || undefined}
-                options={options}
-                onChange={(value: string) => setProjectId(value)}
-                loading={projects.isFetching}
-                placeholder="选择影视项目"
+            <ReferenceProjectSelect
+                value={projectId}
+                onChange={(id) => {
+                    setProjectId(id);
+                    setError("");
+                }}
+                disabled={busy}
             />
             <p className="mt-3 text-sm text-muted-foreground">加入参考后可在项目画布中使用；镜头或角色的当前采用保持不变。</p>
-            {projects.error || error ? (
+            {error ? (
                 <p role="alert" className="text-destructive">
-                    {error || projects.error?.message}
+                    {error}
                 </p>
             ) : null}
-            {!projects.isPending && !projects.error && !options.length ? <p>请先创建影视项目。</p> : null}
         </AppModal>
     );
 }

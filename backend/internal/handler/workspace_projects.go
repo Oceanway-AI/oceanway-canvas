@@ -21,7 +21,7 @@ func RegisterWorkspaceProjectRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		page, err := svc.WorkspaceProjects(user.ID, c.Query("site"), c.Query("query"), c.Query("cursor"), limit)
+		page, err := svc.WorkspaceProjects(user.ID, c.Query("site"), c.Query("type"), c.Query("query"), c.Query("cursor"), limit)
 		if err != nil {
 			failService(c, err)
 			return
@@ -54,6 +54,9 @@ func RegisterWorkspaceProjectRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		detail, err := svc.WorkspaceProjectDetail(user.ID, c.Param("id"))
+		if service.IsProjectNotFound(err) {
+			err = service.NotFound("项目不存在或无权访问")
+		}
 		if err != nil {
 			failService(c, err)
 			return

@@ -11,6 +11,7 @@ import { WorkspaceState } from "@/components/layout/workspace-state";
 import { ASSET_CATEGORY_LABELS, normalizeAssetCategory } from "@/lib/asset-category";
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { linkProjectAsset, unlinkProjectAsset, type ProjectAsset } from "@/services/api/projects";
+import { saveProjectReference } from "@/services/project-reference-write";
 import { workspaceProjectScope } from "./project-presentation";
 
 export function ProjectMaterials({ materials, projectId, editable, onChanged, scope }: { materials: ProjectAsset[]; projectId: string; editable: boolean; onChanged: () => Promise<void>; scope: string }) {
@@ -20,7 +21,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
             const session = captureUserSession();
             assertCurrentUserSession(session);
             if (scope !== workspaceProjectScope()) throw new DOMException("项目空间已切换", "AbortError");
-            await unlinkProjectAsset(projectId, assetId);
+            await saveProjectReference(scope, session, projectId, assetId, false, () => unlinkProjectAsset(projectId, assetId, session.signal));
             assertCurrentUserSession(session);
         },
         onSuccess: async () => {
@@ -33,7 +34,9 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
         if (scope !== workspaceProjectScope()) throw new DOMException("项目空间已切换", "AbortError");
         const item = ids.length === 1 ? items.find((entry) => entry.id === ids[0]) : undefined;
         if (!item?.remoteAssetId || item.archived || item.disabledReason) throw new Error("请选择一项可用的素材");
-        await linkProjectAsset(projectId, { assetId: item.remoteAssetId, category: normalizeAssetCategory(item.category), title: item.title, source: "uploaded" }, session.signal);
+        await saveProjectReference(scope, session, projectId, item.remoteAssetId, true, () =>
+            linkProjectAsset(projectId, { assetId: item.remoteAssetId!, category: normalizeAssetCategory(item.category), title: item.title, source: "uploaded" }, session.signal),
+        );
         assertCurrentUserSession(session);
         if (scope !== workspaceProjectScope()) return;
         setPickerOpen(false);
@@ -82,7 +85,7 @@ export function ProjectMaterials({ materials, projectId, editable, onChanged, sc
                                     <div className="flex items-center justify-between gap-2">
                                         <Tag>{ASSET_CATEGORY_LABELS[normalizeAssetCategory(asset.category)]}</Tag>
                                         {editable ? (
-                                            <Popconfirm title="将此素材移出项目？" description="素材库中的文件会保留。" okText="移出项目" cancelText="取消" onConfirm={() => remove.mutateAsync(asset.id)}>
+                                            <Popconfirm title="将此素材移出项目？" description="素材库中的文件会保留。" okText="移出项目" cancelText="取消" onConfirm={() => remove.mutate(asset.id)}>
                                                 <Button type="text" loading={remove.isPending && remove.variables === asset.id} disabled={remove.isPending && remove.variables !== asset.id}>
                                                     移出项目
                                                 </Button>

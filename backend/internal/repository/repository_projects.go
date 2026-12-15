@@ -16,20 +16,25 @@ import (
 // ErrProjectNameConflict 表示同一用户下的项目名称已被占用。
 var ErrProjectNameConflict = errors.New("project name conflict")
 
+// Personal directory reads must not infer team access from creator identity.
+func (r *Repository) personalProjects(userID string) *gorm.DB {
+	return r.db.Model(&model.Project{}).Where("user_id = ? AND platform_workspace_id = ''", userID)
+}
+
 func (r *Repository) Projects(userID string) ([]model.Project, error) {
 	var projects []model.Project
-	err := r.db.Where("user_id = ?", userID).Order("updated_at desc").Find(&projects).Error
+	err := r.personalProjects(userID).Order("updated_at desc, id desc").Find(&projects).Error
 	return projects, err
 }
 
 func (r *Repository) ProjectsPage(userID string, page int, pageSize int) ([]model.Project, int64, error) {
 	var projects []model.Project
 	var total int64
-	query := r.db.Model(&model.Project{}).Where("user_id = ?", userID)
+	query := r.personalProjects(userID)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	if err := query.Order("updated_at desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&projects).Error; err != nil {
+	if err := query.Order("updated_at desc, id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&projects).Error; err != nil {
 		return nil, 0, err
 	}
 	return projects, total, nil
@@ -37,7 +42,7 @@ func (r *Repository) ProjectsPage(userID string, page int, pageSize int) ([]mode
 
 func (r *Repository) ProjectForUser(userID string, id string) (*model.Project, error) {
 	var project model.Project
-	if err := r.db.First(&project, "id = ? AND user_id = ?", id, userID).Error; err != nil {
+	if err := r.personalProjects(userID).First(&project, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &project, nil

@@ -497,8 +497,8 @@ export function linkProjectAsset(projectId: string, input: { assetId: string; ca
     return http.post<{ asset: ProjectAsset }>(`/projects/${encodeURIComponent(projectId)}/assets`, input, { signal });
 }
 
-export function unlinkProjectAsset(projectId: string, assetId: string) {
-    return http.delete<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}`);
+export function unlinkProjectAsset(projectId: string, assetId: string, signal?: AbortSignal) {
+    return http.delete<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}`, { signal });
 }
 
 export function updateProjectAssetCategory(projectId: string, assetId: string, category: AssetCategory, signal?: AbortSignal) {

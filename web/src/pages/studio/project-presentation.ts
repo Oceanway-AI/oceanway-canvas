@@ -1,18 +1,9 @@
 import { siteURL } from "@/lib/site-url";
 import type { WorkspaceProjectSummary } from "@/services/api/workspace-projects";
-import { useUserStore } from "@/stores/use-user-store";
+export { workspaceProjectScope, useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
 
 export const projectSiteNames = { studio: "Studio", drama: "Drama", commerce: "Commerce" } as const;
 export const projectTypeNames = { general: "通用创作", "short-drama": "影视项目", commerce: "商品项目" } as const;
-
-export function workspaceProjectScope() {
-    const state = useUserStore.getState();
-    return JSON.stringify([state.user?.id, state.workspaceContext?.workspaceId, state.workspaceContext?.membershipGeneration]);
-}
-
-export function useWorkspaceProjectScope() {
-    return useUserStore((state) => JSON.stringify([state.user?.id, state.workspaceContext?.workspaceId, state.workspaceContext?.membershipGeneration]));
-}
 
 export function projectDetailPath(projectId: string) {
     return `/projects/${encodeURIComponent(projectId)}`;
