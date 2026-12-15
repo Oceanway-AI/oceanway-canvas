@@ -20,28 +20,44 @@
 
 # AGENTS.md
 
-2026-11-18 WP-STUDIO-020 完成。生产已受管升级至自有 v2.0.7／4c1d575／schema101，旧任务账务、渠道分组定价、独立 OSS 与本地账号查询退出。本地最终8项及发行18个job通过，真实免费 Platform／Pi、清理重入、再次采用、生产上传播放和重开、配套回退均有记录。开发、测试和部署统一 PostgreSQL 与 Redis，必须显式设置 `DATABASE_URL`、`REDIS_URL` 及 `STUDIO_*`。新测试使用 `CANVAS_TEST_POSTGRES_DSN` 独立 schema。身份直接使用 Platform 数字 ID，清理先释放实际绑定命令与所持委托。五项平台吸收建议仍待提供方评估实施，团队／购买返回／完整资产A3沿原包。实际范围与制品证据见 [最终验收](docs/verification/platform-ecosystem-production-20261118/README.md)，下方历史记录保留原版本范围。
+## Drama 与 Studio 并行开发
 
-2026-11-09 模型供给交接续记：提供方会话已完成，模型设置本地提交b20e4715b999df4ee1cedb9704f3f4f33e650347，固定验收树与提交仅差验收JSON；207前端/28顶层后端专项通过。原冻结样例未重新导出，7/8抽查契约源码相同、media_configuration有差异，不能改标最终双仓已联验。共享Platform仍有其他会话dirty，须独立检出；未push/合并/部署/收费。本轮仅文档与证据，交接docs/verification/model-supply-joint-20261109/README.md及Docs PROC-02-067已补当前版本和接手顺序；后续固定版本复验→尺寸→参考→变体/Agent，A3未完。下方未提交表述为历史。
+`Oceanway-AI/oceanway-canvas` 的 `main` 是共同源码基线。沿 Docs 的 PRD-SUITE-001、FS-SUITE-001、DEV-X-01-018 和 WP-SUITE-001 协作。产品分工决定修改范围，发布版本看各环境的实际部署记录。
 
-2026-11-09 模型供给联合首批：与会话01a1bbad-1640-7ac3-8c82-ae59a56fae48协作；Docs计划f1fa61d0、Studio合同13ab270/RED2b25b89/实现f210dfa。修multipleOf零起点范围、audio别名和原控件；提供方隔离HTTP发布/PG预览合成样例经正式rc.6→Studio→前端同源golden验收。图片output_mapping_unverified保留为拒绝用例，视频只代表免费预览就绪。99前端431断言、Go race24顶层＋40子例/3包、type/lint/build/vet/格式/Docs通过；旧视频2测试补显式预算确认，产品门禁不变。证据docs/verification/model-supply-joint-20261109、全局PROC-02-067；Platform候选仍未提交，以源码集合摘要追踪，不能只用HEAD7401e5cf重现。无push/部署/付费/旧任务重试。size_presets/x-size-constraints、参考依赖/总数/首尾帧、变体UI/Agent扩展参数及A3余项未完；非浏览器/真实云或生产供给验收。
+### 先按调用方确定归属
 
-2026-11-09 A3首批本机修正：沿独立A2工作区，Docs计划200623f7，RED faa07bc/6ade364/ee83aaf/687db0c，实现f12070b。补resultStorageKeys及原生工具结构化结果、旧漏索引Platform历史、普通/Agent新媒体Task输入ID、持久Agent/Pi/事件/撤销引用；原本地清理与六类删除事务禁止删除Platform Resource；trashed新采用409、原binding读取及账号拒绝通过。35顶层路由/引用专项＋27子例，37顶层app race＋32子例（首轮2项缺Pi依赖，按原锁安装后定向通过），8顶层handler race＋7子例；vet/build/gofmt/Docs通过。证据docs/verification/native-assets-a3-20261109、Docs PROC-02-068 A3。未push/部署/付费/旧任务重试/修改SDK或云。永久删除、完整release/outbox/project snapshot、旧加密执行输入投影、团队和权威元数据仍待办，rc.6没有宽高时长；不称A3整体或上线完成。仅SQLite/假Platform/真实Node Pi免费夹具，未验PG多进程、浏览器或实际TOS/CDN。
+下表前端路径相对 `web/src/`，后端路径相对 `backend/internal/`。先查路由、导入、服务调用和相邻测试。多个产品消费的代码按共享处理，测试随被测行为归属。
 
-2026-11-09 A2本机完成：独立codex/studio-assets-a2-20261109从A1 1094b50继续，Docs计划d814895e、RED b9a0da3、实现cb0a95c。/create点击转画布时复用ready Resource建立确定性业务Asset，单卡/整会话、部分保存重入、账号切换及原生画布/Agent选择器通过；原生成Resource-only回填不改。历史空对象坐标误关联修为按Resource ID精确保护，历史保留输出固定引用。67前端（含独立React按钮夹具）、10顶层handler race＋3子例、2原生历史测试/type/lint/vet/build/格式通过。免费浏览器2Asset/2Resource/2绑定/3节点/0连线/会话引用重开一致，实际JPEG/MP4可读播放，0模型提交/旧失败重试。证据docs/verification/native-assets-a2-20261109，Docs PROC-02-068 A2节。未push/部署/改Platform SDK或云；完整解绑/永久删除、团队、媒体元数据及性能仍A3。夹具为独立SQLite＋假Platform，不称真实TOS/CDN或生产PG；手动浏览器fixture在验收取证后触发默认10分钟超时，非产品测试失败，复跑用-timeout 0，测试端口均已关闭。
+| 负责范围 | 页面和交互 | 服务和数据 |
+| --- | --- | --- |
+| Drama 会话 | 影视项目、制作页、分集、影视画布适配。包括 `pages/drama/`、`pages/projects/` 内影视页面（含 `original/`、`studio/`）、`components/drama/`、`lib/drama/`、`pages/canvas/drama-workspace.tsx` | `services/api/drama*.ts`、`production/`、`handler/drama*.go`、`app/{drama*,studio_drama*,cloud_agent_drama*}.go` 中的影视规则。制作页、画布、Agent 共用领域命令和数据 |
+| Studio 会话 | 通用项目目录、详情、创作入口和自由画布入口。包括 `pages/studio/` 及 `pages/create/` 中仅由 Studio 使用的交互 | 仅 Studio 消费的页面查询、展示适配和测试。项目读写、工作区身份、画布保存沿共同服务 |
+| 共享模块 | `router.tsx`、`lib/app-product.ts`、公共布局和主题、原生画布组件、算法及状态、模型选择、资产、任务、Agent 公共界面 | `services/api/{request,suite,workspace-projects}.ts`、`app/suite*.go`、`platformintegration/`、通用 Agent、素材、计费、队列、权限、模型与迁移。依赖锁、构建、CI 和根规范也由一方统筹 |
 
-2026-11-09 原生资产库A1：独立分支代码855fbed，失败测试5653362/c0ab5c2/164ab6f/d0b11fc；复用OAC原资产页/CRUD/同步，修Studio路由501、Platform身份跳过显式Asset保存读取、folderId丢失；共享浏览只读Access不adopt，显式采用固定Resource生成业务Asset，卡片走thumbnail/poster。软回收可恢复，旧永久删除/物理清理暂停。50前端、Studio handler/原资产专项、3顶层race、type/lint/vet/build通过；免费浏览器3资产/2Resource/2绑定/0删除任务，关页重开同ID。证据docs/verification/native-asset-library-20261109，规范Docs PDOC-STUDIO-03-004/DEV-STUDIO-07-004，交接PROC-02-068。未部署/推送/改Platform SDK或云/付费/重试旧任务。下一步A2修/create ready Resource显式采用和原画布/Agent选择器，A3元数据/团队/完整释放与性能；不宣称本机夹具为真实TOS/CDN或全功能验收。
+`pages/projects/studio/console-layout.tsx` 是 Drama 制片台，`pages/studio/project-detail.tsx` 是 Studio 项目页。后端 `studio_*` 前缀也用于公共服务。改影视参考图展示归 Drama，改原生参考图上限或素材保存需核对全部消费者。Platform 的模型供给、授权与价格由 `oceanway-platform` 维护，涉及其合同需单独登记提供方和消费方版本。
 
-2026-11-09真实Agent接续：d04c2a6/809b5e3已部署18448，未确认额度只预览，Skills原路由共享注册，原单一Agent合同v21/编译器v7及摘要使用Platform资金权威。免费RED→GREEN/race与原生浏览器取消/拒绝通过；一个新Mini参考图生视频成功，实际200.7878点≤250，原worker归档一次、输入引用释放，4节点2连线/素材/Task在进行中和完成后关页重开均恢复。原失败保留，Console/原108受保护容器/nginx不变，无push，Platform/18420/Pi保持。证据docs/verification/agent-media-reference-20261109、全局Docs PROC-02-067；C4整体未完，付费进程重启/无画布媒体/团队全链及Resource宽高时长仍待办。下一步C2两图片异步恢复与另一视频系列。
+### 一个任务一个分支，一个会话一个工作区
 
-2026-11-08 23:43 真实闭环：本轮用户授权测试发布，Studio ff6a3ce 已在18448运行，Platform dba921b5在18447，18420原异步发行补processing映射。新画布sQ3Xqpn5rFRjYHy6Pjigf通过原生按钮真实生成gpt-image-2与Seedance Mini（4秒720p），明确上限20/250，最终结算20/200.7878积分；原worker入库、原件摘要、CDN派生、播放和关页重开同ID通过。原Pi/Task保留，旧失败未重试，Console及受保护服务不变。证据docs/verification/native-media-actual-budget-20261108，规范/全局交接Docs PROC-02-067。本批Agent额度路径只有免费测试，付费审批/参考素材、异步图片、第二视频系列及完整故障矩阵仍待验；不宣称全部首发已完成。下文禁止部署为早期分工，未来操作仍按当前用户范围。
+1. 开工或恢复先查 `git remote -v`、`git status -sb`、`git worktree list` 和 `git rev-parse HEAD`。核对组织仓、分支、目录、基线及未提交修改。不设长期产品分支。功能用 `feat/drama-<任务>`、`feat/studio-<任务>`，修复用 `fix/<产品>-<任务>`，共享改动用 `feat/shared-<任务>` 或 `fix/shared-<任务>`。
+2. 新任务先 `git fetch origin main`，从同一主线用 `git worktree add --no-track -b <任务分支> <新目录> origin/main`。预建目录先核对与主线的差异，无本地提交或修改时可 `git merge --ff-only origin/main`。在 Codex 分别打开各自仓库根目录。只编辑和暂存本人任务的文件，不切换、清理或代提其他工作树。合入后可在自己的干净目录从最新主线再开短分支。清理前核对已合入、无修改及会话已结束。
+3. 涉及共享代码时先在另一工作树只读核对 `git status --short` 和 `git diff --name-only origin/main...HEAD`。同一共享文件由一个会话负责。可由任一方接手，无需常驻第三会话。把公共改动拆为独立提交，跨任务共用时先集成共享分支，再让两侧同步并复验。另一方先做不相交部分，不复制实现或覆盖冲突。
+4. 同一共享文件、Docs 写入、主线合入和同一环境切换各自串行。两个会话可在 Canvas 的 `git rev-parse --path-format=absolute --git-common-dir` 所指目录中用 `mkdir` 分别占用 `ow-shared`、`ow-docs`、`ow-main`、`ow-release-<环境>`。成功后登记分支和范围，完成后只释放自己的目录。已占用或中断时先核对交接，不抢占。跨克隆在联合工作包协调。Docs 在自己的 `main` 上更新。
+5. 交接写清「产品和任务、分支与提交、改动文件和消费者、已验与未验、环境占用和下一步」。合入前刷新主线，在干净候选上整合最新提交，解决冲突后重验受影响范围，检查 `git diff --check origin/main...HEAD`。按授权依次合入，回读远端 SHA，禁止强推共享分支。
+
+### 验收与发布
+
+- 每个工作区独立安装依赖，隔离端口、缓存、构建目录及 `CANVAS_BACKEND_DATA_DIR`。独立后端隔离 PostgreSQL、Redis 和队列。共用开发 API 时只保留一套服务和 worker，另一会话不得重启服务、迁移或另起消费者。
+- 仅改产品页面时验证该产品对应行为。在 `web/` 可按需运行 `bun test ./test/drama-workspace-route.test.ts` 或 `bun test ./test/studio-workspace-entry.test.ts`。共享改动在同一候选上覆盖两侧受影响路径，必要时加 Commerce。画布往返核对同一项目、画布 ID、保存重开与权限，往返定位可用 `bun test ./test/suite-native-canvas.test.ts`。服务端按第 8 节选包和具名用例。规则文档改动验证入口、工作区和命令。
+- 默认免费验收，保留作品、手工修改、预算与任务。未获本次授权不得触发真实生成、重试、后处理、启动旧队列或重置共享数据。
+- 需构建时在各自 `web/` 用 `VITE_APP_PRODUCT=drama VITE_APP_BASE_PATH=/drama/ bun run build` 或 `VITE_APP_PRODUCT=studio VITE_APP_BASE_PATH=/studio/ bun run build`，个人预览换成已登记的实际基路径。前端可分别选择兼容版本，产品身份由后端核验。共同 API、worker、数据结构变更要核对现网各端兼容性、迁移顺序、在途任务与回退，再统一切换。
+- 个人预览、正式测试站、生产分别核对授权。合入源码不自动授权发布。先读 `.github/workflows/`，PR 可触发质量检查，推 `main` 或 `v*` 标签可触发镜像发布。仅在明确允许跳过 CI 时使用 `[skip ci]`，不擅自打标签或手动触发工作流。按环境记录前端和 API 提交、制品摘要、Platform 依赖、配置与数据版本、验证结果和回退点。
 
 ## 三站点当前实施基线（2026-12-07）
 
 - 用户已批准收口前四阶段：原规范与唯一源码、共同项目/素材/画布结构、三站路由与 Studio 项目入口、已有影视流程完整归位 Drama。Commerce 完整业务归位留在下一阶段。
 - 一个 OAC 工程、一套应用后端和业务库、三个站点页面；三站直接复用画布、任务、素材及 Agent 能力。不再为站点间通信扩展三库 peer、handoff ticket、远端画布 iframe 或互投协议。
 - 早期 Studio 影视流程是 Drama 的核心业务实现；旧独立 Drama 仅作为 UI/交互来源，已移植的资产界面保留。主画布归业务项目，Drama 默认整剧主画布和左侧内容定位，多画布为可选扩展。
-- 测试数据可重置；不为旧测试数据、旧接口或临时结构增加长期兼容层。保留已有源码成果及其他工作区修改。
+- 仅本次创建的可丢弃测试夹具可按计划重建。保留已有源码成果、用户数据及其他工作区修改。
 - 开发阶段只做受影响行为的最小必要验证；正式生产切换前禁止全量 CI、全仓测试和重复组合回归。不得通过推送意外触发全量 CI。第 8 节规定当前验证方式，优先于下方历史验收记录。
 
 ## OceanWay Studio 历史改造边界（2026-11-07）
@@ -76,7 +92,7 @@
 
 详细说明请参考 [docs/AGENT_LOCAL_DEVELOPMENT.md](docs/AGENT_LOCAL_DEVELOPMENT.md)。
 
-**快速启动**：
+仅在获准启动后使用以下单工作区命令。先按第 7 节设置 `DATABASE_URL`、`REDIS_URL`、`STUDIO_*` 及各站点配置。并行预览须指定独立端口。
 
 ```bash
 # 1. 安装 Agent runtime 依赖
@@ -206,7 +222,7 @@ cd web && bun run dev
 - 数据与业务变化：针对创建、保存、重开或本次改变的行为做专项测试。涉及权限、重复执行或资金时保留直接相关的必要检查；不新建与实现镜像重复的测试。
 - 后端测试指定包与 `-run` 用例，不使用 `go test ./...` 或全 app 分片；前端使用具名测试文件，不运行全量 `bun test`。
 - 需要实际预览制品时可构建该前端/后端一次，不把构建扩成全量 CI。相同候选已通过的范围不重复执行；失败或后续修改才定向重验。
-- 测试环境可以清空重建数据，不为维持旧测试库而增加迁移链、旧接口兼容和双写层。
+- PostgreSQL 测试显式指定 `CANVAS_TEST_POSTGRES_DSN`，每次用独立 schema。不得将工作区或站点业务库作为可丢弃夹具。
 - 结果必须来自真实实现；不能把静态阅读、独立 HTML 或 `git diff` 写成实际运行通过。未执行项如实列出，不为补齐清单不断扩大验证。
 
 同类失败连续三次时停止盲试，记录现象、已排除项和新假设，再切换路径或请求用户决策。
@@ -215,7 +231,7 @@ cd web && bun run dev
 
 开发提交只记录本批必要检查和未覆盖范围；不自动运行 `scripts/verify-before-push.mjs`、`--all` 或全量质量流水线。需要推送时先核实其触发范围，避免违反生产切换前禁止全量 CI 的要求。
 
-只格式化本次改动的文件。多个 Agent 使用独立工作区或不重叠路径，不并发执行同一套检查。正式生产切换时再针对固定候选集中安排发布检查，届时以实际发布授权和范围执行。
+只格式化本次改动的文件。并行会话各用独立工作区，按上文协调共享文件和公共环境，避免重复检查。正式生产切换时再针对固定候选集中安排发布检查，届时以实际发布授权和范围执行。
 
 ## 9. 文档与交付
 
@@ -226,3 +242,5 @@ cd web && bun run dev
 - Git 提交说明使用 `<type>(<scope>): <业务模块> - <变更摘要>`，`type` 为 `feat|fix|refactor|perf|docs|test|build|ci|chore|revert`。
 
 交付前至少检查：改动是否聚焦、调用方和类型是否同步、错误/权限/数据归属是否完整、必要文档是否同步、验证是否如实说明、是否留下密钥或本地数据。
+
+沿用 Platform 数字 ID，清理先释放实际绑定命令与所持委托。[2026 年 11 月首发、模型供给与资产验收原记录](https://github.com/Oceanway-AI/oceanway-canvas/blob/7bd591dd10d83d7a5b0a3fc38e61d2ee24f6f37e/AGENTS.md#L23-L37)保留当时的版本和交付范围。

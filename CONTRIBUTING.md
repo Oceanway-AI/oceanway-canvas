@@ -1,6 +1,19 @@
 # 贡献指南
 
-感谢参与 OceanWay Studio。提交改动前，请先确认相关 Issue 或用简短说明描述问题、目标和外部行为变化。
+Studio 与 Drama 在本仓共用 `main`。开始任务前，请先说明目标和外部行为变化，核对[代码归属、分支与发布规则](AGENTS.md#drama-与-studio-并行开发)。
+
+## 在 Codex 中并行开发
+
+已有独立工作区时，分别在两个会话中打开各自的仓库根目录。首次创建可以在本仓任一工作区运行以下命令。示例分支仅用于各自的一个任务，实际使用时替换任务名和未占用的目录。
+
+```sh
+git fetch origin main
+git worktree add --no-track -b feat/drama-episode-list ../canvas-drama origin/main
+git worktree add --no-track -b fix/studio-project-entry ../canvas-studio origin/main
+git worktree list
+```
+
+两个目录共用 Git 历史，各自有独立的工作文件和暂存区。每个会话先核对 `git status -sb` 与任务范围。涉及共同服务时，约定哪个会话先提交、另一个从哪个提交继续。交接时列明分支、提交、影响的入口、验证结果、未验范围和环境占用。
 
 ## 开发环境
 
@@ -20,7 +33,9 @@
 
 ## 质量检查与合并
 
-检查命令以 `.github/workflows/quality.yml` 为准。`bun run build` 只做类型检查和打包，不会运行 lint、单元测试或浏览器 E2E；不能用构建成功代替 Web checks 通过。
+日常开发按 [AGENTS.md 第 8 节](AGENTS.md#8-验证纪律)仅验证改动涉及的行为。共享改动覆盖受影响的产品。推送主线、创建 PR 或打标签前，先核实工作流触发条件和发布授权。
+
+下列完整检查供正式发布时按授权范围使用，实际命令以 `.github/workflows/quality.yml` 为准。`bun run build` 只做类型检查和打包，不包含 lint、单元测试或浏览器 E2E。
 
 - 前端使用 Bun 1.3.9 和 `bun install --frozen-lockfile`，执行 `bun run typecheck`、`bun run lint`、`bun run test`、`bun run test:previs:e2e`（均在 `web/` 下）。E2E 需要 Chrome/Chromium，可用 `CHROME_BIN` 指定。改动文件另做 Prettier 检查；CI 用 `web/scripts/check-changed-formatting.mjs` 检查提交差异。
 - 后端在 `backend/` 下运行 `gofmt -l .` 并修复列出的文件，再运行 `go test -json -timeout=20m ./...`。完整测试需要 Node 22.19.0、`backend/agent-runtime/pi/` 中的 `npm ci --omit=dev --ignore-scripts`、`redis-server` 和独立的 PostgreSQL 测试库；连接通过 `CANVAS_TEST_POSTGRES_DSN` 提供。缺少服务导致用例跳过时，不能声称与 Backend checks 等价。
