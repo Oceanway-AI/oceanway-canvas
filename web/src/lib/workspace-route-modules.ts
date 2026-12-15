@@ -9,6 +9,7 @@ export const workspaceRoutePages = {
     canvas: preloadableLazy(() => import("@/pages/canvas")),
     canvasProject: preloadableLazy(() => import("@/pages/canvas/project")),
     create: preloadableLazy(() => import("@/pages/create")),
+    viralRecreation: preloadableLazy(() => import("@/pages/viral-recreation")),
     ecommerce: preloadableLazy(() => import("@/pages/ecommerce")),
     imageWorkbench: preloadableLazy(() => import("@/pages/workbench/image-workbench-route")),
     videoWorkbench: preloadableLazy(() => import("@/pages/workbench/video-workbench-page")),
@@ -48,6 +49,7 @@ const workspaceRouteSlugs: Record<string, keyof typeof workspaceRoutePages> = {
     skills: "skills",
     plugins: "plugins",
     settings: "settings",
+    "viral-recreation": "viralRecreation",
     ecommerce: "ecommerce",
 };
 

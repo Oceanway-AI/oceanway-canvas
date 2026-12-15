@@ -1,0 +1,14 @@
+{
+  "name": "oceanway-hypit-studio-worker",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "hypit": {
+    "project": true
+  },
+  "dependencies": {
+    "@hypit/hypit": "0.3.8",
+    "@oceanway/image26": "file:packages/image26",
+    "@oceanway/studio": "file:packages/studio"
+  }
+}

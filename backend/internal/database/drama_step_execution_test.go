@@ -11,14 +11,22 @@ func TestStudioSchema113ManualWaitingPreservesWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := model.DramaProduction{ProjectID: "project", UserID: "owner", Status: "paused", SettingsJSON: `{"mediaMode":"auto","autoEpisodeIds":["ep"],"custom":"kept"}`, PauseReason: "local_edit", Revision: 4}
-	cast := model.DramaCast{ID: "cast", ProjectID: p.ProjectID, ImageStatus: "ready", ImageResourceID: "original-image", Revision: 7}
+	cast := model.DramaCast{ID: "cast", ProjectID: p.ProjectID, Kind: "character", Name: "演员", ImageStatus: "ready", ImageResourceID: "original-image", Revision: 7}
 	job := model.DramaJob{ID: "job", ProjectID: p.ProjectID, Status: "queued", TaskID: "original-task"}
-	for _, row := range []any{&p, &cast, &job} {
+	for _, row := range []any{&model.Project{ID: p.ProjectID, UserID: p.UserID}, &p, &job} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Where("version = ?", 113).Delete(&schemaMigration{}).Error; err != nil {
+	// Native asset versions own these fields after v114. Seed the original row.
+	if err := db.Table("drama_casts").Create(map[string]any{
+		"id": cast.ID, "project_id": cast.ProjectID, "kind": cast.Kind, "name": cast.Name,
+		"image_status": cast.ImageStatus, "image_resource_id": cast.ImageResourceID,
+		"aliases_json": "[]", "revision": cast.Revision,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("version >= ?", 113).Delete(&schemaMigration{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

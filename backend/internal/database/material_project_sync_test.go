@@ -23,10 +23,17 @@ func TestMaterialProjectSyncMigration(t *testing.T) {
 	must(db.Create(&model.CanvasProject{ID: "free", UserID: "12", Title: "同名"}).Error)
 	must(db.Create(&model.CanvasProject{ID: "team", UserID: "12", Title: "同名", PlatformWorkspaceID: "team-1"}).Error)
 	must(db.Create(&model.Task{ID: "original", UserID: "12", ProjectID: "aux", Status: model.TaskStatusQueued, InputJSON: "{}"}).Error)
-	must(db.Where("version = ?", 115).Delete(&schemaMigration{}).Error)
+	archive := model.StudioRecreation{UserID: "12", Kind: "draft", Key: "draft-1", Payload: `{"name":"保留"}`, Revision: 7}
+	must(db.Create(&archive).Error)
+	must(db.Where("version = ?", 116).Delete(&schemaMigration{}).Error)
 	must(db.Migrator().DropTable(&model.StudioMaterialProject{}))
 	for range 2 {
 		must(MigrateStudioSchema(db))
+	}
+	var saved model.StudioRecreation
+	must(db.First(&saved, "user_id = ? AND kind = ? AND key = ?", archive.UserID, archive.Kind, archive.Key).Error)
+	if saved.Payload != archive.Payload || saved.Revision != archive.Revision {
+		t.Fatal("studio archive changed")
 	}
 	var keys []model.StudioMaterialProject
 	must(db.Order("project_id").Find(&keys).Error)

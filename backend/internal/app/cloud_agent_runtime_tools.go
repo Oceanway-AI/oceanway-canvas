@@ -662,6 +662,7 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 					for _, inspection := range inspections {
 						state.markCanvasImageInspection(stringValue(inspection.Receipt["nodeId"]), strings.TrimSpace(inspection.ImageURL) != "")
 						if inspection.CacheKey != "" {
+							state.rememberImageView(inspection)
 							if state.ImageInspectionReads == nil {
 								state.ImageInspectionReads = map[string]int{}
 							}

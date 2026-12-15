@@ -4,6 +4,42 @@ OceanWay Studio 是基于 Open AI Canvas 创作代码的工作台，提供画布
 
 项目、画布、Task、Agent、偏好与素材引用直接关联稳定的 Platform 用户 ID。当前可用入口及尚待接通的创作能力见[首发入口合同](docs/plans/oceanway-studio-release-surface.md)。
 
+## 爆款视频复刻
+
+在[测试站功能页](https://test.oceanway.tech/studio/viral-recreation)提供参考视频、人物或物体图片、修改要求与模型，点击生成完整作品。可先用 AI 结合素材优化要求。助手可以准备同一份请求，画布按作品显示一个复刻成品节点。用户不需要拆镜头、写模型指令或逐段审批。[运行手册](backend/recreation/README.md) · [验收结果与技术交接](backend/recreation/HANDOFF.md)
+
+```mermaid
+flowchart TD
+    UI[功能页 / 助手 / 画布] --> Run[Studio 复刻任务]
+    Run --> Pi[平台 Pi 加载固定版本 Hypit]
+    Pi --> Watch[看完整时间线和原帧，跟踪每次出镜，按动作与镜头分段]
+    Watch -->|需要替换| Look[生图模型直出白底统一造型]
+    Watch -->|独立空镜或配角，原样保留| Film
+    Look --> View[在对应原帧上按统一图换人或换装，保留原画幅和遮挡]
+    View --> Check[核对带景原件、回执和素材版本]
+    Check -->|本组素材齐备| Request[Pi 按实际素材定稿：统一白底图、对应带景机位图、带声参考片段、提示词]
+    Request --> Build[Hypit 编译和执行，Studio 提交 Platform 任务]
+    Build -->|未取得产物| Status[按原命令查任务与结算，复用已成功素材]
+    Status -->|原件不可恢复且未扣费，用户选择继续| Build
+    Status -->|明确音频版权失败，用户选择去声重试| Mute[只对失败段去声，成片按原时间线回填原声]
+    Mute --> Build
+    Build --> Review[Pi 合并对照普通回片，重点检查重入和接缝，选择取用范围]
+    Review -->|仅需衔接且有可靠画面| Link[提取实际取用内的结束画面]
+    Link -->|可选补充参考| Request
+    Review -->|覆盖原片时间线| Film[Hypit 按帧同步合成]
+    Film --> Save[保存并回读成片 Resource]
+    Save --> Final[Pi 检查编码成片，核对音画时间线]
+    Final --> Result[可播放作品与问题时间]
+    Result --> Canvas[添加到画布，一份作品对应一个节点]
+    Result -->|复查已有作品| Inspect[对照原片重新标注，复用同一视频]
+    Result -->|用户选择单段重做| Revision[新建派生作品，复用成功片段]
+    Revision --> View
+```
+
+**v1.7 分工。** Pi 根据全片决定切点、视角、参考窗口、提示和取用范围。统一白底图锁定身份与服装，带景机位图保留替换后的构图、比例及遮挡，原片决定动作、节奏、机位、场景与声音。Studio 校验能力、素材版本、引用顺序、时间和费用；机位图直接使用模型原件，不增加图片加工与审核。原版 Hypit 执行工程。合成恢复复用已有回片和剪辑决定。
+
+**恢复与费用。** 优先使用模型原生音画。明确遇到音频版权错误时用户可选择仅对失败段去声再试，最后按原时间线回填原声。已受理的命令先查原任务。对已生成画面的主观问题不自动付费重做。
+
 ## 快速开始
 
 需要 Go 1.25、Bun、Node、PostgreSQL 和 Redis。先在独立开发环境配置 `.env.example` 中的 `DATABASE_URL`、`REDIS_URL`、`STUDIO_PLATFORM_ORIGIN`、`STUDIO_PLATFORM_PRODUCT_KEY`、`STUDIO_PUBLIC_ORIGIN`、会话 Host 与允许来源。产品 Key 只在后端私密环境中注入。
@@ -33,7 +69,7 @@ bun run dev
 
 ## 数据与协调
 
-开发、测试和部署统一使用 PostgreSQL。数据库结构为 Studio v98，空库直接创建创作业务表。Redis 承担限流、并发和跨实例协调。数据目录保存临时媒体、技能文件与加密设置密钥。
+开发、测试和部署统一使用 PostgreSQL。当前源码的[数据库结构](backend/internal/database/studio_schema.go)为 Studio v115，新增复刻作品记录。Redis 承担限流、并发和跨实例协调。数据目录保存临时媒体、技能文件与加密设置密钥。复刻的私有工作目录还包含恢复在途任务和单段重做所需的原始工程及回执，不能作为普通缓存清空。
 
 旧 Studio 测试数据通过 `migrate-schema reset-studio` 生成清理清单，核对后用 `--apply` 执行。该命令先释放 Studio 的 Platform 引用与执行授权，再重建业务 schema。完整操作和恢复方式见[后端数据库](docs/content/docs/backend/backend-database.mdx)。
 

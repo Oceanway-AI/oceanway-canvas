@@ -215,6 +215,8 @@ func TestStudioSchema102UpgradePreservesWorkspaceDrafts(t *testing.T) {
 		"DELETE FROM schema_migrations WHERE version>=103",
 		"DROP TABLE ecommerce_rounds",
 		"ALTER TABLE ecommerce_projects DROP COLUMN active_round_id",
+		// Schema 102 still has the header columns moved to projects in 110.
+		"ALTER TABLE ecommerce_projects ADD COLUMN name text, ADD COLUMN status text",
 		"ALTER TABLE drama_episodes DROP COLUMN source_windows_json",
 		`INSERT INTO ecommerce_projects (id,user_id,name,status,draft_json,plan_json,revision) VALUES ('old','101','作品','draft','{}','{"previousImages":[]}',7)`,
 	} {

@@ -19,6 +19,7 @@ const api = "openai-completions";
 
 async function readRequest() {
   let raw = "";
+  process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) raw += chunk;
   if (!raw.trim()) throw new Error("Agent runtime input is empty");
   return JSON.parse(raw);
@@ -90,7 +91,9 @@ async function run() {
   const runDir = process.env.YINGCE_AGENT_RUN_DIR;
   if (!runDir || !isAbsolute(runDir)) throw new Error("Agent runtime requires a parent-owned temporary directory");
   const directoryInfo = await lstat(runDir);
-  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink() || (directoryInfo.mode & 0o077) || (process.getuid && directoryInfo.uid !== process.getuid())) {
+  // On Windows the Go parent checks the owner and inherited ACL, not POSIX bits.
+  const invalidPermissions = process.platform !== "win32" && ((directoryInfo.mode & 0o077) || (process.getuid && directoryInfo.uid !== process.getuid()));
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink() || invalidPermissions) {
     throw new Error("Agent runtime temporary directory is not private or is a symbolic link");
   }
   const isolatedDir = await realpath(runDir);

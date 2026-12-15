@@ -36,7 +36,9 @@ export function isAgentCarrierRecord(item: AgentFeedRecord): boolean {
 
 /** 等用户确认的工具调用（审批卡）必须留在消息流里，不能被折进"操作记录"里藏起来。 */
 export function isAgentOperationRecord(item: AgentFeedRecord): boolean {
-    return item.role === "tool" && !isAgentCarrierRecord(item) && record(item.detail).status !== "pending";
+    const detail = record(item.detail);
+    if (detail.toolName === "recreate_video" && record(detail.result).proposal) return false;
+    return item.role === "tool" && !isAgentCarrierRecord(item) && detail.status !== "pending";
 }
 
 /** 连续推理事件共用一条可展开记录，避免每个 SSE chunk/摘要都变成一行。 */

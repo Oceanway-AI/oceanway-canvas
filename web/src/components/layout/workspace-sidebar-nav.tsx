@@ -61,6 +61,7 @@ function buildNav(features: FeatureAvailability, t: TFunction): { groups: Worksp
                         { ...toolItem("create", "/", t), id: "home", title: "创作" },
                         { id: "projects", title: "项目", icon: FolderOpen, to: "/projects" },
                         { ...toolItem("canvas", "/canvas", t), title: "自由画布" },
+                        { id: "viral-recreation", title: t("nav.sidebar.viralRecreation", { defaultValue: "爆款视频复刻" }), icon: Clapperboard, to: "/viral-recreation" },
                     ],
                 },
                 {

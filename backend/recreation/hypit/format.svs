@@ -1,0 +1,4 @@
+<?svml using="@hypit/recipe@1"?>
+<sheet version="1" id="format">
+  film.stage { background: #000000; }
+</sheet>

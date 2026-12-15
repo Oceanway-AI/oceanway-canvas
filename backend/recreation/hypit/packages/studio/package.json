@@ -1,0 +1,1 @@
+{"name": "@oceanway/studio", "private": true, "type": "module", "version": "0.0.1", "exports": {".": "./activation.mjs"}, "hypit": {"activation": "./activation.mjs"}, "peerDependencies": {"@hypit/hypit": "0.3.8"}}

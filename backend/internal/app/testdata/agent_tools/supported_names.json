@@ -1,5 +1,7 @@
 [
   "agent_profile_read",
+  "hypit_direct",
+  "recreate_video",
   "plan_update",
   "ask_user",
   "previs_scene_read",
@@ -34,5 +36,7 @@
   "canvas_build_board",
   "canvas_preflight",
   "drama_get_context",
+  "drama_produce",
+  "drama_edit",
   "drama_adopt_canvas_media"
 ]

@@ -51,9 +51,11 @@ type Policy struct {
 	Vision bool
 	// RequiresCanvas / RequiresSkills / RequiresWriteMode / RequiresDrama are visibility gates,
 	// not grants of business authorization. Execution still validates ownership.
-	RequiresCanvas    bool
-	RequiresSkills    bool
-	RequiresWriteMode bool
+	RequiresCanvas             bool
+	RequiresSkills             bool
+	RequiresRecreation         bool
+	RequiresRecreationProposal bool
+	RequiresWriteMode          bool
 	// RequiresMemory 只在用户没有关闭长期记忆时暴露。
 	RequiresMemory bool
 	// RequiresDrama 只在画布关联了当前用户的短剧作品时暴露。
@@ -66,11 +68,13 @@ type Policy struct {
 
 // Scope contains server-derived capabilities for this run, never model claims.
 type Scope struct {
-	Canvas         bool
-	Skills         bool
-	Vision         bool
-	ReadOnly       bool
-	IncludeProfile bool
+	Canvas             bool
+	Skills             bool
+	Recreation         bool
+	RecreationProposal bool
+	Vision             bool
+	ReadOnly           bool
+	IncludeProfile     bool
 	// Drama 表示本轮画布关联了当前用户的短剧作品，由服务端建 run 时推导。
 	Drama bool
 	// Memory 表示本轮长期记忆处于开启状态（自动生效或需确认），由服务端建 run 时冻结。
@@ -81,6 +85,8 @@ func (p Policy) Allowed(scope Scope) bool {
 	return p.Name != "" &&
 		(!p.RequiresCanvas || scope.Canvas) &&
 		(!p.RequiresSkills || scope.Skills) &&
+		(!p.RequiresRecreation || scope.Recreation) &&
+		(!p.RequiresRecreationProposal || scope.RecreationProposal) &&
 		(!p.RequiresMemory || scope.Memory) &&
 		(!p.RequiresDrama || scope.Drama) &&
 		(!p.Vision || scope.Vision) &&
@@ -118,6 +124,8 @@ const (
 	ImageTextDetect        = "image_text_detect"
 	ImageAnnotationRender  = "image_annotation_render"
 	SkillReadFile          = "skill_read_file"
+	HypitDirect            = "hypit_direct"
+	RecreateVideo          = "recreate_video"
 	SkillSearch            = "skill_search"
 	SkillMarketSearch      = "skill_market_search"
 	SkillRecommend         = "skill_recommend"
@@ -177,6 +185,8 @@ func policies() []Policy {
 		{Name: ImageTextDetect, Kind: KindPrepare, RequiresCanvas: true},
 		{Name: ImageAnnotationRender, Kind: KindPrepare, RequiresCanvas: true, OutsideTransaction: true},
 		{Name: SkillReadFile, Kind: KindRead, Cacheable: true, CacheScope: CacheSkillVersion, OffsetDefaults: offsets, RequiresSkills: true, OutsideTransaction: true},
+		{Name: HypitDirect, Kind: KindPrepare, RequiresCanvas: true, RequiresSkills: true, RequiresRecreation: true, RequiresWriteMode: true},
+		{Name: RecreateVideo, Kind: KindPrepare, RequiresCanvas: true, RequiresWriteMode: true, RequiresRecreationProposal: true},
 		{Name: SkillSearch, Kind: KindRead, RequiresSkills: true, OutsideTransaction: true},
 		{Name: SkillMarketSearch, Kind: KindRead, OutsideTransaction: true},
 		{Name: SkillRecommend, Kind: KindControl},
