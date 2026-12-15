@@ -13,10 +13,10 @@ import { CAST_KIND_LABEL } from "../drama-shared";
 const CATEGORY_LABELS: Record<string, string> = { all: "全部素材", ...ASSET_CATEGORY_LABELS };
 
 /** 素材里能当设定参考图的：图片；角色设定还可以用角色卡的当前形象。 */
-function pickableReason(asset: Asset, character: boolean) {
+function pickableReason(asset: Asset, category: AssetCategory) {
     if (asset.kind === "image") return undefined;
-    if (asset.kind === "entity" && character) return asset.data.coverStorageKey ? undefined : "这个角色卡还没有形象图";
-    return character ? "只能使用图片或角色卡" : "只能使用图片";
+    if (asset.kind === "entity" && asset.category === category) return asset.data.coverStorageKey ? undefined : "这张设定卡还没有图片";
+    return "请选择图片或同类设定卡";
 }
 
 /**
@@ -32,7 +32,7 @@ async function pickedImageResourceId(item: AssetLibraryPickerItem) {
     const asset = item.asset;
     if (asset?.kind === "entity") {
         const id = resourceIdFromStorageKey(asset.data.coverStorageKey);
-        if (!id) throw new Error(`角色卡“${item.title}”还没有已保存的形象图`);
+        if (!id) throw new Error(`设定卡“${item.title}”还没有已保存的形象图`);
         return id;
     }
     if (asset?.kind !== "image") throw new Error(`“${item.title}”不是图片`);
@@ -69,24 +69,25 @@ export function CastLibraryPicker({
     const assets = useAssetStore((state) => state.assets);
     const externalAssetSources = useExternalAssetSources(open);
     const character = cast.kind === "character";
+    const category = cast.kind === "scene" ? "environment" : cast.kind;
     const items = useMemo<AssetLibraryPickerItem[]>(
         () => [
             ...assets
-                .filter((asset) => asset.kind === "image" || (character && asset.kind === "entity"))
+                .filter((asset) => asset.kind === "image" || (asset.category === category && asset.kind === "entity"))
                 .map((asset) => ({
                     id: asset.id,
                     title: asset.title,
                     category: normalizeAssetCategory(asset.category),
                     archived: asset.status === "archived",
-                    kindLabel: asset.kind === "entity" ? "角色卡" : "图片",
+                    kindLabel: asset.kind === "entity" ? ASSET_CATEGORY_LABELS[category] + "卡" : "图片",
                     mediaKind: "image" as const,
                     asset,
                     searchText: (asset.tags || []).join(" "),
-                    disabledReason: pickableReason(asset, character),
+                    disabledReason: pickableReason(asset, category),
                 })),
             ...externalAssetSources.items.map((item) => ({ ...item, disabledReason: item.external?.item.kind === "image" ? item.disabledReason : "只能使用图片" })),
         ],
-        [assets, character, externalAssetSources.items],
+        [assets, category, externalAssetSources.items],
     );
     return (
         <AssetLibraryPickerModal
@@ -94,8 +95,9 @@ export function CastLibraryPicker({
             remoteLibrary
             acceptRemoteItems
             allowCharacters={character}
-            remoteKind={character ? undefined : "image"}
-            remoteItemDisabledReason={(asset) => pickableReason(asset, character)}
+            fileSelection
+            visualCategory={category === "character" ? undefined : category}
+            remoteItemDisabledReason={(asset) => pickableReason(asset, category)}
             mediaKinds={["image"]}
             multiple={false}
             open={open}
@@ -105,7 +107,7 @@ export function CastLibraryPicker({
             title={segment ? "添加本段参考图" : `选择「${cast.name}」的${CAST_KIND_LABEL[cast.kind]}参考图`}
             eyebrow="短剧设定"
             confirmLabel={() => (segment ? "添加到本段参考" : "用作参考图并锁定")}
-            emptyDescription={character ? "先在素材库中添加图片或角色卡。" : "先在素材库中添加图片。"}
+            emptyDescription="暂无可用图片，可切换到全部文件或专业资产。"
             footerNote={externalAssetSources.error || (segment ? "添加图片仅影响当前剧情段，移除参考不会删除原素材" : "选中的图片会替换当前参考图并锁定，之后不会被重新生成覆盖")}
             onClose={onClose}
             onConfirm={async (ids, pickedItems) => {

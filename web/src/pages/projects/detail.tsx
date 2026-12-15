@@ -900,7 +900,7 @@ function DramaStudioWorkspace() {
                                                 value={assetView}
                                                 onChange={(value) => setParams({ assets: value === "library" ? null : value, cast: null })}
                                                 options={[
-                                                    { label: "资产库", value: "library" },
+                                                    { label: "按类型", value: "library" },
                                                     { label: "本集必备", value: "required" },
                                                     { label: "镜头引用核查", value: "episodes" },
                                                 ]}

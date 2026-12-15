@@ -306,7 +306,7 @@ export function CastPanel({
                         </div>
                         <Input className="drama-asset-search" aria-label="搜索资产名称" placeholder="搜索资产名称" prefix={<Search className="size-4" />} value={search} onChange={(event) => setSearch(event.target.value)} allowClear />
                         <div className="drama-asset-library-actions">
-                            <Button onClick={() => setReferencesOpen(true)}>项目参考</Button>
+                            <Button onClick={() => setReferencesOpen(true)}>项目素材</Button>
                             <Button icon={<Link2 className="size-4" />} onClick={() => setImporting(true)}>
                                 关联素材
                             </Button>
@@ -1157,7 +1157,7 @@ export const SettingsPanel = memo(function SettingsPanel({
                                     <div className="drama-settings-regen">
                                         <div>
                                             <strong>已有参考图保持不变</strong>
-                                            <span>保存设置后，在资产库选择具体资产重新生成；已有结果和锁定素材保留。</span>
+                                            <span>保存设置后，在作品资产选择具体资产重新生成；已有结果和锁定素材保留。</span>
                                         </div>
                                         {onOpenAssets && <Button onClick={onOpenAssets}>查看资产</Button>}
                                     </div>

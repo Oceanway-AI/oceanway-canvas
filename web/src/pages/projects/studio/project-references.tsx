@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Spin } from "antd";
 import { FileText, Music, Image as ImageIcon, Film } from "lucide-react";
+import { ProjectMaterialViews } from "@/components/assets/project-material-views";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { MaterialUsageModal } from "@/components/assets/material-usage";
@@ -38,6 +39,15 @@ function ReferencePreview({ asset, onClose }: { asset: Asset; onClose: () => voi
 
 // This is a filtered view of the existing library. Opening it does not link a file or adopt it.
 export function ProjectReferences({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+    return (
+        <AppModal open title="项目素材" width={760} footer={null} onCancel={onClose}>
+            <ProjectMaterialViews project={{ app: "drama", project_id: projectId }} referenceLabel="手动参考">
+                <ManualReferences projectId={projectId} />
+            </ProjectMaterialViews>
+        </AppModal>
+    );
+}
+function ManualReferences({ projectId }: { projectId: string }) {
     const scope = useWorkspaceProjectScope();
     const [preview, setPreview] = useState<Asset>();
     const [usage, setUsage] = useState<Asset>();
@@ -51,7 +61,7 @@ export function ProjectReferences({ projectId, onClose }: { projectId: string; o
     });
     const files = Array.from(new Map((references.data?.pages.flatMap((page) => page.assets) ?? []).map((asset) => [asset.id, asset])).values());
     return (
-        <AppModal open title="项目参考" width={650} footer={null} onCancel={onClose}>
+        <>
             <div className="thin-scrollbar max-h-[60vh] space-y-2 overflow-y-auto">
                 {references.isPending ? <Spin size="small" aria-label="正在读取项目参考" /> : null}
                 {references.isError ? <p role="alert">读取项目参考失败，请检查项目权限。</p> : null}
@@ -92,6 +102,6 @@ export function ProjectReferences({ projectId, onClose }: { projectId: string; o
             </div>
             {usage ? <MaterialUsageModal asset={usage} onClose={() => setUsage(undefined)} /> : null}
             {preview ? <ReferencePreview asset={preview} onClose={() => setPreview(undefined)} /> : null}
-        </AppModal>
+        </>
     );
 }

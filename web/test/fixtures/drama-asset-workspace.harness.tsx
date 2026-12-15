@@ -263,7 +263,7 @@ afterAll(() => dom.happyDOM.abort());
 test("project references open on demand and keep all four media types separate from required cards", async () => {
     await render();
     expect(reads).not.toContain("/assets");
-    await click("项目参考");
+    await click("项目素材");
     await flush();
     expect(reads.filter((path) => path === "/assets")).toHaveLength(1);
     for (const kind of ["text", "audio", "image", "video"]) expect(button("预览 样例" + kind, document), document.body.textContent?.slice(-220)).toBeDefined();
@@ -760,7 +760,7 @@ test("a locked appearance still permits manual replacement and adding a child wi
     const summary = [...host.querySelectorAll<HTMLElement>("details > summary")].find((item) => item.textContent?.trim() === "更换")!;
     await act(async () => summary.click());
     expect(button("本地上传").disabled).toBe(false);
-    expect(button("资产库").disabled).toBe(false);
+    expect(button("从素材库选择").disabled).toBe(false);
     const fileInput = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     const chooseFile = spyOn(fileInput, "click").mockImplementation(() => {});
     await click("本地上传");

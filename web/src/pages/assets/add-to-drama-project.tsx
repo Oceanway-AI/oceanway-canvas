@@ -28,7 +28,11 @@ function ScopedReference({ asset, onClose, scope }: { asset: LibraryAsset; onClo
             if (scope !== workspaceProjectScope()) return;
             void client.invalidateQueries({ queryKey: ["workspace-project"] });
             void client.invalidateQueries({ queryKey: ["material-usage", scope] });
-            message.success("已加入项目参考，可在作品资产库查看");
+            void client.invalidateQueries({ queryKey: ["project-references", scope, projectId] });
+            void client.invalidateQueries({ queryKey: ["project-files", scope] });
+            void client.invalidateQueries({ queryKey: ["asset-library"] });
+            void client.invalidateQueries({ queryKey: ["asset-picker"] });
+            message.success("已加入项目素材的手动参考");
             onClose();
         } catch (e) {
             setError(e instanceof Error ? e.message : "加入项目失败");

@@ -31,6 +31,7 @@ export function ProjectReferencePicker({ projectId, onClose, onPick }: Props) {
         <AssetLibraryPickerModal
             open
             remoteLibrary
+            fileSelection
             referenceProjectId={projectId}
             startInProject
             remoteKind="image"

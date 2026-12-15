@@ -41,7 +41,7 @@ describe("Drama product framework", () => {
     test("home is the discovery center with product banners and no source branding or business editor", () => {
         const html = render("/drama");
         for (const title of ["创作工坊", "爆款 AI 剧", "免费资产", "剧本广场", "IP 广场", "首页轮播"]) expect(html).toContain(title);
-        for (const path of ["/drama/film", "/canvas", "/drama/assets", "/drama/scripts"]) expect(html).toContain(`href="${path}"`);
+        for (const path of ["/drama/film", "/canvas", "/assets", "/drama/scripts"]) expect(html).toContain(`href="${path}"`);
         expect(html).toContain("OceanWay Drama");
         expect(html).not.toMatch(/跳跃视界|tiaoyue|来源|查看原作|原站|收录|限时五折|href="https?:\/\//);
         expect(html).toContain('aria-label="搜索作品"');

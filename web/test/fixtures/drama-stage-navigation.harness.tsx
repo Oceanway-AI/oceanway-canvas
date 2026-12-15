@@ -173,7 +173,7 @@ const stage = (name: string) => [...nav().querySelectorAll<HTMLButtonElement>("b
 const click = (button: HTMLButtonElement) => act(async () => button.click());
 test("project navigation exposes overview, script, assets and production as four distinct entries", async () => {
     await render();
-    expect([...nav().querySelectorAll("button")].map((button) => button.textContent)).toEqual(["总览", "剧本大纲", "资产库", "分集制作"]);
+    expect([...nav().querySelectorAll("button")].map((button) => button.textContent)).toEqual(["总览", "剧本大纲", "作品资产", "分集制作"]);
     expect(stage("总览").getAttribute("aria-current")).toBe("step");
     expect(stage("分集制作").getAttribute("aria-current")).toBeNull();
     expect(host.querySelector('[aria-label="项目总览"]')).not.toBeNull();
@@ -184,9 +184,9 @@ test("script and assets select independently and overview returns to the origina
     expect(router.state.location.search).toBe("?view=script");
     expect(stage("剧本大纲").getAttribute("aria-current")).toBe("step");
     expect(stage("总览").getAttribute("aria-current")).toBeNull();
-    await click(stage("资产库"));
+    await click(stage("作品资产"));
     expect(router.state.location.search).toBe("?view=cast");
-    expect(stage("资产库").getAttribute("aria-current")).toBe("step");
+    expect(stage("作品资产").getAttribute("aria-current")).toBe("step");
     await click(stage("总览"));
     expect(router.state.location.pathname).toBe("/projects/work");
     expect(router.state.location.search).toBe("");
@@ -274,7 +274,7 @@ test("one execution feed updates overview and both episodes without matching nam
     expect(reads).toBe(2);
     expect(cards()[0]!.textContent).toContain("已完成");
     expect(episodeReads).toEqual([]);
-    await click(stage("资产库"));
+    await click(stage("作品资产"));
     expect(host.querySelector('[aria-label="制作视图"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector('[aria-label="画布视图"]')?.getAttribute("aria-pressed")).toBe("false");
 });
