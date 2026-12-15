@@ -258,7 +258,11 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 	base.Category = "主角"
 	base.VoiceSampleResourceID = fake.resource("usr-drama", "audio", "audio/wav")
 	base.VoiceInstructions = "低沉平静"
-	if err := fake.db.Save(&base).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(base.ID, map[string]any{
+		"image_resource_id": base.ImageResourceID, "image_status": base.ImageStatus,
+		"image_style_id": base.ImageStyleID, "image_style_name": base.ImageStyleName, "image_style_prompt": base.ImageStylePrompt,
+		"category": base.Category, "voice_instructions": base.VoiceInstructions,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SetDramaCastVoice("usr-drama", source, base.ID, SetDramaCastVoiceRequest{SampleResourceID: base.VoiceSampleResourceID}, false); err != nil {
@@ -268,9 +272,9 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	look := lookResult["look"].(model.DramaCast)
+	look := lookResult["look"].(*model.DramaCast)
 	look.ImageResourceID, look.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&look).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(look.ID, map[string]any{"image_resource_id": look.ImageResourceID, "image_status": look.ImageStatus}); err != nil {
 		t.Fatal(err)
 	}
 	prop := createDramaMaterial(t, svc, source, "prop", "怀表")
@@ -291,11 +295,11 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 		}
 	}
 	copied := bySource[base.ID]
-	if copied.Category != base.Category || copied.ImageResourceID != base.ImageResourceID || copied.ImageStylePrompt != base.ImageStylePrompt || copied.VoiceSampleResourceID != base.VoiceSampleResourceID || copied.VoiceProfileID == "" || !copied.Locked {
+	if copied.AssetID == "" || copied.AssetID == base.AssetID || copied.Category != base.Category || copied.ImageResourceID != base.ImageResourceID || copied.ImageStylePrompt != base.ImageStylePrompt || copied.VoiceSampleResourceID != base.VoiceSampleResourceID || copied.VoiceProfileID == "" || !copied.Locked {
 		t.Fatalf("base lost metadata: %+v", copied)
 	}
 	copiedLook := bySource[look.ID]
-	if copiedLook.ParentID != copied.ID || copiedLook.LookFromChapter != 0 || copiedLook.LookToChapter != 0 || copiedLook.ImageResourceID != look.ImageResourceID {
+	if copiedLook.AssetID == "" || copiedLook.AssetID == look.AssetID || copiedLook.AssetID == copied.AssetID || copiedLook.ParentID != copied.ID || copiedLook.LookFromChapter != 0 || copiedLook.LookToChapter != 0 || copiedLook.ImageResourceID != look.ImageResourceID {
 		t.Fatalf("bad remapped look: %+v", copiedLook)
 	}
 	if bySource[prop.ID].ImageStatus != model.DramaMediaDraft {
@@ -357,12 +361,12 @@ func TestDramaCastImportReplacementAndAtomicConflicts(t *testing.T) {
 	source, target := newDramaMaterialProject(t, svc, "来源"), newDramaMaterialProject(t, svc, "目标")
 	src := createDramaMaterial(t, svc, source, "scene", "办公室")
 	src.ImageResourceID, src.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(src.ID, map[string]any{"image_resource_id": src.ImageResourceID, "image_status": src.ImageStatus}); err != nil {
 		t.Fatal(err)
 	}
 	dst := createDramaMaterial(t, svc, target, "scene", "办公室")
 	dst.ImageResourceID, dst.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&dst).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(dst.ID, map[string]any{"image_resource_id": dst.ImageResourceID, "image_status": dst.ImageStatus}); err != nil {
 		t.Fatal(err)
 	}
 	req := ImportDramaCastRequest{SourceProjectID: source, CastIDs: []string{src.ID}, MatchByName: true}
@@ -400,7 +404,7 @@ func TestDramaCastImportReplacementAndAtomicConflicts(t *testing.T) {
 	}
 	bad := createDramaMaterial(t, svc, source, "prop", "坏道具")
 	bad.ImageResourceID, bad.ImageStatus = fake.resource("someone", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&bad).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(bad.ID, map[string]any{"image_resource_id": bad.ImageResourceID, "image_status": bad.ImageStatus}); err != nil {
 		t.Fatal(err)
 	}
 	fresh := createDramaMaterial(t, svc, source, "prop", "新道具")
@@ -546,21 +550,21 @@ func TestDramaCastImportAmbiguousNamesAndVoiceValidation(t *testing.T) {
 	}
 	req.MatchByName = false
 	src.VoiceSampleResourceID = fake.resource("someone", "audio", "audio/wav")
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(src.ID, map[string]any{"voice_sample_resource_id": src.VoiceSampleResourceID, "voice_profile_id": src.VoiceProfileID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {
 		t.Fatal("foreign voice accepted")
 	}
 	src.VoiceSampleResourceID = fake.resource("usr-drama", "image", "image/png")
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(src.ID, map[string]any{"voice_sample_resource_id": src.VoiceSampleResourceID, "voice_profile_id": src.VoiceProfileID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {
 		t.Fatal("non-audio sample accepted")
 	}
 	src.VoiceSampleResourceID, src.VoiceProfileID = "", "missing-voice"
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(src.ID, map[string]any{"voice_sample_resource_id": src.VoiceSampleResourceID, "voice_profile_id": src.VoiceProfileID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {
