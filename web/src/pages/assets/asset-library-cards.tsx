@@ -4,7 +4,7 @@
 
 import { Dropdown, type MenuProps } from "antd";
 import type { MouseEvent } from "react";
-import { AlertTriangle, AudioLines, Box, Clock3, Copy, Download, FileText, FolderOpen, MoreHorizontal, PencilLine, Play, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, Trash2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Box, Clock3, Copy, Download, FileText, FolderOpen, MoreHorizontal, PencilLine, Play, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, Star, Trash2 } from "lucide-react";
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
 import { type AssetKind } from "@/stores/use-asset-store";
 import { AssetMediaPreview } from "@/components/asset-media-preview";
@@ -14,7 +14,7 @@ import { translate } from "@/i18n";
 import { arkCertificationBadgeKey, arkCertificationExpired, type ArkLibraryProgress } from "@/lib/ark-assets";
 import { assetCategoryLabel } from "@/lib/asset-category";
 import { type LibraryAsset, assetKindIcons } from "./asset-library-format";
-import { assetKindLabel, assetProjectLabel, assetSummary, assetSummaryDetail, formatAssetClock, formatAssetTime } from "./asset-library-format";
+import { assetKindLabel, assetProjectLabel, assetSourceLabel, entityImageLabel, assetSummary, assetSummaryDetail, formatAssetClock, formatAssetTime } from "./asset-library-format";
 
 export function formatExpirationHint(updatedAt: string, retentionDays: number) {
     if (!retentionDays || retentionDays <= 0) return "永久保留";
@@ -47,6 +47,8 @@ export function AssetCard({
     onEdit,
     onAddToProject,
     onUsage,
+    onFavorite,
+    onSaveCreative,
     onTag,
     onCopy,
     onDownload,
@@ -67,6 +69,8 @@ export function AssetCard({
     onEdit: () => void;
     onAddToProject?: () => void;
     onUsage?: () => void;
+    onFavorite?: () => void;
+    onSaveCreative?: () => void;
     onTag?: (tag: string) => void;
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
@@ -82,6 +86,8 @@ export function AssetCard({
     const allMenuItems: MenuProps["items"] = isTrash
         ? [{ key: "restore", icon: <RotateCcw className="size-3.5" />, label: "还原到素材库", onClick: onRestore }, { type: "divider" as const }, { key: "delete", danger: true, icon: <Trash2 className="size-3.5" />, label: "彻底删除", onClick: onDelete }]
         : [
+              ...(onFavorite ? [{ key: "favorite", icon: <Star className="size-3.5" />, label: asset.metadata?.starred ? "取消收藏" : "收藏", onClick: onFavorite }] : []),
+              ...(onSaveCreative ? [{ key: "save-creative", icon: <FolderOpen className="size-3.5" />, label: "加入专业资产", onClick: onSaveCreative }] : []),
               ...(onUsage ? [{ key: "usage", icon: <FolderOpen className="size-3.5" />, label: "使用位置", onClick: onUsage }] : []),
               ...(onAddToProject ? [{ key: "project-reference", icon: <FolderOpen className="size-3.5" />, label: "加入项目参考", onClick: onAddToProject }] : []),
               ...(asset.metadata?.platformMaterial || ["text", "image", "video", "audio"].includes(asset.kind) ? [{ key: "edit", icon: <PencilLine className="size-3.5" />, label: "编辑", onClick: onEdit }] : []),
@@ -112,6 +118,7 @@ export function AssetCard({
                     <h2 className="truncate text-[var(--fs-body)] font-semibold text-foreground" title={asset.title}>
                         {asset.title}
                     </h2>
+                    {asset.metadata?.starred === true && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="已收藏" />}
                     <span className="asset-collection-date shrink-0 tabular-nums">{formatAssetTime(asset.updatedAt)}</span>
                 </div>
                 {isTrash ? (
@@ -127,9 +134,11 @@ export function AssetCard({
                     </div>
                 )}
                 <div className="asset-collection-source mt-1 flex min-w-0 items-center gap-2">
-                    <span className="truncate">{asset.source || "未标注来源"}</span>
+                    <span className="truncate">{assetSourceLabel(asset)}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="truncate">{assetProjectLabel(asset)}</span>
+                    <span className="truncate" title={assetProjectLabel(asset)}>
+                        {assetProjectLabel(asset)}
+                    </span>
                 </div>
             </button>
             {!!asset.tags.length && onTag ? (
@@ -187,9 +196,11 @@ export function AssetCover({
                     <img src={asset.coverUrl} alt={asset.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 ) : asset.kind === "audio" ? (
                     <AudioWaveCover asset={asset} />
-                ) : asset.kind === "entity" && (asset.category === "environment" || asset.category === "prop") ? (
+                ) : asset.kind === "entity" && !asset.data.coverStorageKey && (asset.category === "environment" || asset.category === "prop") ? (
                     <div className="assets-cover-fallback">
-                        <span>{assetCategoryLabel(asset.category)} · 待生成图片</span>
+                        <span>
+                            {assetCategoryLabel(asset.category)} · {entityImageLabel(asset.data.visualStatus)}
+                        </span>
                     </div>
                 ) : asset.kind === "entity" ? (
                     <CharacterAssetCover asset={asset} />

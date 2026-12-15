@@ -899,7 +899,7 @@ export function useCanvasUpload({
                     workflowKind: "character",
                     characterAssetId: payload.assetId,
                     characterVersionId: payload.versionId,
-                    characterVersionPolicy: "current",
+                    characterVersionPolicy: payload.versionPolicy ?? "current",
                     characterName: payload.title,
                     characterPrompt: payload.prompt,
                     characterAliases: payload.aliases,
@@ -977,7 +977,7 @@ export function useCanvasUpload({
             position: { x: center.x - size.width / 2, y: center.y - size.height / 2 },
             width: size.width,
             height: size.height,
-            metadata: { ...metadata, prompt: payload.title, assetId: payload.assetId },
+            metadata: { ...metadata, prompt: payload.title, assetId: payload.assetId, assetVersionId: payload.assetVersionId, assetCategory: payload.assetCategory },
         } satisfies CanvasNodeData;
     }, []);
 

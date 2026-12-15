@@ -68,7 +68,7 @@ export type ProjectAsset = {
     previewText?: string;
     updatedAt: string;
     character?: CharacterCardSummary;
-    visual?: { definition: Record<string, unknown>; status: "missing" | "ready" };
+    visual?: { definition: Record<string, unknown>; status: "missing" | "ready"; width?: number; height?: number };
     source?: string;
 };
 

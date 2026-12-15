@@ -1,6 +1,7 @@
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { adoptPlatformMaterial } from "./api/platform-materials";
 import { resourceStorageKey, resolveResourceUrl } from "./api/resources";
+import { assertProjectScope, workspaceProjectScope } from "@/lib/workspace-project-scope";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { getRemoteAsset, upsertRemoteAsset } from "./api/user-data";
 import { ApiError } from "./api/request";
@@ -16,7 +17,9 @@ export async function saveAdoptedLibraryAsset(payload: InsertAssetPayload, folde
     const resourceId = resourceIdFromStorageKey(payload.storageKey);
     if (!resourceId) throw new Error("素材尚未完成采用");
     const scope = getActiveUserScope();
+    const workspace = workspaceProjectScope();
     const assertCurrent = () => {
+        assertProjectScope(workspace);
         if (getActiveUserScope() !== scope) throw new DOMException("素材操作已因账号切换取消", "AbortError");
     };
     const id = `platform-${resourceId}`;
@@ -64,7 +67,9 @@ export async function preparePlatformMaterialInsert(asset: { asset_id: string; t
     if (asset.file?.delivery_state === "pending") throw new Error("素材尚未就绪");
     if (!["image", "video", "audio"].includes(asset.kind)) throw new Error("该素材类型暂不能插入画布");
     const scope = getActiveUserScope();
+    const workspace = workspaceProjectScope();
     const resource = await adoptPlatformMaterial(asset.asset_id, asset.version.version_id);
+    assertProjectScope(workspace);
     if (getActiveUserScope() !== scope) throw new DOMException("素材操作已因账号切换取消", "AbortError");
     if (resource.status !== "ready" || resource.provider !== "platform" || resource.kind !== asset.kind || !resource.id) throw new Error("素材尚未就绪");
     const storageKey = resourceStorageKey(resource.id);
@@ -84,4 +89,20 @@ export function insertLibraryAsset(asset: { id: string; title: string; kind: str
         version: { version_id: asset.primaryVersionId },
         file: { delivery_state: typeof asset.metadata?.deliveryState === "string" ? asset.metadata.deliveryState : undefined },
     });
+}
+
+// Called only on the destination's explicit selection. The picker id is a
+// Platform file handle, never the creative asset id of the local application.
+export async function resolvePickedFile(asset: Asset, scope: string) {
+    assertProjectScope(scope);
+    if (!asset.metadata?.platformMaterial || asset.status === "archived") throw new Error("文件状态已变化，请重新选择");
+    const payload = await insertLibraryAsset(asset);
+    assertProjectScope(scope);
+    const id = await saveAdoptedLibraryAsset(payload);
+    assertProjectScope(scope);
+    const { asset: local } = await getRemoteAsset(id);
+    assertProjectScope(scope);
+    if (local.id !== id || local.kind !== asset.kind || local.status === "archived" || !("storageKey" in local.data) || !("storageKey" in payload) || !payload.storageKey || local.data.storageKey !== payload.storageKey)
+        throw new Error("文件与所选版本不匹配，请重新选择");
+    return local;
 }

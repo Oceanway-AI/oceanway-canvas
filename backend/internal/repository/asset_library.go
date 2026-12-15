@@ -27,6 +27,94 @@ type UserAssetFacetRow struct {
 	Count int64
 }
 
+type AssetDisplay struct {
+	ProjectIDs  []string
+	ProjectName string
+	ImageID     string
+	ImageStatus string
+}
+
+// Resolve only the requested page. Neither cached project names nor historical
+// representations establish a current link or grant access to a resource.
+func (r *Repository) UserAssetDisplays(userID string, assets []model.Asset) (map[string]AssetDisplay, error) {
+	result := make(map[string]AssetDisplay, len(assets))
+	if len(assets) == 0 {
+		return result, nil
+	}
+	var ids []string
+	for _, a := range assets {
+		ids = append(ids, a.ID)
+	}
+	var projects []struct{ AssetID, ProjectID, Name string }
+	err := r.db.Table("project_asset_links l").
+		Select("l.asset_id, l.project_id, p.name").
+		Joins("JOIN projects p ON p.id=l.project_id AND p.user_id=? AND p.platform_workspace_id=''", userID).
+		Where("l.asset_id IN ?", ids).Order("p.name, p.id").Scan(&projects).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		d := result[p.AssetID]
+		if len(d.ProjectIDs) == 0 {
+			d.ProjectName = p.Name
+		}
+		d.ProjectIDs = append(d.ProjectIDs, p.ProjectID)
+		result[p.AssetID] = d
+	}
+	images, err := r.CurrentVisualImages(userID, assets)
+	if err != nil {
+		return nil, err
+	}
+	for id, image := range images {
+		d := result[id]
+		d.ImageID, d.ImageStatus = image.ImageID, image.ImageStatus
+		result[id] = d
+	}
+	return result, nil
+}
+
+type VisualImage struct {
+	AssetID, VersionID, ImageID, ImageStatus string
+	Width, Height                            int
+}
+
+func (r *Repository) CurrentVisualImages(userID string, assets []model.Asset) (map[string]VisualImage, error) {
+	versions := map[string]string{}
+	var ids []string
+	drama := false
+	for _, a := range assets {
+		if a.Kind != "entity" || (a.Category != model.AssetCategoryEnvironment && a.Category != model.AssetCategoryProp) {
+			continue
+		}
+		ids = append(ids, a.ID)
+		versions[a.ID] = a.PrimaryVersionID
+		drama = drama || a.HomeSite == "drama"
+	}
+	result := make(map[string]VisualImage, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+	var rows []VisualImage
+	columns := "a.id AS asset_id,a.primary_version_id AS version_id,f.id AS image_id,f.width,f.height"
+	q := r.db.Table("assets a").
+		Joins("LEFT JOIN asset_versions v ON v.id=a.primary_version_id AND v.asset_id=a.id").
+		Joins("LEFT JOIN asset_representations r ON r.asset_version_id=v.id AND r.media_type='image' AND r.role='primary'").
+		Joins("LEFT JOIN resources f ON f.id=r.resource_id AND f.user_id=a.user_id AND f.kind='image' AND f.status=?", model.ResourceStatusReady)
+	if drama {
+		columns += ", c.image_status"
+		q = q.Joins("LEFT JOIN drama_casts c ON c.asset_id=a.id AND EXISTS (SELECT 1 FROM projects p WHERE p.id=c.project_id AND p.user_id=a.user_id AND p.platform_workspace_id='')")
+	}
+	if err := q.Select(columns).Where("a.user_id=? AND a.id IN ?", userID, ids).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.VersionID == versions[row.AssetID] {
+			result[row.AssetID] = row
+		}
+	}
+	return result, nil
+}
+
 func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filter UserAssetPageFilter) ([]model.Asset, int64, error) {
 	var assets []model.Asset
 	var total int64

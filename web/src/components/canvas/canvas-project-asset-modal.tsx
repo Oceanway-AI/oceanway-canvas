@@ -7,6 +7,8 @@ import { compileCharacterReferencePrompt } from "@/lib/canvas/canvas-character-r
 import { ASSET_CATEGORY_LABELS, normalizeAssetCategory } from "@/lib/asset-category";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import type { ProjectAsset, ProjectDetail } from "@/services/api/projects";
+import { insertLibraryAsset } from "@/services/platform-material-selection";
+import { assertProjectScope, useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
 import { getRemoteAsset } from "@/services/api/user-data";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 
@@ -42,6 +44,7 @@ export function CanvasProjectAssetModal({
         const mediaById = new Map(mediaAssets.map((asset) => [asset.id, asset]));
         const projectItems = (detail?.assets || []).flatMap((asset): ProjectPickerItem[] => {
             if (asset.category === "character" && asset.character) return [{ id: asset.id, category: "character", folderId: asset.folderId, project: asset, character: asset }];
+            if (asset.mediaType === "entity" && asset.visual && (asset.category === "prop" || asset.category === "environment")) return [{ id: asset.id, category: asset.category, folderId: asset.folderId, project: asset }];
             const media = mediaById.get(asset.id);
             if (media?.status === "archived") return [];
             return asset.mediaType === "model" || asset.mediaType === "entity" ? [] : [{ id: asset.id, category: normalizeAssetCategory(asset.category || media?.category), folderId: asset.folderId, project: asset, media }];
@@ -68,12 +71,13 @@ export function CanvasProjectAssetModal({
                     title: character?.title || project?.title || media?.title || "未命名资产",
                     category: item.category,
                     folderId: item.folderId,
-                    kindLabel: character ? "角色卡" : mediaKind === "video" ? "视频" : mediaKind === "audio" ? "音频" : mediaKind === "text" ? "文本" : "图片",
+                    disabledReason: project?.mediaType === "entity" && project.visual && (!remoteResourceId || project.visual.status !== "ready" || !project.primaryVersionId) ? "尚无可用的当前版本图片" : undefined,
+                    kindLabel: character ? "角色卡" : project?.mediaType === "entity" ? (project.category === "prop" ? "道具卡" : "场景卡") : mediaKind === "video" ? "视频" : mediaKind === "audio" ? "音频" : mediaKind === "text" ? "文本" : "图片",
                     mediaKind,
                     asset: media,
-                    imageUrl: coverRepresentation ? resourceFileUrl(coverRepresentation.resourceId) : project?.mediaType === "image" && remoteResourceId ? resourceFileUrl(remoteResourceId) : undefined,
+                    imageUrl: coverRepresentation ? resourceFileUrl(coverRepresentation.resourceId) : (project?.mediaType === "image" || project?.visual) && remoteResourceId ? resourceFileUrl(remoteResourceId) : undefined,
                     imageStorageKey: coverRepresentation ? `resource:${coverRepresentation.resourceId}` : remoteResourceId ? `resource:${remoteResourceId}` : undefined,
-                    imageFit: character ? "contain" : "cover",
+                    imageFit: character || project?.visual ? "contain" : "cover",
                     description: character ? `${character.character?.visualStatus === "ready" ? "形象就绪" : "形象待完善"} · ${character.character?.voiceStatus === "ready" ? "声音已绑定" : "声音未绑定"}` : project?.previewText,
                     searchText: [media?.tags?.join(" ") || "", project?.previewText || ""].join(" "),
                 };
@@ -81,11 +85,13 @@ export function CanvasProjectAssetModal({
         [items],
     );
     const pickerItems = useMemo<AssetLibraryPickerItem[]>(() => [...localPickerItems, ...externalAssetSources.items], [externalAssetSources.items, localPickerItems]);
+    const scope = useWorkspaceProjectScope();
     const copy = projectAssetModalCopy(Boolean(detail));
 
     return (
         <AssetLibraryPickerModal
             remoteLibrary={!detail}
+            fileSelection={!detail && "direct"}
             // 自由画布读的是服务端分页素材，多数不在本地缓存里；确认时按 ID 读取完整记录再插入。
             acceptRemoteItems={!detail}
             open={open}
@@ -113,6 +119,8 @@ export function CanvasProjectAssetModal({
             onConfirm={async (ids, pickedItems) => {
                 const payloads = await Promise.all(
                     ids.map(async (id) => {
+                        const file = pickedItems?.find((pick) => pick.id === id)?.asset;
+                        if (!detail && file?.metadata?.platformMaterial) return insertLibraryAsset(file);
                         const external = externalAssetSources.items.find((item) => item.id === id)?.external;
                         if (external) return externalAssetToInsertPayload(external);
                         const item = items.find((candidate) => candidate.id === id);
@@ -121,12 +129,14 @@ export function CanvasProjectAssetModal({
                             return toInsertPayload({ id, category: normalizeAssetCategory(asset.category), media: asset });
                         }
                         if (!item) throw new Error("所选资产已不存在，请重新选择");
+                        if (item.project?.mediaType === "entity" && item.project.visual) return toInsertPayload(item);
                         if (!item.project?.visual && (item.media || item.character || !item.project)) return toInsertPayload(item);
                         const { asset } = await getRemoteAsset(item.project.id);
                         return toInsertPayload({ ...item, media: asset });
                     }),
                 );
                 if (!payloads.length) return;
+                assertProjectScope(scope);
                 await onInsert(payloads);
                 onClose();
             }}
@@ -144,6 +154,21 @@ export function toInsertPayload(item: ProjectPickerItem): InsertAssetPayload {
     }
     const asset = item.media;
     const project = item.project;
+    if (project?.mediaType === "entity" && (project.category === "environment" || project.category === "prop")) {
+        const resourceId = resourceIdFromStorageKey(project.storageKey);
+        if (!resourceId || !project.primaryVersionId || project.visual?.status !== "ready") throw new Error("请先为这张设定卡选择可用图片");
+        return {
+            kind: "image",
+            title: project.title,
+            dataUrl: resourceFileUrl(resourceId),
+            storageKey: project.storageKey,
+            assetId: project.id,
+            assetVersionId: project.primaryVersionId,
+            assetCategory: project.category,
+            width: project.visual.width,
+            height: project.visual.height,
+        };
+    }
     if (project && (!asset || project.storageKey)) {
         const resourceId = resourceIdFromStorageKey(project.storageKey);
         const remoteUrl = resourceId ? resourceFileUrl(resourceId) : "";

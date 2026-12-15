@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { AssetLibraryPickerModal, remoteAssetToPickerItem, type AssetLibraryPickerItem } from "./asset-library-picker-modal";
-import { useUserStore } from "@/stores/use-user-store";
+import { useWorkspaceProjectScope, assertProjectScope } from "@/lib/workspace-project-scope";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { insertLibraryAsset } from "@/services/platform-material-selection";
 import { platformLibraryAsset, uploadLibraryMaterial } from "@/services/platform-library-assets";
@@ -18,14 +18,16 @@ type Props = {
     onInsert: (items: InsertAssetPayload[]) => Promise<unknown> | void;
 };
 export function PlatformMaterialPicker(props: Props) {
-    const userId = useUserStore((state) => state.user?.id);
-    return <MaterialPicker key={userId} {...props} />;
+    const scope = useWorkspaceProjectScope();
+    return <MaterialPicker key={scope} {...props} />;
 }
 function MaterialPicker({ open, multiple = true, imageReferences = false, title, confirmLabel, disabledReason, onClose, onInsert }: Props) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const scope = getActiveUserScope();
+    const workspace = useWorkspaceProjectScope();
     const assertCurrent = () => {
+        assertProjectScope(workspace);
         if (getActiveUserScope() !== scope) throw new DOMException("素材操作已因账号切换取消", "AbortError");
     };
     const upload = async (files: FileList) => {

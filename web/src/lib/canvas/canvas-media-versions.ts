@@ -21,6 +21,7 @@ const MEDIA_KEYS = [
     "videoPreview",
     "imageRotation",
     "assetId",
+    "assetVersionId",
 ] as const satisfies readonly (keyof CanvasMediaVersionMedia)[];
 
 const GENERATION_KEYS = ["prompt", "model", "producedModel", "size", "quality", "seconds", "references", "taskId", "taskDurationMs"] as const satisfies readonly (keyof CanvasMediaVersionGeneration)[];
@@ -208,6 +209,7 @@ export function createNodeFromMediaVersion(node: CanvasNodeData, versionId: stri
     delete metadata.locked;
     // 版本历史资源可能被多个节点引用，取出的节点需要重新登记自己的项目资产。
     delete metadata.assetId;
+    delete metadata.assetVersionId;
     metadata.prompt = version.generation?.prompt ?? metadata.prompt;
     metadata.composerContent = version.generation?.prompt ?? metadata.composerContent;
     metadata.producedModel = version.generation?.producedModel;

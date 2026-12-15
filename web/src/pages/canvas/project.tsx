@@ -1001,21 +1001,20 @@ function CanvasViewportPage() {
         };
         void (async () => {
             const resourcePayloads = await loadCanvasResourceHandoffPayloads(resourceIds);
-            const recreation=searchParams.get("recreation");
-            if(recreation){
-                const {viralRecreations}=await import("@/services/api/viral-recreations");
-                const result=await viralRecreations.run(recreation);
-                const video=resourcePayloads[0];
-                if(!result.finalOutput || resourcePayloads.length!==1 || video?.kind!=="video" || result.finalOutput.resourceId!==resourceIds[0] || assetIds.length){
+            const recreation = searchParams.get("recreation");
+            if (recreation) {
+                const { viralRecreations } = await import("@/services/api/viral-recreations");
+                const result = await viralRecreations.run(recreation);
+                const video = resourcePayloads[0];
+                if (!result.finalOutput || resourcePayloads.length !== 1 || video?.kind !== "video" || result.finalOutput.resourceId !== resourceIds[0] || assetIds.length) {
                     throw new Error("复刻作品与所选成片不一致");
                 }
-                video.title="视频复刻";
-                video.recreationRunId=recreation;
+                video.title = "视频复刻";
+                video.recreationRunId = recreation;
             }
             if (scope !== getActiveUserScope() || assetHandoffRef.current !== handoffKey) return;
             if (recreation) {
-                const existing = nodesRef.current.find(node => node.metadata?.recreationRunId === recreation &&
-                    node.metadata.storageKey === `resource:${resourceIds[0]}`);
+                const existing = nodesRef.current.find((node) => node.metadata?.recreationRunId === recreation && node.metadata.storageKey === `resource:${resourceIds[0]}`);
                 if (existing) {
                     setSelectedNodeIds(new Set([existing.id]));
                     setSearchParams(consumeCanvasAssetHandoff(searchParams), { replace: true });
@@ -3976,7 +3975,15 @@ function CanvasViewportPage() {
                                         onImport={async (payloads) => {
                                             const existing: CanvasNodeData[] = [];
                                             const pending = payloads.filter((payload) => {
-                                                const node = payload.assetId ? nodesRef.current.find((item) => item.metadata?.assetId === payload.assetId || item.metadata?.characterAssetId === payload.assetId) : undefined;
+                                                const node = payload.assetId
+                                                    ? nodesRef.current.find((item) => {
+                                                          const meta = item.metadata;
+                                                          if (payload.kind === "character") return meta?.characterAssetId === payload.assetId && meta?.characterVersionId === payload.versionId && meta?.characterVersionPolicy === "pinned";
+                                                          if (meta?.assetId !== payload.assetId) return false;
+                                                          if (payload.kind === "image" && payload.assetVersionId && meta?.assetVersionId !== payload.assetVersionId) return false;
+                                                          return !("storageKey" in payload && payload.storageKey) || meta?.storageKey === payload.storageKey;
+                                                      })
+                                                    : undefined;
                                                 if (node) existing.push(node);
                                                 return !node;
                                             });

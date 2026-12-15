@@ -81,6 +81,23 @@ func cloudAgentDramaCanvas(repo *repository.Repository, userID, canvasID string)
 	return canvas, nodes, nil
 }
 
+// The same project links as the manual-reference view. Never infer a cast,
+// a selected take, or permission to use a file from its title or a canvas label.
+func (s *Service) dramaAgentProjectReferences(userID, projectID string) ([]map[string]any, int64, error) {
+	if projectID == "" {
+		return nil, 0, BadAuthRequest("缺少作品")
+	}
+	rows, total, err := s.repo.UserAssetsPage(userID, 1, cloudAgentDramaBoundLimit, repository.UserAssetPageFilter{ReferenceProjectID: projectID, Status: "active"})
+	if err != nil {
+		return nil, 0, err
+	}
+	refs := make([]map[string]any, 0, len(rows))
+	for _, a := range rows {
+		refs = append(refs, map[string]any{"assetId": a.ID, "assetVersionId": a.PrimaryVersionID, "title": truncateRunes(a.Title, 120), "kind": a.Kind, "category": a.Category})
+	}
+	return refs, total, nil
+}
+
 func cloudAgentHandleDramaGetContext(repo *repository.Repository, userID string, state *cloudAgentRuntime, call cloudAgentCall, services ...*Service) (any, error) {
 	var service *Service
 	if len(services) > 0 {
@@ -185,6 +202,12 @@ func cloudAgentHandleDramaGetContext(repo *repository.Repository, userID string,
 		})
 	}
 	result["casts"] = castViews
+	references, total, err := service.dramaAgentProjectReferences(userID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	result["manualReferences"] = references
+	result["manualReferenceCount"] = total
 	bound := []map[string]any{}
 	for id, node := range nodes {
 		meta, _ := node["metadata"].(map[string]any)

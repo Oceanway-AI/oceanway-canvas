@@ -15,6 +15,9 @@ export type PlatformMaterialAsset = {
     created_at: string;
     updated_at: string;
     source_type: string;
+    origin_app?: string;
+    origin_project_id?: string | null;
+    starred?: boolean;
     projects: { app: string; project_id: string; title: string }[];
     width?: number;
     height?: number;
@@ -89,13 +92,35 @@ function saveUploadCheckpoint(key: string, value: UploadCheckpoint) {
     }
 }
 
-export async function getPlatformMaterials(page = 1, query = "", kind = "", signal?: AbortSignal, options: { limit?: number; source?: string; trash?: boolean } = {}) {
+export type MaterialProjectKey = { app: string; project_id: string };
+export type MaterialProject = MaterialProjectKey & { title: string; asset_count: string; updated_at: string };
+export type MaterialFilters = { usage?: "origin"; source?: string; originApp?: string; project?: MaterialProjectKey; starred?: boolean; sort?: "newest" | "recent" | "oldest" | "title"; trash?: boolean };
+
+export function getMaterialProjects(query: string, page: number, signal?: AbortSignal) {
+    return http.get<{ items: MaterialProject[]; total: string; page: number; limit: number }>("/materials/projects", { params: { q: query || undefined, page, limit: 24 }, signal });
+}
+
+export async function getPlatformMaterials(page = 1, query = "", kind = "", signal?: AbortSignal, options: MaterialFilters & { limit?: number } = {}) {
+    if (options.project && (!options.project.app.trim() || !options.project.project_id.trim())) throw new Error("请选择完整的素材项目");
     return http.get<{ items: PlatformMaterialAsset[]; total: string; page: number; limit: number }>("/materials/assets", {
         signal,
-        params: { page, limit: options.limit || 50, q: query || undefined, kind: kind || undefined, source_type: options.source || undefined, trash: options.trash || undefined },
+        params: {
+            page,
+            limit: options.limit || 50,
+            q: query || undefined,
+            kind: kind || undefined,
+            source_type: options.source || undefined,
+            origin_app: options.originApp || undefined,
+            project_app: options.project?.app,
+            project_id: options.project?.project_id,
+            usage: options.usage,
+            sort: options.sort,
+            starred: options.starred,
+            trash: options.trash || undefined,
+        },
     });
 }
-export function patchPlatformMaterial(id: string, patch: { title?: string; tags?: string[]; state?: "ready" | "trashed" }) {
+export function patchPlatformMaterial(id: string, patch: { title?: string; tags?: string[]; starred?: boolean; state?: "ready" | "trashed" }) {
     return http.patch<PlatformMaterialAsset>(`/materials/assets/${encodeURIComponent(id)}`, patch);
 }
 export function deletePlatformMaterial(id: string) {

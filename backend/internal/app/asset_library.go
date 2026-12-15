@@ -70,6 +70,10 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 	if err != nil {
 		return UserAssetPage{}, err
 	}
+	displays, err := s.repo.UserAssetDisplays(userID, assets)
+	if err != nil {
+		return UserAssetPage{}, err
+	}
 	rawAssets := make([]json.RawMessage, 0, len(assets))
 	for _, asset := range assets {
 		payload := clientAssetListPayload(asset)
@@ -79,7 +83,7 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 		if asset.Kind == "entity" && asset.Category == model.AssetCategoryCharacter {
 			payload = s.characterAssetListPayload(userID, asset, payload)
 		}
-		rawAssets = append(rawAssets, payload)
+		rawAssets = append(rawAssets, libraryDisplayPayload(payload, asset, displays[asset.ID]))
 	}
 	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, repoFilter)
 	if err != nil {
@@ -91,14 +95,58 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 	}, nil
 }
 
+func libraryDisplayPayload(raw json.RawMessage, asset model.Asset, display repository.AssetDisplay) json.RawMessage {
+	var payload map[string]any
+	if json.Unmarshal(raw, &payload) != nil || payload == nil {
+		return raw
+	}
+	metadata, _ := payload["metadata"].(map[string]any)
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	delete(metadata, "projectIds")
+	delete(metadata, "projectName")
+	if asset.HomeSite != "" {
+		metadata["originApp"] = asset.HomeSite
+	}
+	if len(display.ProjectIDs) > 0 {
+		metadata["projectIds"] = display.ProjectIDs
+		metadata["projectName"] = display.ProjectName
+	}
+	if len(metadata) > 0 {
+		payload["metadata"] = metadata
+	} else {
+		delete(payload, "metadata")
+	}
+	if asset.Kind == "entity" && (asset.Category == model.AssetCategoryEnvironment || asset.Category == model.AssetCategoryProp) {
+		data, _ := payload["data"].(map[string]any)
+		if data == nil {
+			data = map[string]any{}
+		}
+		delete(data, "coverStorageKey")
+		if display.ImageID != "" {
+			data["visualStatus"] = "ready"
+			data["coverStorageKey"] = "resource:" + display.ImageID
+		} else {
+			data["visualStatus"] = "missing"
+			switch display.ImageStatus {
+			case "failed", "queued", "running", "generating":
+				data["visualStatus"] = display.ImageStatus
+			}
+		}
+		payload["data"] = data
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return raw
+	}
+	return encoded
+}
+
 // characterAssetListPayload 给素材库里的角色卡补上当前版本的形象与声音。
 // 角色资产的 payload 只存设定，形象/声音在版本表里；不补的话列表卡片和档案只能显示空图标。
 // 只下发 resource: 存储键，展示时由前端换取授权地址，不经后端中转字节。
 func (s *Service) characterAssetListPayload(userID string, asset model.Asset, raw json.RawMessage) json.RawMessage {
-	card, err := s.characterCard(userID, &asset)
-	if err != nil {
-		return raw
-	}
 	var payload map[string]any
 	if err := json.Unmarshal(raw, &payload); err != nil || payload == nil {
 		return raw
@@ -106,6 +154,16 @@ func (s *Service) characterAssetListPayload(userID string, asset model.Asset, ra
 	data, _ := payload["data"].(map[string]any)
 	if data == nil {
 		data = map[string]any{}
+	}
+	delete(data, "coverStorageKey")
+	delete(data, "voiceSampleStorageKey")
+	delete(data, "voiceName")
+	card, err := s.characterCard(userID, &asset)
+	if err != nil {
+		data["visualStatus"], data["voiceStatus"] = "missing", "missing"
+		payload["data"] = data
+		encoded, _ := json.Marshal(payload)
+		return encoded
 	}
 	data["definition"] = card.Definition
 	data["version"] = card.Version

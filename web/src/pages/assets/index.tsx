@@ -2,9 +2,10 @@ import { DramaContentSkeleton } from "@/components/drama/drama-loading";
 import { loadPlatformLibraryPage, uploadLibraryMaterial } from "@/services/platform-library-assets";
 import { appProduct } from "@/lib/app-product";
 import { MaterialUsageModal } from "@/components/assets/material-usage";
-import { useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
+import { assertProjectScope, useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
 import { AddToDramaProject } from "./add-to-drama-project";
-import { deletePlatformMaterial, patchPlatformMaterial, platformMaterialFileURL } from "@/services/api/platform-materials";
+import { MaterialProjectSelect } from "./material-project-select";
+import { type MaterialFilters, type MaterialProject, deletePlatformMaterial, patchPlatformMaterial, platformMaterialFileURL } from "@/services/api/platform-materials";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { WorkspaceErrorState, WorkspaceLoadingState } from "@/components/layout/workspace-state";
 import { uploadImage } from "@/services/image-storage";
@@ -26,7 +27,7 @@ import { AssetBatchUploadModal } from "./asset-batch-upload-modal";
 import { assetGridCardMinWidth, type AssetGridDensity, assetGridDensityOptions, parseAssetGridDensity } from "./asset-grid-density";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Form, Popconfirm, Button, Dropdown, Input, Modal, Space, Tag, Typography, Progress } from "antd";
+import { App, Segmented, Form, Popconfirm, Button, Dropdown, Input, Modal, Space, Tag, Typography, Progress } from "antd";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { translate } from "@/i18n";
@@ -45,9 +46,7 @@ import { createAssetFolder, deleteAssetFolder, listAssetFolders, listRemoteAsset
 import { assetCountMap, assetSearchText, readAssetGridDensity, assetKindIcons, assetCategoryIcons } from "./asset-library-format";
 import { ASSET_GRID_DENSITY_KEY, type LibraryAsset } from "./asset-library-format";
 import { selectAssetIds } from "./asset-library-selection";
-import { PlatformMaterialPicker } from "@/components/assets/platform-material-picker";
-import { saveAdoptedLibraryAsset } from "@/services/platform-material-selection";
-import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import { insertLibraryAsset, saveAdoptedLibraryAsset } from "@/services/platform-material-selection";
 
 export { ASSET_GRID_DENSITY_KEY, type LibraryAsset, assetKindIcons } from "./asset-library-format";
 
@@ -130,14 +129,19 @@ export default function AssetsPage() {
     const userId = useUserStore((state) => state.user?.id);
     const platformIdentity = useUserStore((state) => state.platformIdentity);
     const projectScope = useWorkspaceProjectScope();
-    const [creativeLibrary, setCreativeLibrary] = useState(true);
+    const [creativeLibrary, setCreativeLibrary] = useState(false);
     const sharedFiles = platformIdentity && !creativeLibrary;
     return <AssetLibrary key={JSON.stringify([userId, sharedFiles, projectScope])} platform={sharedFiles} onSwitchLibrary={() => setCreativeLibrary(!creativeLibrary)} />;
 }
 
 function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwitchLibrary: () => void }) {
     const [sourceFilter, setSourceFilter] = useState("");
-    const [site, setSite] = useState<AssetSiteScope>("current");
+    const site: AssetSiteScope = "all";
+    const projectScope = useWorkspaceProjectScope();
+    const [originApp, setOriginApp] = useState("");
+    const [project, setProject] = useState<MaterialProject>();
+    const [fileSort, setFileSort] = useState<NonNullable<MaterialFilters["sort"]>>("newest");
+    const [favorites, setFavorites] = useState(false);
     const uploadInput = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
     const { message } = App.useApp();
@@ -159,7 +163,6 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const platformIdentity = useUserStore((state) => state.platformIdentity);
     const configuredRetention = useUserStore((state) => state.runtimeLimits.recycleBinRetentionDays ?? 30);
     const retentionDays = platformIdentity && !platform ? 0 : configuredRetention;
-    const [sharedLibraryOpen, setSharedLibraryOpen] = useState(false);
     // 方舟审核由服务端定时刷新；有审核中的素材时降频轮询概览，让认证角标跟上结果。
     const arkQuery = useQuery({
         queryKey: arkPortraitOverviewQueryKey,
@@ -211,7 +214,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
 
     const foldersQuery = useQuery({
-        queryKey: [...ASSET_FOLDER_QUERY_KEY, userId],
+        queryKey: [...ASSET_FOLDER_QUERY_KEY, userId, projectScope],
         queryFn: () => listAssetFolders(),
         enabled: Boolean(userId) && !platform,
     });
@@ -234,10 +237,22 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     }, [validAssets, keyword, kindFilter, categoryFilter, folderFilter]);
 
     const assetPageQuery = useQuery({
-        queryKey: [...ASSET_LIBRARY_QUERY_KEY, userId, platform, site, page, pageSize, viewMode, kindFilter, categoryFilter, folderFilter, sourceFilter, debouncedKeyword],
+        queryKey: [...ASSET_LIBRARY_QUERY_KEY, userId, platform, projectScope, originApp, project?.app, project?.project_id, fileSort, favorites, site, page, pageSize, viewMode, kindFilter, categoryFilter, folderFilter, sourceFilter, debouncedKeyword],
         queryFn: ({ signal }) =>
             platform
-                ? loadPlatformLibraryPage({ page, pageSize, trash: viewMode === "trash", kind: kindFilter === "all" ? undefined : kindFilter, source: sourceFilter, query: debouncedKeyword, signal })
+                ? loadPlatformLibraryPage({
+                      page,
+                      pageSize,
+                      originApp,
+                      project,
+                      sort: fileSort,
+                      starred: favorites || undefined,
+                      trash: viewMode === "trash",
+                      kind: kindFilter === "all" ? undefined : kindFilter,
+                      source: sourceFilter,
+                      query: debouncedKeyword,
+                      signal,
+                  })
                 : loadAssetLibraryPage({
                       page,
                       pageSize,
@@ -251,7 +266,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                       signal,
                   }),
         enabled: Boolean(userId),
-        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[3] === site ? previous : undefined),
+        retry: false,
     });
 
     const localVisibleAssets = useMemo(() => {
@@ -259,9 +274,9 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         return filteredAssets.slice(start, start + pageSize);
     }, [filteredAssets, page, pageSize]);
     // 本地缓存没有服务端的站点引用范围，不能替代已登录用户的范围查询。
-    const remotePageAssets = useMemo(() => assetPageQuery.data?.assets || [], [assetPageQuery.data?.assets]);
+    const remotePageAssets = useMemo(() => (assetPageQuery.isError ? [] : assetPageQuery.data?.assets || []), [assetPageQuery.isError, assetPageQuery.data?.assets]);
     const remoteTotal = assetPageQuery.data?.total ?? 0;
-    const useRemotePage = platform || Boolean(userId);
+    const useRemotePage = platformIdentity || Boolean(userId);
     const visibleAssets = useMemo(() => (useRemotePage ? remotePageAssets : localVisibleAssets), [useRemotePage, remotePageAssets, localVisibleAssets]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
@@ -270,14 +285,14 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
     const kindChoices = platform
         ? [...kindOptions.filter((item) => ["all", "image", "video", "audio"].includes(item.value)), { value: "document", label: t("library.assets.platform.document") }]
         : platformIdentity
-          ? kindOptions.filter((item) => !["model", "entity"].includes(item.value))
+          ? kindOptions.map((item) => (item.value === "entity" ? { value: "entity", label: "设定卡" } : item))
           : kindOptions;
     const sourceChoices = [
         { value: "", label: t("library.assets.kind.all") },
         { value: "upload", label: t("library.assets.platform.uploaded") },
         { value: "generation", label: t("library.assets.platform.generated") },
     ];
-    const searchActive = Boolean(keyword || kindFilter !== "all" || categoryFilter !== "all" || folderFilter !== "all" || sourceFilter || (!platform && site !== "current"));
+    const searchActive = Boolean(keyword || kindFilter !== "all" || categoryFilter !== "all" || folderFilter !== "all" || sourceFilter || originApp || project || favorites || fileSort !== "newest");
     const kindCounts = useMemo(
         () => assetCountMap(kindOptions, useRemotePage ? assetPageQuery.data?.kindCounts || {} : undefined, viewMode === "trash" ? trashAssets : activeAssets, (asset) => asset.kind),
         [activeAssets, assetPageQuery.data?.kindCounts, trashAssets, useRemotePage, viewMode],
@@ -301,7 +316,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         setSelectedIds([]);
         setSelecting(false);
         selectionAnchor.current = undefined;
-    }, [userId, viewMode, keyword, kindFilter, categoryFilter, folderFilter, site]);
+    }, [userId, viewMode, keyword, kindFilter, categoryFilter, folderFilter, site, sourceFilter, originApp, project, favorites, fileSort]);
 
     const selectAsset = (id: string, selected: boolean, range = false) => {
         if (batchWorking || assetPageQuery.isFetching) return;
@@ -320,7 +335,10 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         setCategoryFilter("all");
         setFolderFilter("all");
         setSourceFilter("");
-        setSite("current");
+        setOriginApp("");
+        setProject(undefined);
+        setFavorites(false);
+        setFileSort("newest");
     };
 
     const invalidateAssetLibrary = async () => {
@@ -331,17 +349,23 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         ]);
     };
 
-    const adoptSharedFiles = async (items: InsertAssetPayload[]) => {
-        const scope = getActiveUserScope();
-        for (const item of items) {
-            if (getActiveUserScope() !== scope) throw new DOMException("素材操作已因账号切换取消", "AbortError");
-            const id = await saveAdoptedLibraryAsset(item, folderFilter !== "all" && folderFilter !== "uncategorized" ? folderFilter : undefined);
-            if (getActiveUserScope() !== scope) throw new DOMException("素材操作已因账号切换取消", "AbortError");
-            await loadAssetsForUse([id], { refresh: true });
+    const fileAction = async (asset: LibraryAsset, action: "star" | "save") => {
+        try {
+            assertProjectScope(projectScope);
+            if (action === "star") await patchPlatformMaterial(asset.id, { starred: !asset.metadata?.starred });
+            else {
+                const payload = await insertLibraryAsset(asset);
+                assertProjectScope(projectScope);
+                await saveAdoptedLibraryAsset(payload);
+            }
+            assertProjectScope(projectScope);
+            await invalidateAssetLibrary();
+            assertProjectScope(projectScope);
+            message.success(action === "save" ? "已加入专业资产" : asset.metadata?.starred ? "已取消收藏" : "已收藏");
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") return;
+            message.error(error instanceof Error ? error.message : "素材更新失败");
         }
-        if (getActiveUserScope() !== scope) return;
-        await invalidateAssetLibrary();
-        message.success("已加入创作资产");
     };
 
     const uploadFiles = async (files: File[]) => {
@@ -350,14 +374,17 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
         setUploading(true);
         try {
             for (const file of files) {
+                assertProjectScope(projectScope);
                 if (getActiveUserScope() !== scope) return;
                 await uploadLibraryMaterial(file);
             }
+            assertProjectScope(projectScope);
             if (getActiveUserScope() !== scope) return;
             resetFilters();
             setViewMode("library");
             message.success(t("library.assets.platform.saved"));
         } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") return;
             if (getActiveUserScope() === scope) message.error(error instanceof Error ? error.message : t("library.assets.batch.uploadFailed"));
         } finally {
             setUploading(false);
@@ -811,13 +838,24 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
             <WorkspacePage grid className="library-page assets-library-page canvas-library-page">
                 <div className="studio-band">
                     <PageHeader
-                        title={viewMode === "trash" ? t("library.assets.page.trashTitle") : t("library.assets.page.title")}
-                        description={platform ? undefined : viewMode === "trash" ? t("library.assets.page.trashDescription") : t("library.assets.page.description")}
-                        meta={<span className="app-projects-header-meta assets-header-meta">{t("library.assets.page.count", { count: totalAssets })}</span>}
+                        title={viewMode === "trash" ? t("library.assets.page.trashTitle") : platformIdentity ? "素材库" : t("library.assets.page.title")}
+                        description={platformIdentity ? undefined : viewMode === "trash" ? t("library.assets.page.trashDescription") : t("library.assets.page.description")}
+                        meta={<span className="app-projects-header-meta assets-header-meta">{platformIdentity ? totalAssets + (platform ? " 个文件" : " 项资产") : t("library.assets.page.count", { count: totalAssets })}</span>}
                         actions={
                             <div className="assets-header-actions">
                                 <AssetStorageUsage canPurchase={!platformIdentity} />
-                                {platformIdentity && <Button onClick={onSwitchLibrary}>{platform ? "创作素材" : "共享文件库"}</Button>}
+                                {platformIdentity && (
+                                    <Segmented
+                                        aria-label="素材库视图"
+                                        value={platform ? "files" : "creative"}
+                                        options={[
+                                            { value: "files", label: "全部文件" },
+                                            { value: "creative", label: "专业资产" },
+                                        ]}
+                                        onChange={onSwitchLibrary}
+                                        disabled={batchWorking || uploading}
+                                    />
+                                )}
                                 <div className="assets-header-action-buttons">
                                     {viewMode === "trash" ? (
                                         <>
@@ -855,11 +893,6 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                             <Button type="primary" icon={<Plus />} onClick={openCreate}>
                                                 {t("library.assets.page.create")}
                                             </Button>
-                                            {platformIdentity && (
-                                                <Button icon={<FolderOpen />} onClick={() => setSharedLibraryOpen(true)}>
-                                                    从共享文件库采用
-                                                </Button>
-                                            )}
                                             <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>
                                                 {t("library.assets.page.uploadImages")}
                                             </Button>
@@ -901,22 +934,32 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                 setKeyword(event.target.value);
                             }}
                         />
-                        {!platform ? (
-                            <Select
-                                ariaLabel="素材范围"
-                                value={site}
-                                className="w-full sm:w-40"
-                                disabled={batchWorking}
-                                options={[
-                                    { value: "current", label: "本站素材" },
-                                    { value: "all", label: "跨站可用素材" },
-                                ]}
-                                onChange={(value) => {
-                                    setSite(value as AssetSiteScope);
-                                    setPage(1);
-                                }}
-                            />
-                        ) : null}
+                        {platform && (
+                            <>
+                                <MaterialProjectSelect
+                                    value={project}
+                                    onChange={(next) => {
+                                        setProject(next);
+                                        setPage(1);
+                                    }}
+                                />
+                                <Select
+                                    ariaLabel="文件排序"
+                                    value={fileSort}
+                                    className="w-full sm:w-36"
+                                    options={[
+                                        { value: "newest", label: "最新加入" },
+                                        { value: "recent", label: "最近使用" },
+                                        { value: "oldest", label: "最早加入" },
+                                        { value: "title", label: "按名称" },
+                                    ]}
+                                    onChange={(v) => {
+                                        setFileSort(v as typeof fileSort);
+                                        setPage(1);
+                                    }}
+                                />
+                            </>
+                        )}
                         <Select
                             aria-label={t("library.assets.page.density")}
                             value={gridDensity}
@@ -955,15 +998,44 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                     }}
                                 />
                                 {platform ? (
-                                    <AssetFilterGroup
-                                        title={t("library.assets.platform.source")}
-                                        options={sourceChoices}
-                                        value={sourceFilter}
-                                        onChange={(value) => {
-                                            setSourceFilter(value);
-                                            setPage(1);
-                                        }}
-                                    />
+                                    <>
+                                        <AssetFilterGroup
+                                            title="收藏"
+                                            options={[
+                                                { value: "all", label: "全部" },
+                                                { value: "starred", label: "我的收藏" },
+                                            ]}
+                                            value={favorites ? "starred" : "all"}
+                                            onChange={(v) => {
+                                                setFavorites(v === "starred");
+                                                setPage(1);
+                                            }}
+                                        />
+                                        <AssetFilterGroup
+                                            title={t("library.assets.platform.source")}
+                                            options={sourceChoices}
+                                            value={sourceFilter}
+                                            onChange={(value) => {
+                                                setSourceFilter(value);
+                                                setPage(1);
+                                            }}
+                                        />
+                                        <AssetFilterGroup
+                                            title="来源产品"
+                                            options={[
+                                                { value: "", label: "全部产品" },
+                                                { value: "studio", label: "Studio" },
+                                                { value: "drama", label: "Drama" },
+                                                { value: "commerce", label: "Commerce" },
+                                                { value: "console", label: "Console" },
+                                            ]}
+                                            value={originApp}
+                                            onChange={(v) => {
+                                                setOriginApp(v);
+                                                setPage(1);
+                                            }}
+                                        />
+                                    </>
                                 ) : (
                                     <>
                                         <AssetFilterGroup
@@ -1085,7 +1157,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                 <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-600 dark:text-amber-300">
                                     <div className="flex items-center gap-2">
                                         <AlertTriangle className="size-4 shrink-0 text-amber-500" />
-                                        <span>{platformIdentity ? "创作素材可随时还原；本入口暂不提供永久删除。" : retentionDays > 0 ? t("library.assets.trash.retention", { days: retentionDays }) : t("library.assets.trash.retentionForever")}</span>
+                                        <span>{platformIdentity ? "专业资产可以还原，文件的回收状态单独管理。" : retentionDays > 0 ? t("library.assets.trash.retention", { days: retentionDays }) : t("library.assets.trash.retentionForever")}</span>
                                     </div>
                                 </div>
                             ) : null}
@@ -1113,7 +1185,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                 ) : (
                                     <WorkspaceLoadingState />
                                 )
-                            ) : useRemotePage && assetPageQuery.isError && !assetPageQuery.data ? (
+                            ) : useRemotePage && assetPageQuery.isError ? (
                                 <WorkspaceErrorState onRetry={() => void assetPageQuery.refetch()} />
                             ) : totalAssets === 0 && !searchActive ? (
                                 viewMode === "trash" ? (
@@ -1123,7 +1195,7 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                         onNew={platform ? () => uploadInput.current?.click() : openCreate}
                                         uploadOnly={platform}
                                         sharedFiles={platformIdentity && !platform}
-                                        onImport={() => (platformIdentity ? setSharedLibraryOpen(true) : assetInputRef.current?.click())}
+                                        onImport={() => (platformIdentity ? onSwitchLibrary() : assetInputRef.current?.click())}
                                         onGoCanvas={() => navigate("/canvas")}
                                     />
                                 )
@@ -1152,6 +1224,8 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                                                             : undefined
                                                     }
                                                     onEdit={() => void openEdit(asset)}
+                                                    onFavorite={platform && viewMode === "library" ? () => void fileAction(asset, "star") : undefined}
+                                                    onSaveCreative={platform && viewMode === "library" && ["image", "audio", "video"].includes(asset.kind) ? () => void fileAction(asset, "save") : undefined}
                                                     onUsage={!platform && viewMode !== "trash" && !asset.metadata?.platformMaterial ? () => setUsageAsset(asset) : undefined}
                                                     onAddToProject={appProduct === "drama" && viewMode !== "trash" && ["image", "video", "audio", "text"].includes(asset.kind) ? () => setReferenceAsset(asset) : undefined}
                                                     onCopy={copyAssetText}
@@ -1367,7 +1441,6 @@ function AssetLibrary({ platform, onSwitchLibrary }: { platform: boolean; onSwit
                 />
             </Modal>
 
-            {sharedLibraryOpen && <PlatformMaterialPicker open onClose={() => setSharedLibraryOpen(false)} onInsert={adoptSharedFiles} title="从共享文件库采用" confirmLabel={() => "采用"} />}
             {usageAsset ? <MaterialUsageModal asset={usageAsset} onClose={() => setUsageAsset(null)} /> : null}
             {referenceAsset ? <AddToDramaProject asset={referenceAsset} onClose={() => setReferenceAsset(null)} /> : null}
             <AssetDrawer

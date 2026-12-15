@@ -34,3 +34,11 @@ describe("storyboard project asset import", () => {
         ).toMatchObject({ kind: "video", width: 1920, height: 1080, durationMs: 5000 });
     });
 });
+
+it("pins the selected scene and prop version and never borrows another cover when missing", () => {
+    for (const category of ["prop", "environment"] as const) {
+        const project = { id: "visual", title: "sample", category, mediaType: "entity", primaryVersionId: "version2", storageKey: "resource:pinned", visual: { status: "ready", width: 900, height: 600, definition: {} } } as ProjectAsset;
+        expect(toInsertPayload({ id: project.id, category, project })).toMatchObject({ kind: "image", assetId: "visual", assetCategory: category, assetVersionId: "version2", storageKey: "resource:pinned", width: 900, height: 600 });
+        expect(() => toInsertPayload({ id: project.id, category, project: { ...project, storageKey: undefined } })).toThrow();
+    }
+});

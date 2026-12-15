@@ -99,9 +99,13 @@ func (s *Service) ProjectAssets(userID string, projectID string) ([]ProjectAsset
 	if err != nil {
 		return nil, err
 	}
+	images, err := s.repo.CurrentVisualImages(userID, assets)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]ProjectAssetSummary, 0, len(assets))
 	for _, asset := range assets {
-		summary, summaryErr := s.projectAssetSummary(userID, projectID, &asset)
+		summary, summaryErr := s.projectAssetSummaryWithImage(userID, projectID, &asset, images[asset.ID])
 		if summaryErr != nil {
 			return nil, summaryErr
 		}
@@ -617,6 +621,13 @@ func assignableAssetCategory(next model.AssetCategory, current model.AssetCatego
 }
 
 func (s *Service) projectAssetSummary(userID string, projectID string, asset *model.Asset) (ProjectAssetSummary, error) {
+	images, err := s.repo.CurrentVisualImages(userID, []model.Asset{*asset})
+	if err != nil {
+		return ProjectAssetSummary{}, err
+	}
+	return s.projectAssetSummaryWithImage(userID, projectID, asset, images[asset.ID])
+}
+func (s *Service) projectAssetSummaryWithImage(userID, projectID string, asset *model.Asset, image repository.VisualImage) (ProjectAssetSummary, error) {
 	versions, err := s.repo.AssetVersions(asset.ID)
 	if err != nil {
 		return ProjectAssetSummary{}, err
@@ -654,6 +665,14 @@ func (s *Service) projectAssetSummary(userID string, projectID string, asset *mo
 					status = "ready"
 				}
 				summary.Visual = &ProjectAssetVisualSummary{Definition: definition, Status: status}
+				if asset.Kind == "entity" {
+					summary.StorageKey = ""
+					if image.ImageID != "" && image.VersionID == version.ID {
+						summary.StorageKey = "resource:" + image.ImageID
+						summary.Visual.Status = "ready"
+						summary.Visual.Width, summary.Visual.Height = image.Width, image.Height
+					}
+				}
 			}
 			break
 		}

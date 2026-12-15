@@ -76,6 +76,16 @@ func (r *Repository) AssetVersion(id string) (*model.AssetVersion, error) {
 	return &version, nil
 }
 
+// A card may expose only images of the requested version that its owner can read.
+func (r *Repository) CharacterCardImages(userID, versionID string) ([]model.AssetRepresentation, error) {
+	var images []model.AssetRepresentation
+	err := r.db.Table("asset_representations r").Select("r.*").
+		Joins("JOIN resources f ON f.id=r.resource_id AND f.user_id=? AND f.kind='image' AND f.status=?", userID, model.ResourceStatusReady).
+		Where("r.asset_version_id=? AND r.media_type='image'", versionID).
+		Order("r.role, r.created_at").Scan(&images).Error
+	return images, err
+}
+
 func (r *Repository) AssetRepresentations(assetVersionID string) ([]model.AssetRepresentation, error) {
 	var representations []model.AssetRepresentation
 	err := r.db.Where("asset_version_id = ?", assetVersionID).Order("role asc, created_at asc").Find(&representations).Error

@@ -47,6 +47,11 @@ const SettingsPage = workspaceRoutePages.settings;
 const TestVoiceRecording = lazy(() => import("@/pages/test-voice-recording"));
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
 
+function DramaAssetsAlias() {
+    const { search, hash } = useLocation();
+    return <Navigate replace to={{ pathname: "/assets", search, hash }} />;
+}
+
 function deferred(element: ReactNode, fallback: ReactNode = appProduct === "drama" ? <DramaRouteSkeleton /> : <WorkspaceRouteLoader />) {
     return <Suspense fallback={fallback}>{element}</Suspense>;
 }
@@ -123,7 +128,7 @@ export const router = createBrowserRouter(
                 { path: "/create", element: deferred(<CreatePage />) },
                 { path: "/drama/film", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
                 { path: "/drama/space", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
-                { path: "/drama/assets", element: appProduct === "drama" ? <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
+                { path: "/drama/assets", element: appProduct === "drama" ? <DramaAssetsAlias /> : <Navigate to="/" replace /> },
                 { path: "/drama/account", element: appProduct === "drama" ? <RequireAuth>{deferred(<SettingsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
                 { path: "/drama/*", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<DramaProductPage />)}</RequireFeature> : <Navigate to="/" replace /> },
                 { path: "/projects/:projectId/generate", element: <ProjectRedirect /> },
