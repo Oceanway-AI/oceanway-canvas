@@ -23,6 +23,7 @@ func (s *Service) StartStudioWorker() {
 		return
 	}
 	s.taskWorker().start(ctx)
+	s.runWorkerLoop(s.syncMaterialProjects)
 	if s.StudioNativePaidEnabled() {
 		s.startDramaScheduler()
 	}

@@ -314,16 +314,19 @@ func (s *Service) unlinkProjectAsset(userID, projectID, assetID string, workspac
 	})
 }
 
+type materialCanvasDocument struct {
+	Nodes []struct {
+		ID       string `json:"id"`
+		Metadata struct {
+			AssetID          string `json:"assetId"`
+			CharacterAssetID string `json:"characterAssetId"`
+			AssetVersionID   string `json:"assetVersionId"`
+		} `json:"metadata"`
+	} `json:"nodes"`
+}
+
 func canvasAssetNodes(payloadJSON, assetID string) ([]string, error) {
-	var payload struct {
-		Nodes []struct {
-			ID       string `json:"id"`
-			Metadata struct {
-				AssetID          string `json:"assetId"`
-				CharacterAssetID string `json:"characterAssetId"`
-			} `json:"metadata"`
-		} `json:"nodes"`
-	}
+	var payload materialCanvasDocument
 	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
 		return nil, err
 	}

@@ -5,11 +5,15 @@ description: Studio PostgreSQL 业务表、Platform 主体与清理边界
 
 # 后端数据库
 
-## 三站共同结构与原生资产基线 v114
+## 三站共同结构与原生资产基线 v115
 
 开发、测试和部署统一使用 PostgreSQL。`database.Open` 默认使用 `postgres`，必须配置 `DATABASE_URL`，其他驱动直接拒绝。Redis 用于限流、并发槽位和跨实例协调，启动必须配置 `REDIS_URL`。数据目录保存技能包、临时媒体和加密设置密钥。
 
-`MigrateStudioSchema` 从空库建立 `StudioModels()` 中的业务表，登记版本 98 至 114。迁移使用 PostgreSQL 事务与 advisory lock，重复执行校验版本和 checksum。源码的服务启动和 ready 检查要求 v114；运行候选和实际环境版本分别见交付证据。v110 按同一 OAC 后端、同一业务库、三个站点入口实施，不转换旧三库 peer 数据。下文旧版本编号用于字段溯源。
+`MigrateStudioSchema` 从空库建立 `StudioModels()` 中的业务表，登记版本 98 至 115。迁移使用 PostgreSQL 事务与 advisory lock，重复执行校验版本和 checksum。源码的服务启动和 ready 检查要求 v115；运行候选和实际环境版本分别见交付证据。v110 按同一 OAC 后端、同一业务库、三个站点入口实施，不转换旧三库 peer 数据。下文旧版本编号用于字段溯源。
+
+v115 `material_project_sync` 新建 `studio_material_projects`，以个人账号、所属产品和作品 ID 为联合主键。自由画布单独使用 Studio 与画布原 ID。作品、画布、直接素材关联和任务等表的变更通过事务内触发器合并待同步记录。升级只登记现有个人作品与自由画布的键，不改写原任务、作品、素材和画布。触发器和授权检查依赖当前 PostgreSQL 数据库与 schema。
+
+独立目录循环在存在对应产品的有效素材授权时领取短租约，按一致的数据库快照读取固定版本。内容变化后先保存完整快照与修订，再通过 Platform Worker 发送。表内不存会话、媒体文件或提示词。回执按 `wake` 和修订核对，冲突保留待核查。间接变更定期核对，未变化的已同步版本不重复发送。上线前核对 Platform 返回路径和 SDK，备份业务库。回退须恢复配套数据与制品，不能复用更低修订覆盖已发布目录。
 
 v114 `drama_native_assets` 将影视设定接入既有 `assets`、`asset_versions`、`asset_representations`、`project_asset_links` 和 `character_voice_bindings`。`drama_casts.asset_id` 是真实原生资产 ID；`drama_takes.asset_version_id` 将原产物历史关联到不可变版本。角色、场景、道具分别使用 `character`、`environment`、`prop` 分类。每个造型保留自己的资产和 `parent_id`，读取时沿用角色身份与声音，不用名称或别名归并不同资产。
 

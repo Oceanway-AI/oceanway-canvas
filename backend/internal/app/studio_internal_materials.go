@@ -25,17 +25,21 @@ func (s *Service) studioInternalMaterials(ctx context.Context, owner string) (*p
 	if s.sites != nil {
 		row, err = s.repo.WithContext(ctx).LatestStudioMaterialAuthorityForProduct(owner, s.studioGateway(ctx).Product())
 	}
+	return s.materialsWithAuthority(ctx, row, err)
+}
+
+func (s *Service) materialsWithAuthority(ctx context.Context, row *model.StudioMaterialAuthority, err error) (*platformclient.Materials, error) {
 	if err != nil {
 		return nil, NewAppError(409, "素材授权需要刷新，请重新打开工作区")
 	}
-	if !strings.HasPrefix(row.AuthorizationEncrypted, encryptedSettingPrefix) {
+	if row == nil || row.UserID == "" || !strings.HasPrefix(row.AuthorizationEncrypted, encryptedSettingPrefix) {
 		return nil, NewAppError(409, "素材授权记录无效，请重新打开工作区")
 	}
 	grant, err := s.decryptSettingSecret(row.AuthorizationEncrypted)
 	if err != nil {
 		return nil, err
 	}
-	return s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{Authorization: grant}), nil
+	return s.studioGateway(ctx).Client.WorkerMaterials(platformclient.MaterialContext{Authorization: grant, ExpectedAccount: row.UserID}), nil
 }
 
 type studioResourceReader struct {
