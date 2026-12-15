@@ -128,7 +128,11 @@ beforeEach(() => {
         const body = config.data ? (JSON.parse(String(config.data)) as Record<string, unknown>) : {};
         requests.push({ method: config.method || "", path: config.url || "", data: body });
         let data: unknown;
-        if (config.url === "/workspace/projects" && config.method === "get") data = { items: [general, drama] };
+        if (config.url === "/materials/assets" && config.method === "get") {
+            expect(config.params).toMatchObject({ project_id: general.id, project_app: general.homeSite });
+            if (config.params.source_type) expect(config.params).toMatchObject({ source_type: "generation", usage: "origin" });
+            data = { items: [], total: "0" };
+        } else if (config.url === "/workspace/projects" && config.method === "get") data = { items: [general, drama] };
         else if (config.url === "/workspace/projects" && config.method === "post") {
             detail = { project: { ...general, id: "created-project", name: String(body.name), mainCanvasId: undefined }, content: [], materials: [], canvases: [], canvasUnitLinks: [] };
             data = detail.project;
@@ -199,7 +203,13 @@ test("project content, existing material references and auxiliary canvases use t
     await input("内容正文", "新的文案");
     await click(button("保存内容"));
     expect(host.querySelector('[data-content-id="content-one"]')?.textContent).toContain("创作说明");
-    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.startsWith("素材"))!);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.startsWith("项目素材"))!);
+    const selectView = (label: string) => click([...host.querySelectorAll<HTMLElement>("label")].find((item) => item.textContent?.startsWith(label))!);
+    expect(host.textContent).toContain("暂无已同步文件");
+    await selectView("生成结果");
+    expect(host.textContent).toContain("暂无本项目生成的文件");
+    expect(requests.filter((r) => r.path === "/materials/assets").map((r) => r.method)).toEqual(["get", "get"]);
+    await selectView("项目引用");
     await click(button("添加项目素材"));
     await click(button("选择已有素材"));
     expect(host.querySelector('[data-material-id="asset-existing"]')).not.toBeNull();

@@ -23,6 +23,9 @@ export function ProjectMaterials({ materialSync, materials, projectId, editable,
     const refresh = async () => {
         if (scope !== workspaceProjectScope()) return;
         void client.invalidateQueries({ queryKey: ["material-usage", scope] });
+        void client.invalidateQueries({ queryKey: ["asset-library"] });
+        void client.invalidateQueries({ queryKey: ["project-files", scope] });
+        void client.invalidateQueries({ queryKey: ["asset-picker"] });
         await onChanged();
     };
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -81,13 +84,16 @@ export function ProjectMaterials({ materialSync, materials, projectId, editable,
             {materials.length ? (
                 <CollectionGrid>
                     {materials.map((asset) => {
+                        const representation =
+                            asset.character?.representations.find((r) => r.role === "turnaround_sheet") || asset.character?.representations.find((r) => r.role === "primary") || asset.character?.representations.find((r) => r.role === "front");
+                        const imageKey = representation?.resourceId ? "resource:" + representation.resourceId : asset.storageKey;
                         const Icon = asset.mediaType === "image" ? ImageIcon : asset.mediaType === "video" ? Video : asset.mediaType === "audio" ? Music2 : FileText;
                         const fallback = <Icon className="size-8 text-muted-foreground" aria-hidden />;
                         return (
                             <article key={asset.id} className="overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface" data-material-id={asset.id}>
                                 <div className="flex aspect-video items-center justify-center overflow-hidden bg-surface-active">
-                                    {asset.storageKey && (asset.mediaType === "image" || asset.mediaType === "video") ? (
-                                        <CachedResourceImage storageKey={asset.storageKey} variant={asset.mediaType === "video" ? "poster" : "thumbnail"} className="h-full w-full object-contain" alt={asset.title} fallback={fallback} />
+                                    {imageKey && (asset.mediaType === "image" || asset.mediaType === "video" || asset.mediaType === "entity") ? (
+                                        <CachedResourceImage storageKey={imageKey} variant={asset.mediaType === "video" ? "poster" : "thumbnail"} className="h-full w-full object-contain" alt={asset.title} fallback={fallback} />
                                     ) : asset.previewText ? (
                                         <p className="line-clamp-4 whitespace-pre-wrap px-4 text-sm text-muted-foreground">{asset.previewText}</p>
                                     ) : (
@@ -124,6 +130,7 @@ export function ProjectMaterials({ materialSync, materials, projectId, editable,
                 <AssetLibraryPickerModal
                     open
                     remoteLibrary
+                    fileSelection
                     acceptRemoteItems
                     allowCharacters
                     multiple={false}
@@ -134,7 +141,7 @@ export function ProjectMaterials({ materialSync, materials, projectId, editable,
                     eyebrow="项目素材"
                     confirmLabel={() => "添加到项目"}
                     footerNote="加入项目参考后，可在专业工作台选择角色和镜头使用的素材。"
-                    remoteItemDisabledReason={(asset) => (materials.some((item) => item.id === asset.id) ? "已在当前项目中" : asset.metadata?.platformMaterial ? "请先将素材加入创作素材库" : undefined)}
+                    remoteItemDisabledReason={(asset) => (materials.some((item) => item.id === asset.id) ? "已在当前项目中" : undefined)}
                     onClose={() => setPickerOpen(false)}
                     onConfirm={addMaterial}
                 />
