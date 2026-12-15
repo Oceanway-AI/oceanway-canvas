@@ -71,6 +71,7 @@ export type AssetLibraryPickerFolder = {
 
 type Props = {
     referenceProjectId?: string;
+    startInProject?: boolean;
     remoteLibrary?: boolean;
     platformLibrary?: boolean;
     remoteKind?: string;
@@ -118,6 +119,7 @@ type Props = {
 
 export function AssetLibraryPickerModal({
     referenceProjectId,
+    startInProject = false,
     remoteLibrary = false,
     platformLibrary = false,
     remoteKind,
@@ -166,7 +168,8 @@ export function AssetLibraryPickerModal({
     const [remotePage, setRemotePage] = useState(1);
     const [remotePageSize, setRemotePageSize] = useState(40);
     const [remoteKeyword, setRemoteKeyword] = useState("");
-    const [site, setSite] = useState<AssetSiteScope | "project">("current");
+    const initialSite = referenceProjectId && startInProject ? "project" : "current";
+    const [site, setSite] = useState<AssetSiteScope | "project">(initialSite);
     const scope = useWorkspaceProjectScope();
     const referenceScope = site === "project" ? referenceProjectId : undefined;
     const remoteEnabled = remoteLibrary && Boolean(userId) && source === "local";
@@ -289,7 +292,7 @@ export function AssetLibraryPickerModal({
         setCategory(initialCategory);
         setMediaKind("all");
         setSource("local");
-        setSite("current");
+        setSite(initialSite);
         setKeyword("");
         setUploadedItems([]);
         pickedRemoteRef.current.clear();
@@ -298,7 +301,7 @@ export function AssetLibraryPickerModal({
         setWorking(false);
         setUploadingCount(0);
         setError("");
-    }, [initialCategory, initialFolderId, open, scope, referenceProjectId]);
+    }, [initialCategory, initialFolderId, open, scope, referenceProjectId, initialSite]);
 
     useEffect(() => {
         if (category === "all" || category === "archived" || normalCategories.includes(category)) return;
@@ -320,6 +323,11 @@ export function AssetLibraryPickerModal({
     const selectSource = (nextSource: "local" | "plugin") => {
         if (nextSource === "plugin" && !hasPluginSource) return;
         setSource(nextSource);
+        if (referenceProjectId) {
+            setSite("current");
+            setSelected(new Set());
+            pickedRemoteRef.current.clear();
+        }
         setCategory("all");
         setFolderId("all");
         setError("");
