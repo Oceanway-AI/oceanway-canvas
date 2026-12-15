@@ -26,19 +26,21 @@ async function pickImage(ids: string[], items: AssetLibraryPickerItem[] | undefi
     await onPick(resourceId, item.title, asset);
 }
 
-export function ProjectReferencePicker({ onClose, onPick }: Props) {
+export function ProjectReferencePicker({ projectId, onClose, onPick }: Props) {
     return (
         <AssetLibraryPickerModal
             open
             remoteLibrary
+            referenceProjectId={projectId}
+            startInProject
             remoteKind="image"
             acceptRemoteItems
             items={[]}
             mediaKinds={["image"]}
             multiple={false}
             categoryLabels={CATEGORY_LABELS}
-            title="从素材库导入"
-            eyebrow="个人素材"
+            title="选择本段参考图"
+            eyebrow="片段附图"
             confirmLabel={() => "添加到本段参考"}
             emptyDescription="上传或导入图片后，可在同一项目的其他段中复用。早期附加图片可从分集图片导入。"
             footerNote="复用同一张图片，移除本段引用不会删除项目素材"

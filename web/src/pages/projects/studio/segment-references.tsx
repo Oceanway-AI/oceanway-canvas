@@ -1,3 +1,6 @@
+import { assertProjectScope, useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
+import { saveProjectReference } from "@/services/project-reference-write";
 import { useDramaApp } from "./feedback-center";
 import { SegmentLookSelect } from "@/components/drama/segment-look-select";
 import { SegmentReferenceSummary, SegmentReferencePriority } from "@/components/drama/segment-reference-plan";
@@ -61,6 +64,7 @@ export function ReferenceBoard({
     const { message } = useDramaApp();
     const queryClient = useQueryClient();
     const [menuOpen, setMenuOpen] = useState(false);
+    const scope = useWorkspaceProjectScope();
     const [libraryOpen, setLibraryOpen] = useState(false);
     const [projectSource, setProjectSource] = useState<"project" | "episode" | null>(null);
     const [uploading, setUploading] = useState(false);
@@ -147,12 +151,17 @@ export function ReferenceBoard({
         if (!projectId || !resourceId) throw new Error("项目或图片信息缺失，请刷新后重试");
         setAddingImage(true);
         try {
-            await linkProjectAsset(projectId, { assetId: asset?.assetId || resourceId, category: asset?.category || "material", title: name, source: "uploaded" });
-            void queryClient.invalidateQueries({ queryKey: ["project-asset-picker", projectId] });
+            const session = captureUserSession();
+            assertCurrentUserSession(session);
+            assertProjectScope(scope);
             if (request.references.some((ref) => ref.resourceId === resourceId)) {
                 message.info("本段已添加这张参考图");
                 return;
             }
+            const assetId = asset?.assetId || resourceId;
+            await saveProjectReference(scope, session, projectId, assetId, true, () => linkProjectAsset(projectId, { assetId, category: asset?.category || "material", title: name, source: "uploaded" }, session.signal));
+            void queryClient.invalidateQueries({ queryKey: ["project-asset-picker", projectId] });
+            void queryClient.invalidateQueries({ queryKey: ["project-references", scope, projectId] });
             await onSave({ referenceImages: [...images, { resourceId, name }] });
         } finally {
             setAddingImage(false);
@@ -478,7 +487,7 @@ export function ReferenceBoard({
                     if (file) void upload(file);
                 }}
             />
-            <CastLibraryPicker open={libraryOpen} cast={{ kind: "character", name: segment.title }} segment onClose={() => setLibraryOpen(false)} onPick={addImage} />
+            <CastLibraryPicker projectId={projectId} open={libraryOpen} cast={{ kind: "character", name: segment.title }} segment onClose={() => setLibraryOpen(false)} onPick={addImage} />
             {projectSource === "project" ? <ProjectReferencePicker projectId={projectId} onClose={() => setProjectSource(null)} onPick={addImage} /> : null}
             {projectSource === "episode" ? <EpisodeReferencePicker projectId={projectId} onClose={() => setProjectSource(null)} onPick={addImage} /> : null}
             {preview ? <CanvasImagePreview storageKey={`resource:${preview.resourceId}`} alt={preview.name} onClose={() => setPreview(undefined)} /> : null}

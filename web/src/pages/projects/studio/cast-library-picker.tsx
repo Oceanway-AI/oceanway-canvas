@@ -52,12 +52,14 @@ function uploadedResourceId(uploaded: Awaited<ReturnType<typeof uploadImage>>) {
 
 /** 从素材库挑一张图作为设定参考图；选中后与上传形象图一样直接替换并锁定。 */
 export function CastLibraryPicker({
+    projectId,
     open,
     cast,
     onClose,
     onPick,
     segment = false,
 }: {
+    projectId: string;
     open: boolean;
     cast: Pick<DramaCast, "kind" | "name">;
     onClose: () => void;
@@ -88,6 +90,7 @@ export function CastLibraryPicker({
     );
     return (
         <AssetLibraryPickerModal
+            referenceProjectId={projectId}
             remoteLibrary
             acceptRemoteItems
             allowCharacters={character}

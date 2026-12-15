@@ -203,6 +203,35 @@ beforeEach(() => {
         reads.push(config.url || "");
         let data: unknown;
         if (config.url?.endsWith("/impact")) data = { episodes: 1, segments: 2, items: [] };
+        else if (config.url === "/assets" && config.params?.referenceProjectId === "work" && config.params?.site === "all") {
+            const assets = ["text", "audio", "image", "video"].map((kind) => ({
+                id: kind + "-ref",
+                title: "样例" + kind,
+                coverUrl: "",
+                kind,
+                category: "material",
+                status: "confirmed",
+                tags: [],
+                createdAt: "2026-12-01",
+                updatedAt: "2026-12-01",
+                source: "uploaded",
+                data: kind === "text" ? { content: "保留原文" } : { storageKey: "resource:" + kind, url: "", dataUrl: "", width: 240, height: 160, bytes: 60, mimeType: kind === "image" ? "image/png" : kind === "audio" ? "audio/mpeg" : "video/mp4" },
+            }));
+            data = { assets, kindCounts: { text: 1, audio: 1, image: 1, video: 1 }, categoryCounts: { material: 4 }, folderCounts: {}, page: 1, pageSize: 24, total: 4, hasMore: false };
+        } else if (config.url === "/sites") data = { studio: "https://studio.example", drama: "https://drama.example/drama", commerce: "https://shop.example" };
+        else if (config.url === "/workspace/assets/asset-look/usage")
+            data = {
+                items: [
+                    {
+                        project: { id: "work", homeSite: "drama", name: "合成作品" },
+                        linked: true,
+                        locations: [
+                            { kind: "cast", name: "陈观 · 夜行", castId: "look" },
+                            { kind: "history", version: 1, position: 2, segmentIndex: 1, episodeNumber: 1, episodeId: "e", segmentId: "s" },
+                        ],
+                    },
+                ],
+            };
         else if (config.url === "/voice-profiles") data = { profiles: [] };
         else if (config.url === "/dramas/work/takes")
             data = {
@@ -227,6 +256,27 @@ afterEach(async () => {
 });
 afterAll(() => dom.happyDOM.abort());
 
+test("project references open on demand and keep all four media types separate from required cards", async () => {
+    await render();
+    expect(reads).not.toContain("/assets");
+    await click("项目参考");
+    await flush();
+    expect(reads.filter((path) => path === "/assets")).toHaveLength(1);
+    for (const kind of ["text", "audio", "image", "video"]) expect(button("预览 样例" + kind, document), document.body.textContent?.slice(-220)).toBeDefined();
+    await click("预览 样例text", document);
+    expect(document.body.textContent).toContain("保留原文");
+    expect(host.querySelectorAll(".production-asset-card")).toHaveLength(2);
+    expect(reads.some((path) => path.endsWith("/usage"))).toBe(false);
+});
+test("look usage opens the exact card or segment without replacing the edited page", async () => {
+    await render("look");
+    await click("使用位置");
+    await flush();
+    expect(reads).toContain("/workspace/assets/asset-look/usage");
+    expect(document.querySelector('a[href="https://drama.example/drama/projects/work?view=cast&cast=look"]')).toBeTruthy();
+    expect(document.querySelector('a[href*="segmentId=s"]')?.textContent).toContain("视频 V1 · 参考图 2");
+    expect(router.state.location.search).toContain("cast=look");
+});
 test("library uses three categories and shows character appearances without opening an editor", async () => {
     await render();
     expect([...host.querySelectorAll('[role="tab"]')].map((item) => item.textContent)).toEqual(["角色2", "场景1", "道具1"]);
