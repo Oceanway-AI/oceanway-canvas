@@ -85,18 +85,17 @@ describe("workspace route loading", () => {
         expect(canvasCard).toContain("正在打开");
     });
 
-    test("keeps drama assets in-page, advanced panels in the workspace drawer, and canvas state isolated", () => {
+    test("keeps drama assets and settings in-page, inbox in the header, and canvas state isolated", () => {
         const detail = source("../src/pages/projects/detail.tsx");
         const layout = source("../src/layouts/user-layout.tsx");
         const canvas = source("../src/pages/canvas/index.tsx");
 
-        // 已确认的短剧工作区保留资产主页面，高级设置与问题共用原工作区抽屉。
+        // 资产与设置有独立视图，待处理由页头入口承载，片段批量操作仍用抽屉。
         for (const panel of ["CastPanel", "InboxPanel", "SettingsPanel"]) expect(detail).toContain(`<${panel}`);
         expect(detail).toContain('view === "cast"');
-        expect(detail).toContain("<AppDrawer\n");
-        expect(detail).toContain('open={panel === "settings" || panel === "inbox"}');
-        expect(detail).toContain('title={panel === "settings" ? "全剧高级设置" : "待处理"}');
-        expect(detail).toContain("destroyOnHidden={false}");
+        expect(detail).toMatch(/view === "settings" \? \(\s*<SettingsPanel/);
+        expect(detail).toMatch(/<DramaAttention\b[^>]*open=\{panel === "inbox"\}[\s\S]*?<InboxPanel[\s\S]*?<\/DramaAttention>/);
+        expect(detail).toMatch(/<AppDrawer\b[^>]*title="片段批量操作"/);
         expect(layout).not.toContain("AppDrawer");
         expect(layout).not.toContain("useCanvasUiStore");
         expect(layout).not.toContain("CanvasDeleteProjectsDialog");

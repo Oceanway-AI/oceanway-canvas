@@ -167,7 +167,13 @@ for (const state of ["loading", "error", "empty"] as const) {
         mode = state;
         await render();
         expectUploadAvailable();
-        expect(host.textContent).toContain({ loading: "正在读取项目", error: "项目列表暂时无法读取", empty: "暂无项目" }[state]);
+        if (state === "loading") {
+            const skeleton = host.querySelector('[role="status"][data-drama-loading="projects"]');
+            expect(skeleton?.getAttribute("aria-busy")).toBe("true");
+            expect(skeleton?.getAttribute("aria-label")).toBe("读取影视项目");
+        } else {
+            expect(host.textContent).toContain({ error: "项目列表暂时无法读取", empty: "暂无项目" }[state]);
+        }
         await act(async () => button("粘贴文本").click());
         expect(currentLocation?.pathname + currentLocation?.search).toBe("/projects");
         expect(dialog()?.textContent).toContain("粘贴剧本");
