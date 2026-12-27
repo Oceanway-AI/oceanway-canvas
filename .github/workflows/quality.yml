@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - codex/wp019-studio-media
+      - main
+    tags: ["v*"]
   workflow_dispatch:
   workflow_call:
     secrets:
