@@ -28,6 +28,235 @@ tags:
   - name: pose-library
     description: 站点姿势库：浏览、选用，管理员导入与图片同步
 paths:
+  /sites:
+    get:
+      tags: [ meta ]
+      summary: 读取当前环境的站点地址
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /workspace/projects:
+    get:
+      tags: [ projects ]
+      summary: 分页查询当前工作区项目
+      parameters:
+        - {"in":"query","name":"site","schema":{"type":"string"}}
+        - {"in":"query","name":"query","schema":{"type":"string"}}
+        - {"in":"query","name":"cursor","schema":{"type":"string"}}
+        - {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"default":30}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [ projects ]
+      summary: 创建工作区项目
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"name":{"type":"string"},"type":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /workspace/projects/{id}:
+    get:
+      tags: [ projects ]
+      summary: 读取工作区项目详情
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /workspace/projects/{id}/canvases:
+    post:
+      tags: [ projects ]
+      summary: 为工作区项目新建画布
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"title":{"type":"string"},"role":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/assets:
+    post:
+      tags: [ projects ]
+      summary: 将已有资产或上传的素材关联到项目
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"assetId":{"type":"string"},"category":{"type":"string"},"folderId":{"type":"string"},"title":{"type":"string"},"source":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/canvases:
+    get:
+      tags: [ projects ]
+      summary: 分页查询项目画布
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"query","name":"page","schema":{"type":"integer","minimum":1,"default":1}}
+        - {"in":"query","name":"pageSize","schema":{"type":"integer","minimum":1,"default":40}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/canvases/{canvasId}:
+    delete:
+      tags: [ projects ]
+      summary: 解除画布与项目的关联
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"canvasId","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/canvas-links:
+    post:
+      tags: [ projects ]
+      summary: 将画布关联到项目单元
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"canvasId":{"type":"string"},"unitId":{"type":"string"},"role":{"type":"string"}},"required":["canvasId","unitId"]}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/canvas-links/{canvasId}/units/{unitId}:
+    delete:
+      tags: [ projects ]
+      summary: 解除画布与指定单元的关联
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"canvasId","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"unitId","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/units:
+    get:
+      tags: [ projects ]
+      summary: 查询项目单元摘要
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [ projects ]
+      summary: 创建项目单元
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"kind":{"type":"string"},"title":{"type":"string"},"sourceText":{"type":"string"},"position":{"type":"integer"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/units/import:
+    post:
+      tags: [ projects ]
+      summary: 批量导入项目单元
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"units":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string"},"title":{"type":"string"},"sourceText":{"type":"string"},"position":{"type":"integer"}}}}},"required":["units"]}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/units/reorder:
+    patch:
+      tags: [ projects ]
+      summary: 调整项目单元顺序
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"unitIds":{"type":"array","items":{"type":"string"}}},"required":["unitIds"]}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/units/{unitId}:
+    get:
+      tags: [ projects ]
+      summary: 读取项目单元
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"unitId","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [ projects ]
+      summary: 修改项目单元
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"unitId","required":true,"schema":{"type":"string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"title":{"type":"string"},"sourceText":{"type":"string"},"status":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [ projects ]
+      summary: 删除项目单元
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"unitId","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/units/{unitId}/workspace:
+    get:
+      tags: [ projects ]
+      summary: 读取单元工作区及资产引用
+      parameters:
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"unitId","required":true,"schema":{"type":"string"}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
   /projects:
     get:
       tags: [ suite ]
@@ -80,124 +309,21 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
-  /suite/navigation:
-    get:
-      tags: [ suite ]
-      summary: 读取登记的Studio导航
-      description: 由服务端本环境精确入口生成，不接受调用者回跳URL。
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/directory:
+  /suite/canvas-assets:
     post:
       tags: [ suite ]
-      summary: 聚合个人三产品目录
-      description: 来源核权先于查询。limit为每来源配额；游标绑定用户/空间/查询/产品；incomplete与unavailable明确局部失败。Studio自有画布直接原ID打开。
+      summary: 将画布素材关联到所属项目
       parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {"type":"object","additionalProperties":false,"required":[],"properties":{"workspaceId":{"type":"string"},"product":{"type":"string","enum":["","studio","drama","commerce"]},"query":{"type":"string","maxLength":100},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50,"default":12}}}
+            schema: {"type":"object","properties":{"canvasId":{"type":"string"},"resources":{"type":"array","items":{"type":"object","properties":{"resourceId":{"type":"string"},"title":{"type":"string"},"category":{"type":"string"}},"required":["resourceId"]}}},"required":["canvasId","resources"]}
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/directory:
-    post:
-      tags: [ suite ]
-      summary: 读取来源产品目录
-      description: 内部peer身份与当前Platform用户分别核验，不能仅以产品Key读用户项目。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":[],"properties":{"workspaceId":{"type":"string"},"product":{"type":"string","enum":["","studio","drama","commerce"]},"query":{"type":"string","maxLength":100},"cursor":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50,"default":12}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/context:
-    post:
-      tags: [ suite ]
-      summary: 核验来源项目操作者
-      description: 精确环境、产品、空间及项目归属复核。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref":"#/components/schemas/SuiteProjectRef"}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/snapshot:
-    post:
-      tags: [ suite ]
-      summary: 读取权威来源槽快照
-      description: 首100镜头，超过明确truncated。当前源/槽修订和事实摘要用于比较。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref":"#/components/schemas/SuiteProjectRef"}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /suite/projects/{id}:
     get:
       tags: [ suite ]
@@ -217,129 +343,9 @@ paths:
     get:
       tags: [ suite ]
       summary: 重新核验主画布来源
-      description: bound=false表示原独立画布；受管主画布需回源核权，handoff参数保留精确目标返回位置。
+      description: bound=false 表示独立画布。关联画布按当前用户和项目校验权限。
       parameters:
         - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
-        - {"in":"query","name":"handoff","schema":{"type":"string"}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/open:
-    post:
-      tags: [ suite ]
-      summary: 由目录打开唯一主画布
-      description: 同环境/产品/空间/项目/main唯一绑定；重复打开保持人工画布和同一ID。
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/handoffs:
-    post:
-      tags: [ suite ]
-      summary: 从来源项目发起交接
-      description: 持久handoff与短时票据分离，commandId恢复原结果；不创建第二主画布。
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/handoffs:
-    post:
-      tags: [ suite ]
-      summary: 由已登记Studio请求源交接
-      description: 需peer签名和当前用户核权；精确目标由源校验。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["commandId","project"],"properties":{"commandId":{"type":"string"},"project":{"$ref":"#/components/schemas/SuiteProjectRef"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/resolve:
-    post:
-      tags: [ suite ]
-      summary: 源端核验短票据
-      description: 持久交接依当前用户与来源项目重核，不接受任意回跳。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["ticket"],"properties":{"ticket":{"type":"string"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/resolve:
-    post:
-      tags: [ suite ]
-      summary: Studio解析来源交接
-      description: 核当前用户与源快照后打开唯一主画布；票据不存入本地画布缓存。
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["source","ticket"],"properties":{"source":{"type":"string","enum":["drama","commerce"]},"ticket":{"type":"string"}}}
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
         "400": { $ref: "#/components/responses/Error" }
@@ -383,27 +389,6 @@ paths:
         content:
           application/json:
             schema: {"type":"object","additionalProperties":false,"required":["commandId","canvasId","expectedVersion","target","baseline","media"],"properties":{"commandId":{"type":"string"},"canvasId":{"type":"string"},"candidateId":{"type":"string"},"expectedVersion":{"type":"integer"},"target":{"$ref":"#/components/schemas/SuiteSlotTarget"},"baseline":{"$ref":"#/components/schemas/SuiteBaseline"},"media":{"$ref":"#/components/schemas/SuiteFixedMedia"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/candidates/send:
-    post:
-      tags: [ suite ]
-      summary: 显式送回固定候选
-      description: 由当前会话重新核源权限并发送稳定event。accepted仅表示源已收，awaiting_authorization表示需原号恢复，均不自动采用。
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["candidateId","candidateVersion"],"properties":{"candidateId":{"type":"string"},"candidateVersion":{"type":"integer","minimum":1}}}
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
         "400": { $ref: "#/components/responses/Error" }
@@ -456,59 +441,6 @@ paths:
         content:
           application/json:
             schema: {"type":"object","additionalProperties":false,"required":["commandId","candidateId","candidateVersion"],"properties":{"commandId":{"type":"string"},"candidateId":{"type":"string"},"candidateVersion":{"type":"integer","minimum":1}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/candidates:
-    post:
-      tags: [ suite ]
-      summary: 源端受理候选与稳定回执
-      description: 重新核当前用户、源目标与正式固定图片。候选/inbox/回执同事务，同event不同digest拒绝。
-      security:
-        - sessionCookie: []
-          suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - $ref: "#/components/parameters/StudioIdentityVersion"
-        - $ref: "#/components/parameters/StudioActorID"
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["eventId","digest","payload"],"properties":{"eventId":{"type":"string"},"digest":{"type":"string"},"payload":{"type":"object","description":"SuiteCandidatePayload：environment/id/version/actorId/canvasId/commandId/target/baseline/media；校验固定摘要与当前授权。"}}}
-      responses:
-        "200": { $ref: "#/components/responses/Envelope" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-  /suite/source/receipt:
-    post:
-      tags: [ suite ]
-      summary: 机器仅查询已知受理回执
-      description: 仅登记Studio peer的同eventId/digest最小回执。禁止Cookie及actor header，不首次投递，不授予用户业务写权限。
-      security:
-        - suitePeerKey: []
-          suitePeerSignature: []
-      parameters:
-        - {"in":"header","name":"Origin","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Time","required":true,"schema":{"type":"string"}}
-        - {"in":"header","name":"X-Suite-Nonce","required":true,"schema":{"type":"string"}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"type":"object","additionalProperties":false,"required":["eventId","digest"],"properties":{"eventId":{"type":"string"},"digest":{"type":"string"}}}
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
         "400": { $ref: "#/components/responses/Error" }
@@ -5317,35 +5249,6 @@ paths:
             schema:
               type: object
               additionalProperties: true
-  /dramas/{id}/episodes/{episodeId}/approve:
-    post:
-      tags:
-        - drama
-      summary: 原生创作操作 POST /dramas/{id}/episodes/{episodeId}/approve
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: episodeId
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        default:
-          $ref: "#/components/responses/Error"
-      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
-        STUDIO_NATIVE_PAID_GENERATION
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
   /dramas/{id}/cast/import:
     post:
       tags:
@@ -5606,30 +5509,6 @@ paths:
             schema:
               type: object
               additionalProperties: true
-  /dramas/{id}/start:
-    post:
-      tags:
-        - drama
-      summary: 原生创作操作 POST /dramas/{id}/start
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        default:
-          $ref: "#/components/responses/Error"
-      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
-        STUDIO_NATIVE_PAID_GENERATION
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
   /dramas/{id}/shots/{shotId}/insert:
     post:
       tags:
@@ -5688,30 +5567,34 @@ paths:
             schema:
               type: object
               additionalProperties: true
-  /dramas/{id}/pause:
-    post:
-      tags:
-        - drama
-      summary: 原生创作操作 POST /dramas/{id}/pause
+  /dramas/{id}/live-content:
+    get:
+      tags: [ drama ]
+      summary: 读取制作页和画布共享的作品内容
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
       responses:
-        "200":
-          $ref: "#/components/responses/Envelope"
-        default:
-          $ref: "#/components/responses/Error"
-      x-studio-feature: STUDIO_NATIVE_WORKSPACE_DRAFTS; execution writes also require
-        STUDIO_NATIVE_PAID_GENERATION
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /dramas/{id}/mode:
+    post:
+      tags: [ drama ]
+      summary: 切换分步制作或全自动制作
+      description: 全自动须提供所选分集 episodeIds 及对应版本 expectedEpisodes，并校验执行权限与预算。切回分步保留已受理任务。
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"header","name":"X-Studio-Drama-Contract","required":true,"schema":{"type":"string","enum":["1"]}}
       requestBody:
+        required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: true
+            schema: {"type":"object","properties":{"commandId":{"type":"string"},"expectedProductionRevision":{"type":"integer"},"mode":{"type":"string","enum":["manual","auto"]},"dispatchPolicy":{"type":"string","enum":["selected_only"]},"episodeIds":{"type":"array","items":{"type":"string"}},"expectedEpisodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer"}},"required":["id","revision"]}}},"required":["commandId","expectedProductionRevision","mode"]}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        "428": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /dramas/{id}/media/release:
     post:
       tags:

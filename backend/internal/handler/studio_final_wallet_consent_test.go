@@ -60,8 +60,16 @@ func TestStudioHistoricalWalletConsent(t *testing.T) {
 	f.request(t, "POST", confirm, cookie, `{"totalPoints":"0.1234"}`, 409)
 	f.request(t, "POST", confirm, cookie, exact, 200)
 	f.request(t, "POST", confirm, cookie, exact, 200)
-	if writes != 1 || !strings.Contains(f.request(t, "GET", url, cookie, "", 200).Body.String(), `"state":"recorded"`) {
-		t.Fatal("confirmation not recorded exactly once")
+	if writes != 1 || state != "recorded" {
+		t.Fatalf("confirmation not recorded exactly once: writes=%d state=%s", writes, state)
+	}
+	// The first detail read sets the original-request polling deadline.
+	// Advance only this fixture to the next permitted read without sleeping.
+	if err := f.db.Model(&model.Task{}).Where("id = ?", id).Update("next_poll_at", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request(t, "GET", url, cookie, "", 200).Body.String(); !strings.Contains(got, `"finalWalletConsent":{"state":"recorded","totalPoints":"25.1234"}`) || writes != 1 {
+		t.Fatalf("confirmation was not recovered from original task: %s writes=%d", got, writes)
 	}
 }
 

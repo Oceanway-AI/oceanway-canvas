@@ -261,7 +261,10 @@ func TestEcommerceWorkbenchLiveDirectionsUseProductImagesAndCache(t *testing.T) 
 	if err := db.Create(&model.Resource{ID: "product", UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, MimeType: "image/png", Provider: "local", ObjectKey: "product.png", Size: int64(len(png))}).Error; err != nil {
 		t.Fatal(err)
 	}
-	project, _ := svc.CreateEcommerceProject("owner")
+	project, err := svc.CreateEcommerceProject("owner")
+	if err != nil {
+		t.Fatal(err)
+	}
 	draft := EcommerceDraft{Ratio: "3:4", References: []EcommerceReference{{ResourceID: "product", Role: "primary"}, {ResourceID: "model-not-product", Role: "model"}, {ResourceID: "style-not-product", Role: "style"}}, LayoutReferences: []EcommerceReference{{ResourceID: "layout-not-product", Role: "style"}}}
 	encoded, _ := json.Marshal(draft)
 	if err := db.Model(project).Update("draft_json", string(encoded)).Error; err != nil {

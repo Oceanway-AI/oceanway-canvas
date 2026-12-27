@@ -265,6 +265,11 @@ func TestStudioCatalogUsesPlatformAndNeverLocalChannels(t *testing.T) {
 
 func (f *studioFixture) request(t *testing.T, method, path, cookie, body string, status int) *httptest.ResponseRecorder {
 	t.Helper()
+	return f.requestWithHeaders(t, method, path, cookie, body, status, nil)
+}
+
+func (f *studioFixture) requestWithHeaders(t *testing.T, method, path, cookie, body string, status int, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
 	r := httptest.NewRequest(method, "https://studio.example.test"+path, strings.NewReader(body))
 	r.Header.Set("Cookie", cookie)
 	r.Header.Set("Origin", "https://studio.example.test")
@@ -275,6 +280,9 @@ func (f *studioFixture) request(t *testing.T, method, path, cookie, body string,
 		actor = "202"
 	}
 	r.Header.Set("X-Studio-Actor-ID", actor)
+	for key, value := range headers {
+		r.Header.Set(key, value)
+	}
 	w := httptest.NewRecorder()
 	f.router.ServeHTTP(w, r)
 	if w.Code != status {

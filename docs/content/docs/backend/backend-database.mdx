@@ -25,6 +25,8 @@ v111 `drama_episode_asset_preparation` 增加 `drama_episodes.asset_cast_ids_jso
 
 画布 `metadata.dramaBinding` 保存业务对象 ID、字段、读取 revision 和已保存基线，用于客户端草稿与 CAS 保存；它不取代 Drama 表。画布位置与缩放仍存原画布，普通笔记不进入业务模型。Agent 请求的 `pageContext` 只含作品和选区标识，服务端核对归属并读取当前内容；运行中固定该目标。无画布的作品 Agent 同样绑定 `studio_executions.drama_project_id` 和原作品预算。
 
+v110 升级旧库时只处理当前 PostgreSQL schema 中的 `idx_projects_unique_name`。读取实际 schema 名并分别引用 schema 与索引标识符，在迁移事务内替换索引。失败时回滚原索引和业务数据。空库及已完成 v114 升级的库无需额外执行 SQL。
+
 v110 `shared_workspace_projects` 将 `projects` 作为共同项目基础记录，增加 `platform_workspace_id`、`home_site`（`studio|drama|commerce`）、`main_canvas_id`。类型使用 `general|short-drama|commerce`；影视字段继续沿现有 Project／Drama 领域维护。`ecommerce_projects.id` 与共同 `projects.id` 相同，商品 Draft／Plan、目标商品、主图采用槽及领域 revision 保留在扩展表；名称、状态和创建／更新时间只从共同头读取，扩展表旧重复列移除。新建和保存均同事务处理，目录不通过复制记录或画布条目模拟项目。
 
 项目画布的归属使用 `canvas_projects.project_id`；`projects.main_canvas_id` 为唯一主画布指针，`canvas_unit_links` 为具体内容定位。显式创建主画布在项目行锁下复用已有主画布，辅助画布不会替换主指针。项目目录、项目详情和 Drama 主画布 GET 均只读。主画布不能单独删除或移出项目；保存不能把已关联画布重新写到其他项目。删除项目仍沿已有事务保留并解除画布关联，画布内容继续作为自由画布存在。

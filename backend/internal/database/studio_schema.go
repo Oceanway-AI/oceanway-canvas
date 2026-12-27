@@ -7,6 +7,7 @@ import (
 
 	"yingce/backend/internal/model"
 
+	"github.com/jackc/pgx/v5"
 	"gorm.io/gorm"
 )
 
@@ -381,7 +382,14 @@ func migrateSharedWorkspaceProjects(db *gorm.DB) error {
 		}
 	}
 	if db.Migrator().HasIndex(&model.Project{}, "idx_projects_unique_name") {
-		if err := db.Migrator().DropIndex(&model.Project{}, "idx_projects_unique_name"); err != nil {
+		// PostgreSQL requires an identifier here. The dialect's DropIndex
+		// emits CURRENT_SCHEMA()."index", which is not valid DDL.
+		var schema string
+		if err := db.Raw("SELECT current_schema()").Row().Scan(&schema); err != nil {
+			return err
+		}
+		index := pgx.Identifier{schema, "idx_projects_unique_name"}.Sanitize()
+		if err := db.Exec("DROP INDEX " + index).Error; err != nil {
 			return err
 		}
 	}

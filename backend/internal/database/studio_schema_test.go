@@ -206,11 +206,22 @@ func TestStudioSchema110AssetPreparationPreservesWorks(t *testing.T) {
 	}
 }
 
+// Before schema 110 these columns lived on ecommerce_projects. A fresh
+// database already uses the shared projects header.
+func restoreLegacyCommerceHeader(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := db.Exec(`ALTER TABLE ecommerce_projects ADD COLUMN name text, ADD COLUMN status text,
+		ADD COLUMN created_at timestamptz, ADD COLUMN updated_at timestamptz`).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStudioSchema102UpgradePreservesWorkspaceDrafts(t *testing.T) {
 	db := studioSchemaDB(t)
 	if err := MigrateStudioSchema(db); err != nil {
 		t.Fatal(err)
 	}
+	restoreLegacyCommerceHeader(t, db)
 	for _, statement := range []string{
 		"DELETE FROM schema_migrations WHERE version>=103",
 		"DROP TABLE ecommerce_rounds",

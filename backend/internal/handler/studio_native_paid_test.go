@@ -160,7 +160,8 @@ func TestStudioOriginalDramaStart(t *testing.T) {
 	}
 	f.request(t, "GET", "/api/dramas/"+out.Data.Project.ID+"/chapters", alice, "", 200)
 	f.request(t, "GET", "/api/dramas/"+out.Data.Project.ID+"/chapters", "platform_session=bob", "", 404)
-	f.request(t, "POST", "/api/dramas/"+out.Data.Project.ID+"/media/release", alice, `{"target":"invalid"}`, 400)
+	f.request(t, "POST", "/api/dramas/"+out.Data.Project.ID+"/media/release", alice, `{"target":"invalid"}`, 428)
+	f.requestWithHeaders(t, "POST", "/api/dramas/"+out.Data.Project.ID+"/media/release", alice, `{"target":"invalid","commandId":"reject-invalid-release","expectedProductionRevision":1}`, 400, map[string]string{dramaEditorContractHeader: "1"})
 	f.request(t, "PATCH", "/api/dramas/"+out.Data.Project.ID+"/settings", "platform_session=bob", `{"settings":`+settings+`}`, 404)
 	var savedProduction model.DramaProduction
 	if err := f.db.First(&savedProduction, "project_id = ?", out.Data.Project.ID).Error; err != nil {
@@ -202,7 +203,14 @@ func TestStudioOriginalDramaStart(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	f.request(t, "POST", "/api/dramas/"+out.Data.Project.ID+"/pause", alice, "{}", 200)
+	if err := f.db.First(&savedProduction, "project_id = ?", out.Data.Project.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	mode, err := json.Marshal(map[string]any{"commandId": "original-manual", "expectedProductionRevision": savedProduction.Revision, "mode": "manual", "dispatchPolicy": "selected_only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.requestWithHeaders(t, "POST", "/api/dramas/"+out.Data.Project.ID+"/mode", alice, string(mode), 200, map[string]string{dramaEditorContractHeader: "1"})
 	var authorityBefore model.StudioExecution
 	if err := f.db.First(&authorityBefore, "task_id = ?", out.Data.Project.ID).Error; err != nil {
 		t.Fatal(err)

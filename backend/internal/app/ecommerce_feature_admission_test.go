@@ -215,10 +215,11 @@ func TestEcommerceQueuedFeatureCheckPreservesAcceptedWork(t *testing.T) {
 			if err := db.Migrator().DropTable("billing_orders", "credit_accounts", "credit_ledger_entries"); err != nil {
 				t.Fatal(err)
 			}
-			for _, value := range []any{project, task} {
-				if err := db.Create(value).Error; err != nil {
-					t.Fatal(err)
-				}
+			if err := s.repo.CreateEcommerceProject(project); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(task).Error; err != nil {
+				t.Fatal(err)
 			}
 			if tc.dispatch != "" {
 				attempt := &model.RouteAttempt{ID: newID(), TaskID: task.ID, RouteRun: 1, DispatchState: tc.dispatch, ProviderRequestID: "accepted-attempt", Status: "selected", AttemptNumber: 1}

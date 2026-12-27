@@ -36,6 +36,7 @@ func TestBindProjectCharacterVoiceWithSampleResource(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
+		&model.DramaCast{},
 		&model.Project{}, &model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}, &model.ProjectAssetLink{},
 		&model.CharacterVoiceBinding{}, &model.VoiceProfile{}, &model.Resource{}, &model.Shot{}, &model.ShotAssetReference{},
 	); err != nil {

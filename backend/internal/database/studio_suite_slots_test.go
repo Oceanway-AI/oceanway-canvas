@@ -31,12 +31,18 @@ func TestStudio106SuiteSlotsUpgradePreservesOriginalFacts(t *testing.T) {
 	if err := db.Exec(`INSERT INTO drama_shots (id, project_id, episode_id, dialogue) VALUES ('old-shot','old-project','old-episode','Keep original dialogue')`).Error; err != nil {
 		t.Fatal(err)
 	}
+	restoreLegacyCommerceHeader(t, db)
 	if err := db.Exec(`INSERT INTO ecommerce_projects (id,user_id,name,status,draft_json,plan_json,revision) VALUES ('old-product','101','Keep name','draft','{"brand":"Keep brand"}','{"images":[{"id":"keep-result"}]}',7)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
 		if err := MigrateStudioSchema(db); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, column := range []string{"name", "status", "created_at", "updated_at"} {
+		if db.Migrator().HasColumn("ecommerce_projects", column) {
+			t.Fatalf("shared project header still duplicated: %s", column)
 		}
 	}
 	var shot model.DramaShot

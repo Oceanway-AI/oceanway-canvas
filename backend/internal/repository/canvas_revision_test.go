@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -93,17 +94,38 @@ func testCanvasRevision(t *testing.T, db *gorm.DB) {
 		t.Fatal("rejected save changed the canvas")
 	}
 
+	if err := db.Create(&model.Project{ID: "project", UserID: "owner", Name: "workspace"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.AssignCanvasToProject("owner", initial.ID, "project"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.UpsertCanvasProject(winner); !errors.Is(err, ErrCanvasRevisionConflict) {
+	assigned, err := repo.CanvasProjectForUser("owner", initial.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		ProjectID string `json:"projectId"`
+		Nodes     []struct {
+			ID string `json:"id"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(assigned.PayloadJSON), &doc); err != nil || assigned.ProjectID != "project" || doc.ProjectID != assigned.ProjectID || len(doc.Nodes) != 1 || doc.Nodes[0].ID != winner.Title || assigned.Revision != 3 {
+		t.Fatalf("incorrect assignment: %+v, %v", assigned, err)
+	}
+	if err := repo.UpsertCanvasProject(winner); !errors.Is(err, ErrCanvasProjectOwnership) {
+		t.Fatalf("stale editor bypassed project ownership: %v", err)
+	}
+	stale := *winner
+	stale.ProjectID = assigned.ProjectID
+	if err := repo.UpsertCanvasProject(&stale); !errors.Is(err, ErrCanvasRevisionConflict) {
 		t.Fatalf("association did not invalidate old content: %v", err)
 	}
 	if err := repo.UnassignCanvasFromProject("owner", "project", initial.ID, `{"nodes":[]}`, time.Now(), 2); err == nil {
 		t.Fatal("stale unassignment replaced canvas content")
 	}
 	stored, _ = repo.CanvasProjectForUser("owner", initial.ID)
-	if stored.PayloadJSON != winner.PayloadJSON || stored.Revision != 3 {
+	if stored.PayloadJSON != assigned.PayloadJSON || stored.ProjectID != assigned.ProjectID || stored.Revision != 3 {
 		t.Fatal("stale unassignment changed the canvas")
 	}
 	if err := db.Delete(&model.CanvasProject{}, "id = ?", initial.ID).Error; err != nil {
