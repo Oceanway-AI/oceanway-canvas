@@ -137,7 +137,7 @@ func TestStudioDramaReleasedTextTimeoutExplicitRetryCreatesNewChildAndReplays(t 
 		t.Fatal(err)
 	}
 	p := mustDramaProduction(t, f.s, f.project)
-	req := mustDramaRetryPreview(t, f.s, f.session, f.project, RetryFailedDramaCommandRequest{CommandID: "user-new-text-retry", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchResumeProject})
+	req := mustDramaRetryPreview(t, f.s, f.session, f.project, RetryFailedDramaCommandRequest{CommandID: "user-new-text-retry", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchSelectedOnly})
 	receipt, err := f.s.RetryFailedStudioDramaCommand(t.Context(), f.session, "1", f.project, req)
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +197,7 @@ func TestStudioDramaReleasedScriptTimeoutExplicitRetryKeepsOriginalFailure(t *te
 		t.Fatal(err)
 	}
 	p := mustDramaProduction(t, f.s, f.project)
-	req := mustDramaRetryPreview(t, f.s, f.session, f.project, RetryFailedDramaCommandRequest{CommandID: "user-new-script-retry", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchResumeProject})
+	req := mustDramaRetryPreview(t, f.s, f.session, f.project, RetryFailedDramaCommandRequest{CommandID: "user-new-script-retry", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchSelectedOnly})
 	if _, err := f.s.RetryFailedStudioDramaCommand(t.Context(), f.session, "1", f.project, req); err != nil {
 		t.Fatal(err)
 	}

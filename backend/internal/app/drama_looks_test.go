@@ -91,15 +91,15 @@ func TestDramaScriptDoesNotCreateDuplicateBaseLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	looks := dramaLooksForCharacter(updated, hero.ID)
-	if len(looks) != 1 || looks[0].LookName != "夜行" {
-		t.Fatalf("only the distinct outfit should create a look: %+v", looks)
+	if len(looks) != 0 {
+		t.Fatalf("storyboard hints cannot expand the prepared asset set: %+v", looks)
 	}
 	saved, err := svc.repo.DramaShots(episode.ID)
 	if err != nil || len(saved) != 4 {
 		t.Fatalf("shots: %+v %v", saved, err)
 	}
-	if len(decodeStringList(saved[0].LookCastIDsJSON)) != 0 || len(decodeStringList(saved[1].LookCastIDsJSON)) != 0 || saved[2].LookCastIDsJSON != saved[3].LookCastIDsJSON {
-		t.Fatalf("base shots should reuse the character and repeated outfits should reuse the same look: %+v", saved)
+	if len(decodeStringList(saved[0].LookCastIDsJSON)) != 0 || len(decodeStringList(saved[1].LookCastIDsJSON)) != 0 || len(decodeStringList(saved[2].LookCastIDsJSON)) != 0 || len(decodeStringList(saved[3].LookCastIDsJSON)) != 0 {
+		t.Fatalf("unregistered looks should keep the original character: %+v", saved)
 	}
 }
 
@@ -133,21 +133,10 @@ func TestDramaLookFailsOnceWithBaseAndRequeuesOnBaseRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lookValue := result["look"].(model.DramaCast)
-	look := &lookValue
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "assets"}); err != nil {
-		t.Fatal(err)
-	}
+	look := result["look"].(*model.DramaCast)
+	batch := dramaReleaseOptions{AssetsOnly: true, AllAssets: true, RetryFailed: true}
+	releaseDramaStep(t, svc, project, nil, batch)
 	runDramaTicks(t, svc, project, 10)
-	base, _ = svc.repo.DramaCast(project, base.ID)
-	if base.ImageStatus != model.DramaMediaReady {
-		t.Fatalf("base assets should be generated first: base=%s", base.ImageStatus)
-	}
-	// 造型保存后是 draft，需要用户单独请求生成。
-	if _, err := svc.RegenerateDramaCast("usr-drama", project, look.ID, false); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, svc, project, 8)
 	base, _ = svc.repo.DramaCast(project, base.ID)
 	look, _ = svc.repo.DramaCast(project, look.ID)
 	if base.ImageStatus != model.DramaMediaReady || look.ImageStatus != model.DramaMediaReady {
@@ -161,11 +150,22 @@ func TestDramaLookFailsOnceWithBaseAndRequeuesOnBaseRetry(t *testing.T) {
 		}
 		return count
 	}
-	// 模拟线上：本体参考图失败，造型状态为空（既不是 ready 也不是 failed）。
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", base.ID).Updates(map[string]any{"image_status": model.DramaMediaFailed, "image_resource_id": ""}).Error; err != nil {
-		t.Fatal(err)
+	// A parent can fail or disappear after an explicitly accepted dependency was queued.
+	queueLook := func() {
+		t.Helper()
+		if err := svc.repo.UpdateDramaCastFields(look.ID, map[string]any{"image_status": model.DramaMediaQueued, "image_resource_id": ""}); err != nil {
+			t.Fatal(err)
+		}
+		row, err := svc.repo.DramaCast(project, look.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.repo.CreateDramaJobs([]model.DramaJob{{ID: newID(), ProjectID: project, CastID: look.ID, Status: model.DramaJobQueued, Kind: model.DramaJobCastImage, PayloadJSON: encodeDramaRevision(row.Revision)}}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", look.ID).Updates(map[string]any{"image_status": "", "image_resource_id": ""}).Error; err != nil {
+	queueLook()
+	if err := svc.repo.UpdateDramaCastFields(base.ID, map[string]any{"image_status": model.DramaMediaFailed, "image_resource_id": ""}); err != nil {
 		t.Fatal(err)
 	}
 	runDramaTicks(t, svc, project, 1)
@@ -180,7 +180,7 @@ func TestDramaLookFailsOnceWithBaseAndRequeuesOnBaseRetry(t *testing.T) {
 	if err := fake.db.Where("project_id = ? AND cast_id = ? AND kind = ? AND status = ?", project, look.ID, model.DramaJobCastImage, model.DramaJobFailed).First(&failedJob).Error; err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(failedJob.Error, "角色本体参考图生成失败") {
+	if !strings.Contains(failedJob.Error, "角色基础参考图失败") {
 		t.Fatalf("failed job must explain the base failure: %q", failedJob.Error)
 	}
 	// 连续多轮巡检不能再落新作业（旧代码在这里无限重复入队）。
@@ -189,59 +189,37 @@ func TestDramaLookFailsOnceWithBaseAndRequeuesOnBaseRetry(t *testing.T) {
 		t.Fatalf("repeated ticks must not add failed jobs, got %d", got)
 	}
 
-	// 本体生成中时造型不排队。
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", base.ID).Updates(map[string]any{"image_status": model.DramaMediaRunning}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", look.ID).Updates(map[string]any{"image_status": model.DramaMediaQueued}).Error; err != nil {
-		t.Fatal(err)
-	}
-	before := castJobs(model.DramaJobQueued) + castJobs(model.DramaJobRunning) + castJobs(model.DramaJobFailed) + castJobs(model.DramaJobCanceled)
-	runDramaTicks(t, svc, project, 3)
-	after := castJobs(model.DramaJobQueued) + castJobs(model.DramaJobRunning) + castJobs(model.DramaJobFailed) + castJobs(model.DramaJobCanceled)
-	if after != before {
-		t.Fatalf("look must wait while its base is running: jobs %d -> %d", before, after)
-	}
-
-	// 重试本体：本体与失败的造型一起回到 queued，本体就绪后造型再出图。
-	if _, err := svc.RegenerateDramaCast("usr-drama", project, base.ID, false); err != nil {
-		t.Fatal(err)
-	}
+	// Explicit retry requeues both jobs. The look waits for the current base.
+	releaseDramaStep(t, svc, project, nil, batch)
 	base, _ = svc.repo.DramaCast(project, base.ID)
 	look, _ = svc.repo.DramaCast(project, look.ID)
 	if base.ImageStatus != model.DramaMediaQueued || look.ImageStatus != model.DramaMediaQueued {
 		t.Fatalf("base retry must requeue its failed looks: base=%s look=%s", base.ImageStatus, look.ImageStatus)
 	}
-	runDramaTicks(t, svc, project, 8)
+	runDramaTicks(t, svc, project, 1)
+	if castJobs(model.DramaJobQueued) != 1 || castJobs(model.DramaJobRunning) != 0 {
+		t.Fatal("look must wait for the pending base")
+	}
+	runDramaTicks(t, svc, project, 7)
 	base, _ = svc.repo.DramaCast(project, base.ID)
 	look, _ = svc.repo.DramaCast(project, look.ID)
 	if base.ImageStatus != model.DramaMediaReady || look.ImageStatus != model.DramaMediaReady {
 		t.Fatalf("look must generate after the base is ready: base=%s look=%s", base.ImageStatus, look.ImageStatus)
 	}
 
-	// 本体被删除时造型同样落失败，不再空转。
-	if err := fake.db.Delete(&model.DramaCast{}, "id = ?", base.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", look.ID).Updates(map[string]any{"image_status": "", "image_resource_id": ""}).Error; err != nil {
-		t.Fatal(err)
+	// With native assets the base is required to load a look. The supported
+	// delete command must reject deleting the parent, even with a queued look.
+	queueLook()
+	if _, err := svc.DeleteDramaCastLook("usr-drama", project, base.ID, false); err == nil {
+		t.Fatal("deleted the base via the look endpoint")
 	}
 	beforeDelete := castJobs(model.DramaJobFailed)
-	runDramaTicks(t, svc, project, 1)
-	look, _ = svc.repo.DramaCast(project, look.ID)
-	if look.ImageStatus != model.DramaMediaFailed {
-		t.Fatalf("look must fail when its base is gone, got %q", look.ImageStatus)
+	runDramaTicks(t, svc, project, 6)
+	look, err = svc.repo.DramaCast(project, look.ID)
+	if err != nil || look.ParentID != base.ID || look.ImageStatus != model.DramaMediaReady || castJobs(model.DramaJobFailed) != beforeDelete || castJobs(model.DramaJobQueued) != 0 {
+		t.Fatalf("rejected deletion left the look blocked: %+v %v", look, err)
 	}
-	if got := castJobs(model.DramaJobFailed); got != beforeDelete+1 {
-		t.Fatalf("deleted base must leave one failed look job, jobs %d -> %d", beforeDelete, got)
-	}
-	var deletedJob model.DramaJob
-	if err := fake.db.Where("project_id = ? AND cast_id = ? AND kind = ? AND status = ?", project, look.ID, model.DramaJobCastImage, model.DramaJobFailed).Order("created_at desc").First(&deletedJob).Error; err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(deletedJob.Error, "已被删除") {
-		t.Fatalf("deleted base failure must explain itself: %q", deletedJob.Error)
-	}
+
 }
 
 // 角色造型的增删改走服务层：造型是角色子行，删除后镜头回退角色本体。
@@ -280,7 +258,7 @@ func TestDramaCastLookLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	look := result["look"].(model.DramaCast)
+	look := *result["look"].(*model.DramaCast)
 	if look.ImageStatus != model.DramaMediaDraft {
 		t.Fatalf("saving a look must leave it as a draft: %+v", look)
 	}
@@ -293,9 +271,7 @@ func TestDramaCastLookLifecycle(t *testing.T) {
 	if _, err := svc.UpdateDramaCastLook("usr-drama", project, look.ID, DramaCastLookRequest{ImagePrompt: &prompt}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "assets"}); err != nil {
-		t.Fatal(err)
-	}
+	releaseDramaStep(t, svc, project, nil, dramaReleaseOptions{AssetsOnly: true, AllAssets: true})
 	queued, err := svc.repo.DramaCast(project, look.ID)
 	if err != nil || queued.ImageStatus != model.DramaMediaQueued {
 		t.Fatalf("release assets must queue draft looks: %+v %v", queued, err)
@@ -370,6 +346,8 @@ func TestDramaCastLookLifecycle(t *testing.T) {
 
 	references := []string{look.ID}
 	episodeID := summary.Episodes[0].ID
+	releaseDramaStep(t, svc, project, []string{episodeID}, dramaReleaseOptions{StoryboardsOnly: true})
+	runDramaTicks(t, svc, project, 10)
 	if err := svc.UpdateDramaSegment("usr-drama", project, episodeID, 0, UpdateDramaSegmentRequest{ReferenceCastIDs: &references}); err != nil {
 		t.Fatal(err)
 	}

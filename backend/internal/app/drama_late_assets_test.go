@@ -73,6 +73,24 @@ func imageJobFor(jobs []model.DramaJob, castID string) bool {
 	return false
 }
 
+func seedLegacyLateAssets(t *testing.T, s *Service, e *model.DramaEpisode, casts ...model.DramaCast) {
+	t.Helper()
+	for i := range casts {
+		casts[i].ID = newID()
+		casts[i].ProjectID = e.ProjectID
+	}
+	if err := s.repo.CreateDramaCasts(casts); err != nil {
+		t.Fatal(err)
+	}
+	job := lateAssetExtractJob(e, casts)
+	if job == nil {
+		t.Fatal("legacy fixture missing extraction")
+	}
+	if err := s.repo.CreateDramaJobs([]model.DramaJob{*job}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLateAssetsExtractFromCurrentEpisodeScript(t *testing.T) {
 	svc, _, project, episode, hero := setupLateAssetDrama(t, DramaMediaAuto)
 	productionRow, err := svc.repo.DramaProduction(project.ID)
@@ -80,6 +98,7 @@ func TestLateAssetsExtractFromCurrentEpisodeScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := lateAssetRun(svc, project, productionRow)
+	seedLegacyLateAssets(t, svc, episode, model.DramaCast{Kind: "character", Name: "张维民"}, model.DramaCast{Kind: "prop", Name: "铜壳收音机"}, model.DramaCast{Kind: "scene", Name: "县招待所大堂"})
 	shots := []production.ScriptShot{
 		{Scene: "县招待所大堂", Characters: []string{"周大明", "张维民"}, Props: []string{"铜壳收音机"}, Speaker: "张维民", Dialogue: "这台机器还能修。", Action: "张维民提着收音机走进大堂", SourceQuote: "张维民身材魁梧，国字脸"},
 	}
@@ -163,6 +182,7 @@ func TestLateAssetEmptyExtractDoesNotQueueImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := lateAssetRun(svc, project, productionRow)
+	seedLegacyLateAssets(t, svc, episode, model.DramaCast{Kind: "character", Name: "路过的路人"}, model.DramaCast{Kind: "scene", Name: "后院"})
 	shots := []production.ScriptShot{
 		{Scene: "后院", Characters: []string{"路过的路人"}, Action: "有人从门口走过"},
 	}
@@ -198,16 +218,13 @@ func TestLateAssetEmptyExtractDoesNotQueueImage(t *testing.T) {
 	if passerby.Appearance != "" || yard.Appearance != "" {
 		t.Fatalf("empty extract must leave appearance blank: %+v %+v", passerby, yard)
 	}
-	run.newJobs = nil
-	run.active = map[string]bool{}
-	if err := run.plan(); err != nil {
+	job.Status = model.DramaJobSucceeded
+	if err := svc.repo.SaveDramaJob(job); err != nil {
 		t.Fatal(err)
 	}
-	if imageJobFor(run.newJobs, passerby.ID) || imageJobFor(run.newJobs, yard.ID) {
-		t.Fatalf("empty appearance must not auto-queue a reference image: %+v", run.newJobs)
-	}
-	if !imageJobFor(run.newJobs, zhou.ID) {
-		t.Fatalf("existing described assets must still auto-queue a reference image: %+v", run.newJobs)
+	plan, err := prepareDramaReleasedScope(svc.repo, productionRow, []string{episode.ID}, dramaReleaseOptions{AllAssets: true, AssetsOnly: true, Paused: true})
+	if err != nil || imageJobFor(plan.Jobs, passerby.ID) || imageJobFor(plan.Jobs, yard.ID) || !imageJobFor(plan.Jobs, zhou.ID) {
+		t.Fatalf("only described assets may be prepared: %+v %v", plan, err)
 	}
 	if _, skip, err := run.submitCastImage(&model.DramaJob{CastID: passerby.ID, ProjectID: project.ID}); err != nil || !skip {
 		t.Fatalf("submitCastImage must skip empty appearance: skip=%v err=%v", skip, err)
@@ -239,25 +256,12 @@ func TestLateAssetHintsSkipExtractAndKeepExisting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var zhang, yard, zhou model.DramaCast
-	for _, cast := range casts {
-		switch {
-		case cast.Kind == "character" && cast.Name == "张维民":
-			zhang = cast
-		case cast.Kind == "scene" && cast.Name == "周家小院":
-			yard = cast
-		case cast.ID == hero.ID:
-			zhou = cast
-		}
+	if len(casts) != 1 || casts[0].ID != hero.ID || casts[0].Appearance != hero.Appearance {
+		t.Fatalf("script changed the prepared asset list: %+v", casts)
 	}
-	if zhang.Appearance != "身材魁梧的中年干部，藏青色中山装" || zhang.VoiceInstructions != "声闷而稳" {
-		t.Fatalf("hinted late character must be stored: %+v", zhang)
-	}
-	if yard.Appearance != "堆满零件的小院" {
-		t.Fatalf("hinted late scene must be stored: %+v", yard)
-	}
-	if zhou.Appearance != hero.Appearance {
-		t.Fatalf("existing character must not be overwritten by a script hint: %q", zhou.Appearance)
+	saved, err := svc.repo.DramaShots(episode.ID)
+	if err != nil || len(saved) != 1 || !strings.Contains(saved[0].Action, "张维民") || saved[0].SceneCastID != "" || saved[0].CastIDsJSON != encodeStringList([]string{hero.ID}) {
+		t.Fatalf("unregistered details must stay textual: %+v %v", saved, err)
 	}
 }
 

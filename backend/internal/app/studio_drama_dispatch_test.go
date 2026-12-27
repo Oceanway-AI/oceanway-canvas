@@ -66,7 +66,7 @@ func TestStudioBudgetMediaBindsOriginalCastState(t *testing.T) {
 		t.Fatal(err)
 	}
 	cast := model.DramaCast{ID: newID(), ProjectID: project, Kind: "character", Name: "fixture", Appearance: "fixture"}
-	if err := fake.db.Create(&cast).Error; err != nil {
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 		t.Fatal(err)
 	}
 	job := model.DramaJob{ID: newID(), ProjectID: project, CastID: cast.ID, Kind: model.DramaJobCastImage, Status: model.DramaJobQueued}
@@ -123,7 +123,7 @@ func TestStudioBudgetMediaBindsOriginalCastState(t *testing.T) {
 		}
 	}
 	secondCast := model.DramaCast{ID: newID(), ProjectID: project, Kind: "character", Name: "waiting", Appearance: "fixture"}
-	if err := fake.db.Create(&secondCast).Error; err != nil {
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{secondCast}); err != nil {
 		t.Fatal(err)
 	}
 	secondJob := model.DramaJob{ID: newID(), ProjectID: project, CastID: secondCast.ID, Kind: model.DramaJobCastImage, Status: model.DramaJobQueued}
@@ -154,12 +154,13 @@ func TestStudioPausedDispatchSkipsHeldJobsBeforeExplicitWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	cast := model.DramaCast{ID: newID(), ProjectID: summary.Project.ID, Kind: "character", Name: "locked", Locked: true}
-	if err := fake.db.Create(&cast).Error; err != nil {
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 		t.Fatal(err)
 	}
 	held := model.DramaJob{ID: newID(), ProjectID: summary.Project.ID, Kind: model.DramaJobBible, Status: model.DramaJobQueued, Priority: 100}
 	explicit := model.DramaJob{ID: newID(), ProjectID: summary.Project.ID, Kind: model.DramaJobCastImage, CastID: cast.ID, Status: model.DramaJobQueued, Priority: 1, RunWhilePaused: true}
-	if err := s.repo.CreateDramaJobs([]model.DramaJob{held, explicit}); err != nil {
+	// Legacy rows predate the explicit dispatch flag. New jobs are always permitted.
+	if err := fake.db.Create(&[]model.DramaJob{held, explicit}).Error; err != nil {
 		t.Fatal(err)
 	}
 	p := mustDramaProduction(t, s, summary.Project.ID)

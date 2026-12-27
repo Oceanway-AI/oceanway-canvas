@@ -600,6 +600,22 @@ func (r *dramaRun) plan() error {
 				return err
 			}
 		} else if !r.active[dramaJobKey(model.DramaJobPlan, "", "", "")] {
+			// Unsuccessful planning must not create another paid request on the next
+			// tick. An explicit retry transitions this same job out of failed.
+			last, err := r.s.repo.LatestDramaJob(p.ProjectID, model.DramaJobPlan, "")
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			if err == nil && last.Status == model.DramaJobFailed {
+				var input dramaPlanPayload
+				if err := json.Unmarshal([]byte(last.PayloadJSON), &input); err != nil {
+					return err
+				}
+				if input.Start == p.PlanCursor {
+					p.Status, p.PauseReason = model.DramaStatusWaiting, last.Error
+					return nil
+				}
+			}
 			end, runes := p.PlanCursor, 0
 			for end < len(chapters) && end-p.PlanCursor < dramaPlanBatchChapters && (runes == 0 || runes+chapters[end].WordCount <= dramaPlanBatchRunes) {
 				runes += chapters[end].WordCount
@@ -1385,7 +1401,7 @@ func (r *dramaRun) applyDirectStoryboard(e *model.DramaEpisode) (bool, error) {
 }
 
 // applyScriptShots 把镜头表写入本集：解析角色、道具与场景引用，按分镜规则计时并切分剧情段。
-// hints 是剧本给出的新设定外观，用于即时建档；info 补齐逐集追加时缺少的梗概。
+// 剧本中的临时设定仅作文字保留。info 补齐逐集追加时缺少的梗概。
 // imported 表示镜头来自用户分镜：写明的时长照写执行，只有模型写的剧本才按镜头节奏夹紧。
 type dramaScriptApplyOptions struct {
 	rewrite        *dramaRewriteSteps
@@ -2279,6 +2295,14 @@ func (r *dramaRun) submitScript(job *model.DramaJob, reading *dramaSkillReading)
 			return nil, true, nil
 		}
 		payload.Revision = episode.Revision
+		// A manual storyboard step enters dispatch directly, without the
+		// automatic planner. Recognized source tables never need a model.
+		if reading == nil {
+			handled, err := r.applyDirectStoryboard(episode)
+			if err != nil || handled {
+				return nil, handled, err
+			}
+		}
 	}
 	if production.NormalizeSourceFormat(episode.SourceFormat) == production.SourceNovel {
 		payload.NovelDialogueMode = r.settings.NovelDialogueMode

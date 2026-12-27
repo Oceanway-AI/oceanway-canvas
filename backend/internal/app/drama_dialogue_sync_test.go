@@ -59,6 +59,7 @@ func TestDramaDialogueEditSynchronizesWithoutGeneration(t *testing.T) {
 			svc, fake := newDramaTestService(t)
 			project := createTestDramaWithMedia(t, svc, DramaReviewEvery, DramaMediaManual).Project.ID
 			runDramaTicks(t, svc, project, 20)
+			prepareManualStoryboard(t, svc, fake, project)
 			summary, _ := svc.DramaSummary("usr-drama", project)
 			episode := summary.Episodes[0].ID
 			detail, err := svc.DramaEpisodeDetail("usr-drama", project, episode)
@@ -138,16 +139,8 @@ func TestDramaDialogueEditSynchronizesWithoutGeneration(t *testing.T) {
 			}
 			runDramaTicks(t, svc, project, 4)
 			rows, _ = svc.repo.DramaSegments(episode)
-			if rows[0].VideoPromptOverride != want || rows[0].PromptStatus != model.DramaPromptReview || dramaPromptReady(rows[0]) {
-				t.Fatal("AI rewrite did not preserve manual prompt for review")
-			}
-			summary, err = svc.DramaSummary("usr-drama", project)
-			if err != nil {
-				t.Fatal(err)
-			}
-			action := summary.Workflow.PrimaryAction
-			if action.Action != DramaNextActionReview || action.NextEpisodeID != episode || action.NextSegmentIndex == nil || *action.NextSegmentIndex != 0 {
-				t.Fatalf("missing candidate review: %+v", action)
+			if rows[0].VideoPromptOverride != want || rows[0].VideoPrompt == "" || !dramaPromptReady(rows[0]) || fake.byKind["video"] != 0 {
+				t.Fatal("rewrite must keep the manual override active and store the generated alternative without dispatching video")
 			}
 			empty := ""
 			if err := svc.UpdateDramaSegment("usr-drama", project, episode, 0, UpdateDramaSegmentRequest{VideoPromptOverride: &empty}); err != nil {

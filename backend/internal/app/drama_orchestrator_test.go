@@ -222,7 +222,7 @@ func TestDramaChapterGroupingCreatesEpisodesWithoutPlanning(t *testing.T) {
 	}
 }
 
-func TestDramaPipelineRunsNovelToFinalCutWithSampleGate(t *testing.T) {
+func TestDramaPipelineRunsNovelToFinalCutWithLegacySampleSetting(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDrama(t, svc, DramaReviewSample).Project.ID
 	runDramaTicks(t, svc, project, 24)
@@ -230,33 +230,13 @@ func TestDramaPipelineRunsNovelToFinalCutWithSampleGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(summary.Episodes) != 2 || summary.Episodes[0].Stage != model.DramaEpisodeRender || summary.Episodes[1].Stage != model.DramaEpisodeReview || summary.Workflow.PrimaryAction.Action != DramaNextActionEditFinal {
-		t.Fatalf("sample must finish before remaining episodes: %+v", summary.Episodes)
-	}
-	if fake.byKind["video"] != 2 {
-		t.Fatalf("one video per sample segment: %v", fake.byKind)
+	if len(summary.Episodes) != 2 || summary.Episodes[0].Stage != model.DramaEpisodeRender || summary.Episodes[1].Stage != model.DramaEpisodeRender || summary.Workflow.PrimaryAction.Action != DramaNextActionEditFinal || fake.byKind["video"] != 4 {
+		t.Fatalf("automatic scope must finish both episodes once: %v", fake.byKind)
 	}
 	if _, err := svc.ApproveDramaEpisode("someone", project, summary.Episodes[0].ID, ApproveDramaEpisodeRequest{}); err == nil {
 		t.Fatal("ownership")
 	}
-	if _, err := svc.ApproveDramaEpisode("usr-drama", project, summary.Episodes[1].ID, ApproveDramaEpisodeRequest{}); err == nil {
-		t.Fatal("a different episode cannot approve the sample")
-	}
-	if _, err := svc.ApproveDramaEpisode("usr-drama", project, summary.Episodes[0].ID, ApproveDramaEpisodeRequest{}); err == nil {
-		t.Fatal("sample approval requires a published local final")
-	}
 	saveTestDramaFinal(t, svc, fake, project, summary.Episodes[0])
-	if _, err := svc.ApproveDramaEpisode("usr-drama", project, summary.Episodes[0].ID, ApproveDramaEpisodeRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, svc, project, 24)
-	summary, err = svc.DramaSummary("usr-drama", project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.Episodes[1].Stage != model.DramaEpisodeRender || fake.byKind["video"] != 4 {
-		t.Fatalf("waiting for second local final: %+v %v", summary, fake.byKind)
-	}
 	saveTestDramaFinal(t, svc, fake, project, summary.Episodes[1])
 	runDramaTicks(t, svc, project, 1)
 	if final, err := svc.DramaSummary("usr-drama", project); err != nil || final.Production.Status != model.DramaStatusCompleted {
@@ -268,15 +248,23 @@ func TestDramaPipelineRunsNovelToFinalCutWithSampleGate(t *testing.T) {
 			requests = append(requests, req)
 		}
 	}
-	if requests[0].Operation != "reference_to_video" || requests[1].Operation != "image_to_video" {
-		t.Fatalf("operations: %s %s", requests[0].Operation, requests[1].Operation)
+	// The two episodes can interleave. Each one must have one first segment
+	// and one continuation with an actual tail frame.
+	ops := map[string]int{}
+	for _, req := range requests {
+		ops[req.Operation]++
+		if req.Operation == "image_to_video" {
+			refs := req.Input["referenceImages"].([]any)
+			if len(refs) == 0 || refs[0].(map[string]any)["role"] != "first_frame" {
+				t.Fatalf("tail must be the first reference: %v", refs)
+			}
+		}
+		if req.Input["config"].(map[string]any)["videoGenerateAudio"] != "true" {
+			t.Fatal("native dialogue must stay enabled")
+		}
 	}
-	refs := requests[1].Input["referenceImages"].([]any)
-	if len(refs) == 0 || refs[0].(map[string]any)["role"] != "first_frame" {
-		t.Fatalf("tail must be an actual first-frame reference: %+v", refs)
-	}
-	if requests[1].Input["config"].(map[string]any)["videoGenerateAudio"] != "true" {
-		t.Fatal("native dialogue must stay enabled")
+	if ops["reference_to_video"] != 2 || ops["image_to_video"] != 2 {
+		t.Fatalf("unexpected operations: %v", ops)
 	}
 	if config := requests[0].Input["config"].(map[string]any); config["size"] != "9:16" || config["vquality"] != nil {
 		t.Fatalf("a model with declared ratios must receive the work ratio as size: %+v", config)
@@ -293,55 +281,44 @@ func TestDramaManualMediaWaitsForRelease(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, svc, DramaReviewAuto, "").Project.ID
 	runDramaTicks(t, svc, project, 20)
-	if fake.byKind["image"]+fake.byKind["video"] != 0 || fake.byKind["segment_prompt"] != 4 {
-		t.Fatalf("manual mode should finish text only: %v", fake.byKind)
+	if fake.byKind["image"]+fake.byKind["video"]+fake.byKind["script"]+fake.byKind["segment_prompt"] != 0 || fake.byKind["episode_assets"] != 2 {
+		t.Fatalf("manual preparation exceeded scope: %v", fake.byKind)
 	}
+	prepareManualStoryboard(t, svc, fake, project)
 	summary, err := svc.DramaSummary("usr-drama", project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ep := range summary.Episodes {
-		if !ep.AwaitingMedia {
-			t.Fatalf("not waiting: %+v", ep)
-		}
-	}
-	first := summary.Episodes[0].ID
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{first}}); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, svc, project, 24)
-	summary, _ = svc.DramaSummary("usr-drama", project)
-	if summary.Episodes[0].Stage != "render" || !summary.Episodes[1].AwaitingMedia || fake.byKind["video"] != 2 {
-		t.Fatalf("only released episode should run: %+v %v", summary.Episodes, fake.byKind)
+	releaseDramaStep(t, svc, project, []string{summary.Episodes[0].ID}, dramaReleaseOptions{})
+	runDramaTicks(t, svc, project, 20)
+	summary, err = svc.DramaSummary("usr-drama", project)
+	if err != nil || summary.Episodes[0].NextAction.Action != DramaNextActionEditFinal || summary.Episodes[1].Stage != model.DramaEpisodeAssets || fake.byKind["video"] != 2 {
+		t.Fatalf("manual episode selection: %v %v", fake.byKind, err)
 	}
 	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "bogus"}); err == nil {
 		t.Fatal("invalid target")
 	}
 }
 
-func TestDramaEveryEpisodeRequiresPromptApproval(t *testing.T) {
+func TestDramaEveryEpisodeLegacyReviewCannotBlockAutomation(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDrama(t, svc, DramaReviewEvery).Project.ID
 	runDramaTicks(t, svc, project, 20)
-	summary, _ := svc.DramaSummary("usr-drama", project)
-	if fake.byKind["video"] != 0 {
-		t.Fatal("review must gate videos")
+	summary, err := svc.DramaSummary("usr-drama", project)
+	if err != nil || len(summary.Episodes) != 2 || fake.byKind["video"] != 4 {
+		t.Fatalf("legacy review setting changed scope: %v %v", fake.byKind, err)
 	}
-	if _, err := svc.ApproveDramaEpisode("usr-drama", project, summary.Episodes[0].ID, ApproveDramaEpisodeRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, svc, project, 20)
-	summary, _ = svc.DramaSummary("usr-drama", project)
-	if summary.Episodes[0].Stage != "render" || summary.Episodes[1].Stage != "review" {
-		t.Fatalf("approval is per episode: %+v", summary.Episodes)
+	for _, e := range summary.Episodes {
+		if e.NextAction.Action != DramaNextActionEditFinal {
+			t.Fatalf("episode not ready for editing: %+v", e.NextAction)
+		}
 	}
 }
-
-// 每集确认模式下，逐段点「生成视频」只生成这一段，不能顺带确认整集把其余段一起排队。
 func TestDramaEveryEpisodeSingleSegmentDoesNotApproveEpisode(t *testing.T) {
 	svc, fake := newDramaTestService(t)
-	project := createTestDrama(t, svc, DramaReviewEvery).Project.ID
+	project := createTestDramaWithMedia(t, svc, DramaReviewEvery, DramaMediaManual).Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	summary, _ := svc.DramaSummary("usr-drama", project)
 	episode := summary.Episodes[0].ID
 	if summary.Episodes[0].Stage != "review" || fake.byKind["video"] != 0 {
@@ -365,12 +342,10 @@ func TestDramaEveryEpisodeSingleSegmentDoesNotApproveEpisode(t *testing.T) {
 	if len(rows) < 2 || mediaBusyStatus(rows[1].VideoStatus) || rows[1].VideoResourceID != "" {
 		t.Fatalf("other segments must stay ungenerated: %+v", rows)
 	}
-	if _, err := svc.ApproveDramaEpisode("usr-drama", project, episode, ApproveDramaEpisodeRequest{}); err != nil {
-		t.Fatal(err)
-	}
+	releaseDramaStep(t, svc, project, []string{episode}, dramaReleaseOptions{})
 	runDramaTicks(t, svc, project, 20)
 	summary, _ = svc.DramaSummary("usr-drama", project)
-	if summary.Episodes[0].Stage != "render" || fake.byKind["video"] != 2 {
+	if summary.Episodes[0].NextAction.Action != DramaNextActionEditFinal || fake.byKind["video"] != 2 {
 		t.Fatalf("approving the episode must generate the rest: %+v %v", summary.Episodes[0], fake.byKind)
 	}
 	// 已确认的集重做最后一段：只生成这一段并重新成片，不需要再次确认。
@@ -379,7 +354,7 @@ func TestDramaEveryEpisodeSingleSegmentDoesNotApproveEpisode(t *testing.T) {
 	}
 	runDramaTicks(t, svc, project, 20)
 	summary, _ = svc.DramaSummary("usr-drama", project)
-	if !summary.Episodes[0].Approved || summary.Episodes[0].Stage != "render" || fake.byKind["video"] != 3 {
+	if summary.Episodes[0].NextAction.Action != DramaNextActionEditFinal || fake.byKind["video"] != 3 {
 		t.Fatalf("regenerating a segment must keep approval and allow local export: %+v %v", summary.Episodes[0], fake.byKind)
 	}
 }

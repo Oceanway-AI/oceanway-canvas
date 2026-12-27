@@ -42,10 +42,13 @@ func TestDramaMediaRetryPolicy(t *testing.T) {
 	}
 	cast := &model.DramaCast{ID: "retry-cast", ProjectID: project.ID, Kind: "character", Revision: 2, ImageStatus: model.DramaMediaRunning}
 	job := &model.DramaJob{ID: "retry-job", ProjectID: project.ID, CastID: cast.ID, Kind: model.DramaJobCastImage, Status: model.DramaJobRunning, TaskID: task.ID, RetryLimit: &three, PayloadJSON: `{"revision":2}`}
-	for _, row := range []any{project, cast, task, job} {
+	for _, row := range []any{project, task, job} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{*cast}); err != nil {
+		t.Fatal(err)
 	}
 	run := &dramaRun{s: s, project: project, settings: DramaSettings{MediaRetries: &three}}
 	old := *job

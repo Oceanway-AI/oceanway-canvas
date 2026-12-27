@@ -10,6 +10,7 @@ func TestDramaCastUpdateClearsCanceledQueuedDescendantPrompt(t *testing.T) {
 	s, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, s, DramaReviewEvery, DramaMediaManual).Project.ID
 	runDramaTicks(t, s, project, 20)
+	prepareManualStoryboard(t, s, fake, project)
 	episodes, err := s.repo.DramaEpisodes(project)
 	if err != nil || len(episodes) == 0 {
 		t.Fatalf("episodes: %v", err)
@@ -18,10 +19,7 @@ func TestDramaCastUpdateClearsCanceledQueuedDescendantPrompt(t *testing.T) {
 	if err != nil || len(segments) < 2 {
 		t.Fatalf("segments: %+v %v", segments, err)
 	}
-	var cast model.DramaCast
-	if err := fake.db.Where("project_id = ? AND name = ?", project, "纳兰嫣然").First(&cast).Error; err != nil {
-		t.Fatal(err)
-	}
+	cast := dramaFixtureCast(t, s, project, "纳兰嫣然")
 	jobs := make([]model.DramaJob, 0, len(segments))
 	for _, segment := range segments {
 		if err := s.repo.UpdateDramaSegmentFields(segment.ID, map[string]any{"prompt_status": model.DramaMediaQueued}); err != nil {

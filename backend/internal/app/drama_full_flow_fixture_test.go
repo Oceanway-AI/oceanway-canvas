@@ -480,6 +480,8 @@ func (p *fullDramaProvider) assertExecution(r *http.Request) {
 
 func fullDramaTextReply(system string) (string, string) {
 	switch {
+	case strings.Contains(system, "本集资产清单"):
+		return "episode_assets", `{"characters":[{"name":"甲","appearance":"黑发青年，灰色外套"}],"props":[{"name":"信封","appearance":"白色纸信封"}],"scenes":[{"name":"车站","appearance":"明亮开阔的候车大厅"}]}`
 	case strings.Contains(system, "作品圣经"):
 		return "bible", `{"logline":"合成车站交接","visualRules":"日光清晰","characters":[{"name":"甲","appearance":"黑发青年，灰色外套"}],"props":[{"name":"信封","appearance":"白色纸信封"}],"scenes":[{"name":"车站","appearance":"明亮开阔的候车大厅"}]}`
 	case strings.Contains(system, "尚未写清外貌的新角色"):
@@ -506,7 +508,7 @@ func fullDramaTextReply(system string) (string, string) {
 func (p *fullDramaProvider) modelCount(kind string) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.mediaKinds[kind]
+	return p.mediaKinds[kind] + p.textKinds[kind]
 }
 
 func (p *fullDramaProvider) admissionCount() int {

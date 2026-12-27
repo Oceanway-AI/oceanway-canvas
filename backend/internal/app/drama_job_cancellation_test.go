@@ -21,20 +21,7 @@ func TestDramaCancelVideoWaitingForPreviousTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	episodeID := summary.Episodes[0].ID
-	seedReadyDramaAssetImages(t, service, upstream, projectID)
-	// Formal shots are created only after the episode's assets are ready.
-	production, err := service.repo.DramaProduction(projectID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := prepareDramaReleasedScope(service.repo, production, []string{episodeID}, dramaReleaseOptions{StoryboardsOnly: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := applyDramaReleasedScope(service.repo, production, plan); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, service, projectID, 20)
+	prepareManualStoryboard(t, service, upstream, projectID)
 	request := GenerateDramaSegmentsRequest{Segments: []int{1}, OnlySelected: true}
 	if _, err := service.GenerateDramaSegments(userID, projectID, episodeID, request); err != nil {
 		t.Fatal(err)
@@ -43,16 +30,13 @@ func TestDramaCancelVideoWaitingForPreviousTail(t *testing.T) {
 	if err != nil || len(jobs) != 1 || jobs[0].Kind != model.DramaJobSegmentVideo {
 		t.Fatalf("explicit requests must be visible immediately: %+v, %v", jobs, err)
 	}
-	if err := upstream.db.Delete(&jobs[0]).Error; err != nil {
-		t.Fatal(err)
-	}
 	runDramaTicks(t, service, projectID, 3)
 	detail, err := service.DramaEpisodeDetail(userID, projectID, episodeID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	job := detail.Segments[1].VideoJob
-	if job == nil || job.ID == jobs[0].ID || !job.Cancelable || job.Status != model.DramaJobQueued || job.TaskID != "" || !strings.Contains(job.Wait, "上一段") {
+	if job == nil || job.ID != jobs[0].ID || !job.Cancelable || job.Status != model.DramaJobQueued || job.TaskID != "" || !strings.Contains(job.Wait, "上一段") {
 		t.Fatalf("waiting video must be cancelable before dispatch: %+v", job)
 	}
 	if err := service.repo.CreateDramaJobs([]model.DramaJob{{ID: newID(), ProjectID: projectID, Status: model.DramaJobSucceeded}}); err != nil {
@@ -116,7 +100,7 @@ func TestDramaCancelBoundVideoWithdrawsQueuedTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			episodeID := summary.Episodes[0].ID
-			seedReadyDramaAssetImages(t, service, upstream, projectID)
+			prepareManualStoryboard(t, service, upstream, projectID)
 			if _, err := service.GenerateDramaSegments(userID, projectID, episodeID, GenerateDramaSegmentsRequest{Segments: []int{0}, OnlySelected: true}); err != nil {
 				t.Fatal(err)
 			}
@@ -179,7 +163,7 @@ func TestDramaCancelRedoPreservesPreviousSegmentWork(t *testing.T) {
 			service, upstream := newDramaTestService(t)
 			projectID := createTestDramaWithMedia(t, service, DramaReviewEvery, DramaMediaManual).Project.ID
 			runDramaTicks(t, service, projectID, 20)
-			seedReadyDramaAssetImages(t, service, upstream, projectID)
+			prepareManualStoryboard(t, service, upstream, projectID)
 			summary, err := service.DramaSummary(userID, projectID)
 			if err != nil {
 				t.Fatal(err)

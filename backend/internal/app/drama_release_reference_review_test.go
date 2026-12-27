@@ -11,11 +11,8 @@ import (
 func TestStudioDramaReleaseReferenceDependenciesPreserveQuote(t *testing.T) {
 	f := newFullDramaFixture(t)
 	f.start(t, DramaMediaManual, DramaReviewAuto)
-	f.until(t, "manual auto-review text", func(episodes []model.DramaEpisode) bool {
-		return len(episodes) == 2 && episodes[0].Stage == model.DramaEpisodeReview && episodes[1].Stage == model.DramaEpisodeReview
-	})
-	f.releaseEpisode(t, f.episodes(t)[0])
-	f.until(t, "released episode video", func(episodes []model.DramaEpisode) bool { return episodes[0].Stage == model.DramaEpisodeRender })
+	f.prepareManualAssets(t)
+	f.prepareManualVideo(t, 0)
 	if f.provider.modelCount("video") != 2 {
 		t.Fatal("released episode must generate exactly its two segments")
 	}
@@ -59,7 +56,7 @@ func TestStudioDramaRetryReferenceDependenciesPreserveQuote(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := mustDramaProduction(t, f.s, f.project)
-	req := RetryFailedDramaCommandRequest{CommandID: "retry-dependencies", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchResumeProject}
+	req := RetryFailedDramaCommandRequest{CommandID: "retry-dependencies", ExpectedProductionRevision: &p.Revision, Scope: "all", DispatchPolicy: DramaDispatchSelectedOnly}
 	preview, err := f.s.PreviewStudioDramaAction(t.Context(), f.session, "1", f.project, retryCommandPreviewRequest(req))
 	if err != nil || !preview.Allowed {
 		t.Fatalf("retry preview=%+v %v", preview, err)

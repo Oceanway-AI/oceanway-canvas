@@ -1485,6 +1485,14 @@ func markLaterSegmentsStale(tx *gorm.DB, episodeID string, index int) (bool, err
 	if settings.VideoContinuity == "parallel" {
 		return false, nil
 	}
+	// Paused projects keep independent video requests. Descendant prompt jobs
+	// still target the old revision and must retire with their queued slots.
+	if production.Status == model.DramaStatusWaiting {
+		later := tx.Model(&model.DramaSegment{}).Select("id").Where("episode_id = ? AND segment_index > ?", episodeID, index)
+		if err := tx.Model(&model.DramaJob{}).Where("episode_id = ? AND kind = ? AND status = ? AND shot_id IN (?)", episodeID, model.DramaJobSegmentPrompt, model.DramaJobQueued, later).Updates(map[string]any{"status": model.DramaJobCanceled, "updated_at": time.Now()}).Error; err != nil {
+			return false, err
+		}
+	}
 	// Queued descendants remain requested, but receive a new revision and wait for the new tail.
 	// The new revision also voids queued and running prompt jobs. Return both
 	// states to pending so canceled jobs cannot leave the segment permanently busy.

@@ -19,6 +19,7 @@ import (
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/production"
+	"yingce/backend/internal/repository"
 )
 
 const dramaTailReferenceHeader = "以上一段尾帧作为本段的开场参考。"
@@ -836,8 +837,35 @@ func (r *dramaRun) applySegmentVideoOutput(job *model.DramaJob, task *model.Task
 			return &dramaSyncDeferred{err: &dramaPendingTail{resourceID: resourceID}}
 		}
 	}
-	_, err = r.s.repo.UpdateDramaSegmentRevision(segment.ID, payload.Revision, map[string]any{"video_status": model.DramaMediaReady, "video_error": ""})
-	return err
+	// Manual projects may have no further planner tick. Commit the last ready
+	// segment and the episode's eligibility for final export together.
+	return r.s.repo.Transaction(func(repo *repository.Repository) error {
+		if _, err := repo.DramaProductionStatusForUpdate(r.project.ID); err != nil {
+			return err
+		}
+		applied, err := repo.UpdateDramaSegmentRevision(segment.ID, payload.Revision, map[string]any{"video_status": model.DramaMediaReady, "video_error": ""})
+		if err != nil || !applied {
+			return err
+		}
+		episode, err := repo.DramaEpisode(r.project.ID, segment.EpisodeID)
+		if err != nil {
+			return err
+		}
+		if episode.Stage != model.DramaEpisodeReview && episode.Stage != model.DramaEpisodeVideo {
+			return nil
+		}
+		segments, err := repo.DramaSegments(episode.ID)
+		if err != nil {
+			return err
+		}
+		for _, row := range segments {
+			if !dramaSegmentVideoDone(row) {
+				return nil
+			}
+		}
+		_, err = repo.UpdateDramaEpisodeIfRevision(episode.ID, episode.Revision, map[string]any{"stage": model.DramaEpisodeRender})
+		return err
+	})
 }
 
 // dramaVideoJobReplayable 表示段视频作业的生成任务已成功，只是结果回写（如抽尾帧）失败；

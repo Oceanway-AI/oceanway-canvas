@@ -16,6 +16,50 @@ import (
 	"yingce/backend/internal/platformintegration"
 )
 
+// Manual projects must prepare their assets before the user can start a storyboard.
+// Exercise the scheduler's scoped plan even in tests with a fake upstream.
+func releaseDramaStep(t *testing.T, s *Service, id string, episodes []string, opts dramaReleaseOptions) {
+	t.Helper()
+	p := mustDramaProduction(t, s, id)
+	opts.Paused = p.Status != model.DramaStatusRunning
+	plan, err := prepareDramaReleasedScope(s.repo, p, episodes, opts)
+	if err != nil {
+		t.Fatalf("prepare step: %v", err)
+	}
+	if _, _, err := applyDramaReleasedScope(s.repo, p, plan); err != nil {
+		t.Fatalf("apply step: %v", err)
+	}
+}
+func prepareManualStoryboard(t *testing.T, s *Service, fake *fakeDramaBackend, id string) {
+	t.Helper()
+	episodes, err := s.repo.DramaEpisodes(id)
+	if err != nil || len(episodes) == 0 {
+		t.Fatalf("no episodes: %v", err)
+	}
+	seedReadyDramaAssetImages(t, s, fake, id)
+	releaseDramaStep(t, s, id, []string{episodes[0].ID}, dramaReleaseOptions{StoryboardsOnly: true})
+	runDramaTicks(t, s, id, 12)
+	segments, err := s.repo.DramaSegments(episodes[0].ID)
+	if err != nil || len(segments) < 2 || fake.byKind["video"] != 0 {
+		t.Fatalf("expected storyboard without video: segments=%d calls=%v err=%v", len(segments), fake.byKind, err)
+	}
+}
+
+func dramaFixtureCast(t *testing.T, s *Service, project, name string) model.DramaCast {
+	t.Helper()
+	casts, err := s.repo.DramaCasts(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cast := range casts {
+		if cast.Name == name && cast.ParentID == "" {
+			return cast
+		}
+	}
+	t.Fatalf("missing fixture cast %q", name)
+	return model.DramaCast{}
+}
+
 func seedReadyDramaAssetImages(t *testing.T, service *Service, upstream *fakeDramaBackend, projectID string) {
 	t.Helper()
 	casts, err := service.repo.DramaCasts(projectID)
@@ -234,7 +278,7 @@ func TestStudioDramaEpisodeAssetsLegacyQueuedAndFinalSubmission(t *testing.T) {
 	if err := db.Model(&model.DramaSegment{}).Where("id = ?", "preview-segment-0").Update("video_status", model.DramaMediaQueued).Error; err != nil {
 		t.Fatal(err)
 	}
-	job := model.DramaJob{ID: "gate-job", ProjectID: "preview-project", EpisodeID: "preview-episode-0", ShotID: "preview-segment-0", Kind: model.DramaJobSegmentVideo, Status: model.DramaJobQueued}
+	job := model.DramaJob{ID: "gate-job", RunWhilePaused: true, ProjectID: "preview-project", EpisodeID: "preview-episode-0", ShotID: "preview-segment-0", Kind: model.DramaJobSegmentVideo, Status: model.DramaJobQueued}
 	if err := db.Create(&job).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +297,7 @@ func TestStudioDramaEpisodeAssetsLegacyQueuedAndFinalSubmission(t *testing.T) {
 		t.Fatalf("worker did not preserve queued job: %v %v %v", task, skip, err)
 	}
 	// Simulate a resource becoming unavailable after the request was compiled.
-	if err := db.Model(&model.DramaCast{}).Where("id = ?", "gate-missing").Updates(map[string]any{"image_status": model.DramaMediaReady, "image_resource_id": "gate-ready"}).Error; err != nil {
+	if err := s.repo.UpdateDramaCastFields("gate-missing", map[string]any{"image_status": model.DramaMediaReady, "image_resource_id": "gate-ready"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&model.Resource{}).Where("id = ?", "gate-ready").Update("status", model.ResourceStatusPending).Error; err != nil {

@@ -15,7 +15,7 @@ func TestStudioDramaRetryPreviewIgnoresSchedulerTelemetryAndUnrelatedScope(t *te
 	if err := db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").Update("image_status", model.DramaMediaFailed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&model.DramaCast{ID: "unrelated", ProjectID: "preview-project", Kind: "scene", ImageStatus: model.DramaMediaRunning}).Error; err != nil {
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "unrelated", ProjectID: "preview-project", Kind: "scene", ImageStatus: model.DramaMediaRunning}}); err != nil {
 		t.Fatal(err)
 	}
 	req := mustDramaRetryPreview(t, s, session, "preview-project", RetryFailedDramaCommandRequest{CommandID: "retry-after-tick", ExpectedProductionRevision: input.ExpectedProductionRevision, Scope: "images", DispatchPolicy: DramaDispatchSelectedOnly})
@@ -171,7 +171,7 @@ func TestStudioDramaRetryPreviewPriceAndLateInputChangesRejectDurably(t *testing
 				if err := db.Callback().Create().Before("gorm:create").Register(name, func(tx *gorm.DB) {
 					if tx.Statement.Table == "drama_commands" {
 						once.Do(func() {
-							tx.AddError(db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").Update("appearance", "changed after quote").Error)
+							tx.AddError(s.repo.UpdateDramaCastFields("preview-cast", map[string]any{"appearance": "changed after quote"}))
 						})
 					}
 				}); err != nil {

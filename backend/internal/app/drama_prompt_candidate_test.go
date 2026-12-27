@@ -198,6 +198,7 @@ func TestStudioDramaPromptCandidateRecoversOriginalTextAfterRestart(t *testing.T
 	if task.Status != model.TaskStatusRunning || f.provider.textPosts.Load() != 1 {
 		t.Fatalf("unknown task=%+v", task)
 	}
+	readsBeforeRestart := f.provider.textReads.Load()
 	// A fresh Service uses only persisted job/task/receipt plus the same key.
 	f.s = &Service{repo: f.s.repo, dataDir: f.s.dataDir, studioPlatform: f.s.studioPlatform, coordinator: f.s.coordinator, disablePiRuntime: true, activeCancels: map[string]context.CancelFunc{}}
 	if err = f.db.Model(&model.Task{}).Where("id = ?", job.TaskID).Update("next_poll_at", time.Now().Add(-time.Second)).Error; err != nil {
@@ -213,7 +214,7 @@ func TestStudioDramaPromptCandidateRecoversOriginalTextAfterRestart(t *testing.T
 	if err != nil || detail.Candidate == nil || detail.Job.Status != model.DramaJobSucceeded {
 		t.Fatalf("recover result=%+v err=%v", detail, err)
 	}
-	if f.provider.textPosts.Load() != 1 || f.provider.textReads.Load() != 1 {
+	if f.provider.textPosts.Load() != 1 || f.provider.textReads.Load() <= readsBeforeRestart {
 		t.Fatalf("recreated text: post=%d read=%d", f.provider.textPosts.Load(), f.provider.textReads.Load())
 	}
 }

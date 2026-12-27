@@ -420,7 +420,9 @@ func TestStudioDramaPreviewRechecksBudgetAndRuntimeStateInTransaction(t *testing
 				db.First(&job)
 				var current model.DramaProduction
 				db.First(&current, "project_id = ?", "preview-project")
-				if count != 1 || job.RunWhilePaused || current.Status != model.DramaStatusRunning {
+				// selected_only stays scoped to the confirmed job even when the
+				// production changes to running during admission.
+				if count != 1 || !job.RunWhilePaused || job.CastID != "preview-cast" || current.Status != model.DramaStatusRunning {
 					t.Fatalf("continued project overwritten: count=%d job=%+v current=%+v", count, job, current)
 				}
 			} else if err == nil || count != 0 {

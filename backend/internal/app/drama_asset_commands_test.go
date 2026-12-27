@@ -147,7 +147,7 @@ func TestStudioDramaSettingsCommandNoopReplayAndBudgetReject(t *testing.T) {
 func TestStudioDramaCastCommandConcurrentReplayCommitsOnce(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusWaiting)
 	cast := model.DramaCast{ID: "parallel-cast", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2}
-	if err := f.db.Create(&cast).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 		t.Fatal(err)
 	}
 	name := "新的姓名"
@@ -180,7 +180,7 @@ func TestStudioDramaCastCommandConcurrentReplayCommitsOnce(t *testing.T) {
 func TestStudioDramaCastEditKeepsManualPromptAndCurrentVideo(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusCompleted)
 	cast := model.DramaCast{ID: "manual-source-cast", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2}
-	if err := f.db.Create(&cast).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.Model(&model.DramaShot{}).Where("id = ?", "candidate-shot").UpdateColumn("cast_ids_json", `["manual-source-cast"]`).Error; err != nil {

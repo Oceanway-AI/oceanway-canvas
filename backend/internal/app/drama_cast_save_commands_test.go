@@ -12,7 +12,7 @@ import (
 func TestStudioDramaLookCommandsReplayKeepParentAndOriginalImage(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusCompleted)
 	parent := model.DramaCast{ID: "look-parent", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2, ImageResourceID: "parent-image", ImageStatus: model.DramaMediaReady, Locked: true}
-	if err := f.db.Create(&parent).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{parent}); err != nil {
 		t.Fatal(err)
 	}
 	req := DramaCastLookCommandRequest{CommandID: "look-create", DramaCastLookRequest: DramaCastLookRequest{ParentRevision: &parent.Revision, LookName: "旅途", Appearance: "灰色外套", FromChapter: intPtr(5), ToChapter: intPtr(2)}}
@@ -29,7 +29,11 @@ func TestStudioDramaLookCommandsReplayKeepParentAndOriginalImage(t *testing.T) {
 		t.Fatalf("bad look: %+v %v", look, err)
 	}
 	image := "look-old-image"
-	if err := f.db.Model(&model.DramaCast{}).Where("id = ?", look.ID).Updates(map[string]any{"image_resource_id": image, "image_status": model.DramaMediaReady}).Error; err != nil {
+	if err := f.s.repo.UpdateDramaCastFields(look.ID, map[string]any{"image_resource_id": image, "image_status": model.DramaMediaReady}); err != nil {
+		t.Fatal(err)
+	}
+	look, err = f.s.repo.DramaCast(f.project, look.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	edit := DramaCastLookCommandRequest{CommandID: "look-edit", DramaCastLookRequest: DramaCastLookRequest{ExpectedRevision: &look.Revision, Appearance: "灰色外套和围巾"}}
@@ -69,10 +73,11 @@ func TestStudioDramaCastSaveRollbackKeepsOriginalCommandRecoverable(t *testing.T
 			if kind == "voice" {
 				resource.Kind, resource.MimeType = "audio", "audio/wav"
 			}
-			for _, row := range []any{&cast, &resource} {
-				if err := f.db.Create(row).Error; err != nil {
-					t.Fatal(err)
-				}
+			if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.Create(&resource).Error; err != nil {
+				t.Fatal(err)
 			}
 			callback := "dwp02:reject_cast_update"
 			if err := f.db.Callback().Update().Before("gorm:update").Register(callback, func(tx *gorm.DB) {
@@ -115,7 +120,7 @@ func TestStudioDramaCastSaveRollbackKeepsOriginalCommandRecoverable(t *testing.T
 func TestStudioDramaLookCreateConcurrentCommandCreatesOnce(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusWaiting)
 	parent := model.DramaCast{ID: "look-parent", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2}
-	if err := f.db.Create(&parent).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{parent}); err != nil {
 		t.Fatal(err)
 	}
 	req := DramaCastLookCommandRequest{CommandID: "look-create", DramaCastLookRequest: DramaCastLookRequest{ParentRevision: &parent.Revision, LookName: "旅途", Appearance: "灰色外套"}}
@@ -149,7 +154,7 @@ func TestStudioDramaVoiceCommandSampleAndClearAreAtomic(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusCompleted)
 	cast := model.DramaCast{ID: "voice-cast", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2}
 	resource := model.Resource{ID: "voice-sample", UserID: "1", Kind: "audio", MimeType: "audio/wav", Status: model.ResourceStatusReady}
-	if err := f.db.Create(&cast).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.Create(&resource).Error; err != nil {
@@ -194,7 +199,10 @@ func TestStudioDramaImageCommandTakeCancelAndLockCommitTogether(t *testing.T) {
 	cast := model.DramaCast{ID: "image-cast", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "黑衣", Revision: 2, ImageResourceID: "old-image", ImageStatus: model.DramaMediaQueued}
 	resource := model.Resource{ID: "new-image", UserID: "1", Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady}
 	job := model.DramaJob{ID: "queued-image", ProjectID: f.project, CastID: cast.ID, Kind: model.DramaJobCastImage, Status: model.DramaJobQueued}
-	for _, row := range []any{&cast, &resource, &job} {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{&resource, &job} {
 		if err := f.db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}

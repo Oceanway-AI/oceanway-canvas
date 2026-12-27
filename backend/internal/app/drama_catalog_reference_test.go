@@ -99,10 +99,10 @@ func TestDramaReferenceOnlyModelRefusesSegmentWithoutImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail, err := svc.DramaEpisodeDetail("usr-drama", project, summary.Episodes[0].ID)
-	if err != nil || detail.AssetReadiness.Ready || len(detail.AssetReadiness.Missing) == 0 || len(detail.Segments) == 0 {
+	if err != nil || detail.AssetReadiness.Ready || len(detail.AssetReadiness.Missing) == 0 || len(detail.Segments) != 0 || fake.byKind["script"] != 0 {
 		t.Fatalf("missing episode assets must block dispatch before model submission: %+v, %v", detail.AssetReadiness, err)
 	}
-	if _, err := svc.GenerateDramaSegments("usr-drama", project, summary.Episodes[0].ID, GenerateDramaSegmentsRequest{Segments: []int{0}, OnlySelected: true}); err == nil || !strings.Contains(err.Error(), "请先完成本集资产") {
+	if _, err := prepareDramaReleasedScope(svc.repo, mustDramaProduction(t, svc, project), []string{summary.Episodes[0].ID}, dramaReleaseOptions{StoryboardsOnly: true}); err == nil || !strings.Contains(err.Error(), "请先完成本集资产") {
 		t.Fatalf("explicit generation must enforce the same asset prerequisite: %v", err)
 	}
 }

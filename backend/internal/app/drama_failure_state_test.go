@@ -10,12 +10,18 @@ import (
 
 func TestDramaFailureStateCommitsWithJob(t *testing.T) {
 	s, db := newTimelineTaskTestService(t)
+	if err := db.Create(&model.Project{ID: "failure-project", UserID: "usr-drama", Name: "failure"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, kind := range []string{model.DramaJobCastImage, model.DramaJobSegmentPrompt, model.DramaJobSegmentVideo} {
 		t.Run(kind, func(t *testing.T) {
 			cast := model.DramaCast{ID: kind, ProjectID: "failure-project", Revision: 7, ImageStatus: model.DramaMediaQueued, ImageResourceID: "retained-image"}
 			segment := model.DramaSegment{ID: kind, ProjectID: cast.ProjectID, EpisodeID: kind, Revision: 7, PromptStatus: model.DramaMediaRunning, VideoStatus: model.DramaMediaRunning, VideoResourceID: "retained-video"}
 			job := model.DramaJob{ID: kind, ProjectID: cast.ProjectID, CastID: cast.ID, ShotID: segment.ID, Kind: kind, Status: model.DramaJobQueued, PayloadJSON: encodeDramaRevision(7)}
-			for _, row := range []any{&cast, &segment, &job} {
+			if err := s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range []any{&segment, &job} {
 				if err := db.Create(row).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -71,16 +77,20 @@ func TestDramaFailureStateCommitsWithJob(t *testing.T) {
 	t.Run("newer-asset-and-cancelled-job-are-preserved", func(t *testing.T) {
 		cast := model.DramaCast{ID: "edited-cast", ProjectID: "failure-project", Revision: 8, ImageStatus: model.DramaMediaReady, ImageResourceID: "uploaded-image"}
 		job := model.DramaJob{ID: "old-job", ProjectID: cast.ProjectID, CastID: cast.ID, Kind: model.DramaJobCastImage, Status: model.DramaJobQueued, PayloadJSON: encodeDramaRevision(7)}
-		for _, row := range []any{&cast, &job} {
-			if err := db.Create(row).Error; err != nil {
-				t.Fatal(err)
-			}
+		if err := s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&job).Error; err != nil {
+			t.Fatal(err)
 		}
 		run := &dramaRun{s: s}
 		if err := run.failJob(&job, "原任务失败"); err != nil {
 			t.Fatal(err)
 		}
-		current, _ := s.repo.DramaCast(cast.ProjectID, cast.ID)
+		current, err := s.repo.DramaCast(cast.ProjectID, cast.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if current.Revision != 8 || current.ImageStatus != model.DramaMediaReady || current.ImageResourceID != cast.ImageResourceID {
 			t.Fatal("stale job overwrote newer upload")
 		}

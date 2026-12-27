@@ -13,12 +13,13 @@ func TestStudioDramaImportCommandReplayPreservesLaterEditsAndLineage(t *testing.
 		&model.Project{ID: "source-work", UserID: "1", Name: "Source"},
 		&model.DramaProduction{ProjectID: "source-work", UserID: "1", Status: model.DramaStatusWaiting},
 		&model.Resource{ID: "source-image", UserID: "1", Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady},
-		&model.DramaCast{ID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲", Appearance: "黑衣", ImageResourceID: "source-image", ImageStatus: model.DramaMediaReady},
-		&model.DramaCast{ID: "source-look", ParentID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲", LookName: "日常", Appearance: "蓝衣", ImageStatus: model.DramaMediaDraft},
 	} {
 		if err := db.Create(entity).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲", Appearance: "黑衣", ImageResourceID: "source-image", ImageStatus: model.DramaMediaReady}, {ID: "source-look", ParentID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲", LookName: "日常", Appearance: "蓝衣", ImageStatus: model.DramaMediaDraft}}); err != nil {
+		t.Fatal(err)
 	}
 	req := ImportDramaCastCommandRequest{ImportDramaCastRequest: ImportDramaCastRequest{SourceProjectID: "source-work", CastIDs: []string{"source-cast"}, MatchByName: true, ReplaceExisting: true}, CommandID: "import-once", ExpectedProductionRevision: input.ExpectedProductionRevision}
 	receipt, err := s.ImportStudioDramaCastCommand(t.Context(), session, "1", "preview-project", req)
@@ -38,7 +39,7 @@ func TestStudioDramaImportCommandReplayPreservesLaterEditsAndLineage(t *testing.
 			t.Fatal("imported look lost base relation")
 		}
 	}
-	if err := db.Model(&model.DramaCast{}).Where("id = ?", cast.ID).Update("appearance", "后续手动编辑").Error; err != nil {
+	if err := s.repo.UpdateDramaCastFields(cast.ID, map[string]any{"appearance": "后续手动编辑"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&model.Project{}).Where("id = ?", "source-work").Update("user_id", "2").Error; err != nil {
@@ -62,10 +63,13 @@ func TestStudioDramaImportCommandReplayPreservesLaterEditsAndLineage(t *testing.
 
 func TestStudioDramaImportCommandBusyRejectionIsDurable(t *testing.T) {
 	s, db, session, _, input := newDramaProductionCommandFixture(t)
-	for _, entity := range []any{&model.Project{ID: "source-work", UserID: "1", Name: "Source"}, &model.DramaProduction{ProjectID: "source-work", UserID: "1"}, &model.DramaCast{ID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲"}} {
+	for _, entity := range []any{&model.Project{ID: "source-work", UserID: "1", Name: "Source"}, &model.DramaProduction{ProjectID: "source-work", UserID: "1"}} {
 		if err := db.Create(entity).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "source-cast", ProjectID: "source-work", Kind: "character", Name: "甲"}}); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").Update("image_status", model.DramaMediaRunning).Error; err != nil {
 		t.Fatal(err)
