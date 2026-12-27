@@ -43,7 +43,7 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.CanvasPreflight:        {Read: cloudAgentHandleCanvasPreflight},
 		agenttool.DramaGetContext:        {Read: cloudAgentHandleDramaGetContext},
 		agenttool.DramaProduce:           {Read: cloudAgentHandleDramaProduce},
-		agenttool.DramaEdit:              {Read: cloudAgentHandleDramaEdit},
+		agenttool.DramaEdit:              {ServiceWrite: cloudAgentHandleDramaEdit, Preview: cloudAgentPreviewDramaEdit},
 		agenttool.DramaAdoptCanvasMedia:  {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
 	}
 }

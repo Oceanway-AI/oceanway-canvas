@@ -612,13 +612,21 @@ func (s *Service) advanceCloudAgentTool(run *model.CloudAgentExecution, state *c
 			}
 		}
 	}
-	// Service-backed reads may open resources or use domain repositories.
-	// Read before the checkpoint transaction to keep storage IO outside its locks.
+	// Service-backed tools run before the checkpoint transaction. Domain writes
+	// use the admitted run and a stable command ID to survive checkpoint replay.
 	var skillResult any
 	var skillErr error
 	if allowed && toolPolicy.OutsideTransaction {
 		state.RuntimeRunID = run.ID
-		if !toolPolicy.ReadOnly() {
+		if toolPolicy.Write() {
+			if toolPolicy.ApprovalRequired(state.Request.PermissionMode) && (state.Approval == nil || state.Approval.Decision != "approve" || state.Approval.CallHash != cloudAgentApprovalCallHash(call)) {
+				return s.terminateCloudAgent(run, "作品编辑未获本轮审批")
+			}
+			if binding.Handler.ServiceWrite == nil || binding.Handler.Write != nil || binding.Handler.Preview == nil {
+				return BadAuthRequest("工具缺少独立写入或审批预演入口")
+			}
+			skillResult, skillErr = binding.Handler.ServiceWrite(s, run.UserID, state, call)
+		} else if !toolPolicy.ReadOnly() {
 			skillResult, skillErr = cloudAgentReadTool(s.repo, run.UserID, state, call, s)
 		} else {
 			// 技能文件和模型目录都是稳定的只读结果。统一走检查点缓存，

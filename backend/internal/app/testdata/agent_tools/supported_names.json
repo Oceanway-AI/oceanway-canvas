@@ -34,5 +34,7 @@
   "canvas_build_board",
   "canvas_preflight",
   "drama_get_context",
+  "drama_produce",
+  "drama_edit",
   "drama_adopt_canvas_media"
 ]

@@ -23,10 +23,12 @@ const (
 )
 
 type cloudAgentToolHandler struct {
-	Read     cloudAgentReadHandler
-	Write    cloudAgentWriteHandler
-	Preview  cloudAgentPreviewHandler
-	Pipeline cloudAgentToolPipeline
+	Read  cloudAgentReadHandler
+	Write cloudAgentWriteHandler
+	// Domain commands own their transactions and use the admitted run identity.
+	ServiceWrite func(*Service, string, *cloudAgentRuntime, cloudAgentCall) (any, error)
+	Preview      cloudAgentPreviewHandler
+	Pipeline     cloudAgentToolPipeline
 }
 
 var cloudAgentRegistryCache struct {

@@ -34,8 +34,12 @@ func TestCloudAgentToolTableMatchesRuntimeDispatch(t *testing.T) {
 			if h.Pipeline != cloudAgentToolVision {
 				t.Errorf("%s must use vision pipeline", name)
 			}
+		case p.Write() && p.OutsideTransaction:
+			if h.ServiceWrite == nil || h.Read != nil || h.Write != nil || h.Preview == nil {
+				t.Errorf("%s must have one service write and an approval preview", name)
+			}
 		case p.Write():
-			if h.Write == nil || h.Preview == nil {
+			if h.Write == nil || h.Preview == nil || h.ServiceWrite != nil || h.Read != nil {
 				t.Errorf("%s requires both execution and approval preview", name)
 			}
 		default:
@@ -46,6 +50,24 @@ func TestCloudAgentToolTableMatchesRuntimeDispatch(t *testing.T) {
 	}
 }
 
+func TestCloudAgentDramaEditRequiresWriteScope(t *testing.T) {
+	policy := agenttool.Of(agenttool.DramaEdit)
+	if !policy.ApprovalRequired("request_approval") || !policy.OutsideTransaction || !policy.Write() {
+		t.Fatal("drama edit bypasses the write policy")
+	}
+	for _, tc := range []struct {
+		linked  bool
+		mode    string
+		allowed bool
+	}{
+		{true, "read_only", false}, {false, "auto", false}, {true, "request_approval", true}, {true, "auto", true},
+	} {
+		req := CloudAgentRequest{DramaLinked: tc.linked, PermissionMode: tc.mode}
+		if cloudAgentToolAllowed(req, agenttool.DramaEdit) != tc.allowed {
+			t.Fatalf("drama edit visibility: %+v", tc)
+		}
+	}
+}
 func TestCloudAgentAdvertisedToolsMatchAuthorization(t *testing.T) {
 	for _, permission := range []string{"read_only", "request_approval", "auto"} {
 		for _, canvas := range []bool{false, true} {

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
 	"gorm.io/gorm"
@@ -124,20 +126,106 @@ func cloudAgentHandleDramaProduce(_ *repository.Repository, owner string, state 
 	})
 }
 
-func cloudAgentHandleDramaEdit(_ *repository.Repository, owner string, state *cloudAgentRuntime, call cloudAgentCall, services ...*Service) (any, error) {
-	if len(services) == 0 {
-		return nil, BadAuthRequest("作品服务不可用")
+type cloudAgentDramaEditInput struct {
+	Kind      string          `json:"kind"`
+	ID        string          `json:"id"`
+	EpisodeID string          `json:"episodeId"`
+	Index     *int            `json:"index"`
+	Patch     json.RawMessage `json:"patch"`
+	fields    DramaSavePreviewInput
+	episode   UpdateDramaEpisodeRequest
+}
+
+func parseCloudAgentDramaEdit(call cloudAgentCall) (cloudAgentDramaEditInput, error) {
+	var in cloudAgentDramaEditInput
+	if err := decodeCloudAgentJSONObject(call.Function.Arguments, &in); err != nil {
+		return in, cloudAgentJSONArgumentError(err)
 	}
-	s := services[0]
-	var input struct {
-		Kind      string          `json:"kind"`
-		ID        string          `json:"id"`
-		EpisodeID string          `json:"episodeId"`
-		Index     int             `json:"index"`
-		Patch     json.RawMessage `json:"patch"`
+	var dst any
+	switch in.Kind {
+	case "chapter":
+		in.fields.Chapter = &UpdateDramaChapterRequest{}
+		dst = in.fields.Chapter
+	case "episode":
+		dst = &in.episode
+	case "cast":
+		in.fields.Cast = &UpdateDramaCastRequest{}
+		dst = in.fields.Cast
+	case "shot":
+		in.fields.Shot = &UpdateDramaShotRequest{}
+		dst = in.fields.Shot
+	case "segment":
+		in.fields.Segment = &UpdateDramaSegmentRequest{}
+		dst = in.fields.Segment
+	default:
+		return in, BadAuthRequest("不支持的作品编辑对象")
 	}
-	if err := decodeCloudAgentJSONObject(call.Function.Arguments, &input); err != nil {
-		return nil, cloudAgentJSONArgumentError(err)
+	if err := decodeCloudAgentJSONObject(string(in.Patch), dst); err != nil {
+		return in, cloudAgentJSONArgumentError(err)
+	}
+	if in.Kind == "segment" {
+		if strings.TrimSpace(in.EpisodeID) == "" || in.Index == nil || *in.Index < 0 || in.fields.Segment.ExpectedSegmentID == "" {
+			return in, BadAuthRequest("请提供分集、段序号和原片段 ID")
+		}
+		if in.fields.Segment.CandidateJobID != "" {
+			return in, BadAuthRequest("文字编辑不触发重生成或替换版本")
+		}
+	} else if strings.TrimSpace(in.ID) == "" {
+		return in, BadAuthRequest("请提供作品编辑对象 ID")
+	}
+	if shot := in.fields.Shot; shot != nil {
+		if shot.ExpectedEpisodeRevision == nil || shot.ExpectedSegmentRevision == nil || shot.ExpectedSegmentID == "" {
+			return in, BadAuthRequest("请提供原分集和片段版本")
+		}
+	} else {
+		var version struct {
+			Revision *int64 `json:"expectedRevision"`
+		}
+		if err := json.Unmarshal(in.Patch, &version); err != nil || version.Revision == nil || *version.Revision < 0 {
+			return in, BadAuthRequest("请提供原对象版本")
+		}
+	}
+	return in, nil
+}
+
+// The approval card describes the frozen call only. Ownership, revision and
+// business rules are checked again by the domain command at execution.
+func cloudAgentPreviewDramaEdit(_ *repository.Repository, _, _ string, call cloudAgentCall) (cloudAgentApprovalPreview, error) {
+	in, err := parseCloudAgentDramaEdit(call)
+	if err != nil {
+		return cloudAgentApprovalPreview{}, err
+	}
+	var changes map[string]json.RawMessage
+	if err := json.Unmarshal(in.Patch, &changes); err != nil {
+		return cloudAgentApprovalPreview{}, cloudAgentJSONArgumentError(err)
+	}
+	target := in.ID
+	if in.Kind == "segment" {
+		target = fmt.Sprintf("%s / 第 %d 段", in.EpisodeID, *in.Index+1)
+	}
+	names := map[string]string{"cast": "资产", "episode": "分集", "chapter": "原文章节", "shot": "镜头", "segment": "剧情段"}
+	item := cloudAgentApprovalPreviewItem{Operation: "drama_edit", NodeID: target, NodeTitle: names[in.Kind], Summary: "修改" + names[in.Kind] + " " + truncateRunes(target, 96)}
+	for key := range changes {
+		switch key {
+		case "expectedRevision", "expectedEpisodeRevision", "expectedSegmentRevision", "expectedSegmentId":
+			continue
+		}
+		item.Fields = append(item.Fields, key)
+	}
+	if len(item.Fields) == 0 {
+		return cloudAgentApprovalPreview{}, BadAuthRequest("请提供要修改的字段")
+	}
+	sort.Strings(item.Fields)
+	for _, key := range item.Fields {
+		item.Details = append(item.Details, key+" → "+truncateRunes(string(changes[key]), 160))
+	}
+	return cloudAgentApprovalPreview{Kind: "canvas_mutation", Title: "确认修改短剧作品", Description: "保存到当前作品，制作页和画布同步显示。此次修改不会提交生成任务。", Items: []cloudAgentApprovalPreviewItem{item}}, nil
+}
+
+func cloudAgentHandleDramaEdit(s *Service, owner string, state *cloudAgentRuntime, call cloudAgentCall) (any, error) {
+	input, err := parseCloudAgentDramaEdit(call)
+	if err != nil {
+		return nil, err
 	}
 	ctx, projectID, err := s.dramaAgentCommandContext(owner, state)
 	if err != nil {
@@ -165,53 +253,35 @@ func cloudAgentHandleDramaEdit(_ *repository.Repository, owner string, state *cl
 	}
 	switch input.Kind {
 	case "cast":
-		var fields UpdateDramaCastRequest
-		if err := json.Unmarshal(input.Patch, &fields); err != nil {
-			return nil, err
-		}
+		fields := *input.fields.Cast
 		id, err := preview("cast.edit", DramaActionTarget{CastID: input.ID}, DramaSavePreviewInput{Cast: &fields})
 		if err != nil {
 			return nil, err
 		}
 		return s.UpdateStudioDramaCastCommand(ctx, session, owner, projectID, input.ID, DramaCastEditCommandRequest{UpdateDramaCastRequest: fields, CommandID: commandID, PreviewID: id})
 	case "shot":
-		var fields UpdateDramaShotRequest
-		if err := json.Unmarshal(input.Patch, &fields); err != nil {
-			return nil, err
-		}
+		fields := *input.fields.Shot
 		id, err := preview("shot.edit", DramaActionTarget{ShotID: input.ID}, DramaSavePreviewInput{Shot: &fields})
 		if err != nil {
 			return nil, err
 		}
 		return s.UpdateStudioDramaShotCommand(ctx, session, owner, projectID, input.ID, DramaShotEditCommandRequest{UpdateDramaShotRequest: fields, CommandID: commandID, PreviewID: id})
 	case "segment":
-		var fields UpdateDramaSegmentRequest
-		if err := json.Unmarshal(input.Patch, &fields); err != nil {
-			return nil, err
-		}
-		if fields.CandidateJobID != "" {
-			return nil, BadAuthRequest("文字编辑不触发重生成或替换版本")
-		}
-		id, err := preview("segment.edit", DramaActionTarget{EpisodeID: input.EpisodeID, Segments: []int{input.Index}}, DramaSavePreviewInput{Segment: &fields})
+		fields := *input.fields.Segment
+		id, err := preview("segment.edit", DramaActionTarget{EpisodeID: input.EpisodeID, Segments: []int{*input.Index}}, DramaSavePreviewInput{Segment: &fields})
 		if err != nil {
 			return nil, err
 		}
-		return s.UpdateStudioDramaSegmentCommand(ctx, session, owner, projectID, input.EpisodeID, input.Index, DramaSegmentEditCommandRequest{UpdateDramaSegmentRequest: fields, CommandID: commandID, PreviewID: id})
+		return s.UpdateStudioDramaSegmentCommand(ctx, session, owner, projectID, input.EpisodeID, *input.Index, DramaSegmentEditCommandRequest{UpdateDramaSegmentRequest: fields, CommandID: commandID, PreviewID: id})
 	case "chapter":
-		var fields UpdateDramaChapterRequest
-		if err := json.Unmarshal(input.Patch, &fields); err != nil {
-			return nil, err
-		}
+		fields := *input.fields.Chapter
 		id, err := preview("chapter.edit", DramaActionTarget{ChapterID: input.ID}, DramaSavePreviewInput{Chapter: &fields})
 		if err != nil {
 			return nil, err
 		}
 		return s.UpdateStudioDramaChapterCommand(ctx, session, owner, projectID, input.ID, DramaChapterEditCommandRequest{UpdateDramaChapterRequest: fields, CommandID: commandID, PreviewID: id})
 	case "episode":
-		var fields UpdateDramaEpisodeRequest
-		if err := json.Unmarshal(input.Patch, &fields); err != nil {
-			return nil, err
-		}
+		fields := input.episode
 		return s.UpdateStudioDramaEpisodeCommand(ctx, session, owner, projectID, input.ID, DramaEpisodeEditCommandRequest{UpdateDramaEpisodeRequest: fields, CommandID: commandID})
 	}
 	return nil, BadAuthRequest("不支持的作品编辑对象")
