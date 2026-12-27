@@ -205,7 +205,7 @@ func (s *Service) RetryFailedStudioDramaCommand(ctx context.Context, session pla
 				if cast.ImageStatus != model.DramaMediaQueued || cast.Locked {
 					continue
 				}
-				if err := enqueue(model.DramaJob{Kind: model.DramaJobCastImage, CastID: id, Priority: castImagePriority(cast.Position), Label: truncateRunes("重试参考图："+cast.Name, 200)}); err != nil {
+				if err := enqueue(model.DramaJob{Kind: model.DramaJobCastImage, CastID: id, PayloadJSON: encodeDramaRevision(cast.Revision), Priority: castImagePriority(cast.Position), Label: truncateRunes("重试参考图："+cast.Name, 200)}); err != nil {
 					return result, err
 				}
 			}

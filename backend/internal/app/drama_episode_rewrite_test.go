@@ -142,7 +142,7 @@ func TestDramaEpisodeRewriteUsesSelectedModelsAndSkills(t *testing.T) {
 						t.Fatal("prompt-only rewrite removed a segment or its video")
 					}
 				}
-				if current := after.Segments[0]; !current.Custom || current.VideoPrompt != manual || current.Generated == "" || current.PromptStatus != model.DramaPromptReview {
+				if current := after.Segments[0]; !current.Custom || current.VideoPrompt != manual || current.Generated == "" || current.PromptStatus != model.DramaMediaReady {
 					t.Fatalf("AI candidate displaced a handwritten prompt: %+v", current)
 				}
 				if err := service.UpdateDramaSegment(rewriteTestOwner, projectID, episodeID, 0, UpdateDramaSegmentRequest{VideoPromptOverride: &manual}); err != nil {
@@ -161,17 +161,18 @@ func TestDramaEpisodeRewriteUsesSelectedModelsAndSkills(t *testing.T) {
 			if !reflect.DeepEqual(sibling.Shots, fixture.sibling.Shots) || !reflect.DeepEqual(sibling.Segments, fixture.sibling.Segments) || sibling.Episode.Revision != fixture.sibling.Episode.Revision {
 				t.Fatal("episode rewrite affected a sibling episode")
 			}
-			if after.Episode.Stage != model.DramaEpisodeReview || !after.Episode.RewriteReviewRequired || after.Episode.Approved {
-				t.Fatalf("auto production did not stop at episode review: %+v", after.Episode)
+			if after.Episode.RewriteReviewRequired {
+				t.Fatal("successful rewrite must not require a second approval")
 			}
-			videoCalls := fixture.backend.byKind["video"]
-			if _, err := service.ApproveDramaEpisode(rewriteTestOwner, projectID, episodeID, ApproveDramaEpisodeRequest{}); err != nil {
-				t.Fatal(err)
+			for _, seg := range after.Segments {
+				if seg.PromptStatus != model.DramaMediaReady {
+					t.Fatalf("prompt not ready: %s", seg.PromptStatus)
+				}
 			}
-			runDramaTicks(t, service, projectID, 10)
-			if fixture.backend.byKind["video"] <= videoCalls {
-				t.Fatal("explicit episode approval did not resume video generation")
+			if after.Episode.Stage != model.DramaEpisodeReview {
+				t.Fatalf("inactive project advanced beyond text: %s", after.Episode.Stage)
 			}
+
 		})
 	}
 }
@@ -425,7 +426,7 @@ func TestDramaEpisodeRewriteCorrectsTimingBeforeReplacingBoard(t *testing.T) {
 	}
 	runDramaTicks(t, service, projectID, 12)
 	after := fixture.detail(t, episodeID)
-	if len(scriptTasks) != 3 || len(after.Shots) != 48 || after.Episode.Stage != model.DramaEpisodeReview || len(after.Segments) != promptCalls || promptCalls != 4 {
+	if len(scriptTasks) != 3 || len(after.Shots) != 48 || after.Episode.Stage != model.DramaEpisodeRender || len(after.Segments) != promptCalls || promptCalls != 4 {
 		t.Fatalf("manual retry should accept a new timed board and write its prompts: scripts=%d shots=%d stage=%s prompts=%d segments=%d", len(scriptTasks), len(after.Shots), after.Episode.Stage, promptCalls, len(after.Segments))
 	}
 	var rawMs int64
@@ -540,6 +541,27 @@ func TestDramaEpisodeRewriteDoesNotResubmitForSceneRounding(t *testing.T) {
 	}
 }
 
+// A persisted pre-asset-first extraction may still finish after an upgrade.
+// New storyboards no longer create these jobs.
+func seedLegacyRewriteExtract(t *testing.T, f episodeRewriteFixture) {
+	t.Helper()
+	e := f.episode.Episode
+	if ok, err := f.service.repo.UpdateDramaEpisodeIfRevision(e.ID, e.Revision, map[string]any{"stage": model.DramaEpisodePrompts, "rewrite_review_required": true}); err != nil || !ok {
+		t.Fatalf("seed pending rewrite: %v", err)
+	}
+	cast := dramaFixtureCast(t, f.service, f.project, "后山")
+	if ok, err := f.service.repo.UpdateDramaCastRevision(cast.ID, cast.Revision, map[string]any{"appearance": "", "description": "", "image_prompt": ""}); err != nil || !ok {
+		t.Fatalf("seed legacy dependency: %v", err)
+	}
+	payload, err := json.Marshal(dramaCastExtractPayload{CastIDs: []string{cast.ID}, EpisodeRevision: e.Revision, Rewrite: &dramaRewriteSteps{Script: f.script, Prompt: f.prompt}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.repo.CreateDramaJobs([]model.DramaJob{{ID: newID(), ProjectID: f.project, EpisodeID: e.ID, CastID: cast.ID, Kind: model.DramaJobCastExtract, Status: model.DramaJobQueued, PayloadJSON: string(payload)}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDramaEpisodeRewriteReadyLateAssetsContinueOnce(t *testing.T) {
 	for _, scenario := range []string{"ready", "manual revision", "newer episode", "canceled job", "read error"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -548,13 +570,7 @@ func TestDramaEpisodeRewriteReadyLateAssetsContinueOnce(t *testing.T) {
 			if err := s.repo.UpdateDramaProduction(projectID, map[string]any{"status": model.DramaStatusWaiting}); err != nil {
 				t.Fatal(err)
 			}
-			if err := fixture.backend.db.Model(&model.DramaCast{}).Where("project_id = ? AND name = ?", projectID, "后山").Update("name", "旧山道").Error; err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.RewriteDramaEpisode(rewriteTestOwner, projectID, episode.ID, RewriteDramaEpisodeRequest{Scope: "storyboard_and_prompts", Revision: &episode.Revision, Script: fixture.script, Prompt: fixture.prompt}); err != nil {
-				t.Fatal(err)
-			}
-			runDramaTicks(t, s, projectID, 1)
+			seedLegacyRewriteExtract(t, fixture)
 			project, err := s.repo.ProjectForUser(rewriteTestOwner, projectID)
 			if err != nil {
 				t.Fatal(err)
@@ -585,7 +601,15 @@ func TestDramaEpisodeRewriteReadyLateAssetsContinueOnce(t *testing.T) {
 				if scenario == "manual revision" {
 					err = s.repo.UpdateDramaCastFields(id, map[string]any{"appearance": "人工补全的外观"})
 				} else {
-					err = fixture.backend.db.Model(&model.DramaCast{}).Where("id = ?", id).Update("appearance", "已就绪外观夹具").Error
+					cast, e := s.repo.DramaCast(projectID, id)
+					if e != nil {
+						t.Fatal(e)
+					}
+					var applied bool
+					applied, err = s.repo.UpdateDramaCastRevision(id, cast.Revision, map[string]any{"appearance": "已就绪外观夹具"})
+					if !applied {
+						t.Fatalf("legacy fixture changed: %v", err)
+					}
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -680,13 +704,8 @@ func TestDramaEpisodeRewriteLateAssetsRespectNewerEpisodeEdit(t *testing.T) {
 	if err := s.repo.UpdateDramaProduction(projectID, map[string]any{"status": model.DramaStatusWaiting}); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.backend.db.Model(&model.DramaCast{}).Where("project_id = ? AND name = ?", projectID, "后山").Update("name", "旧山道").Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.RewriteDramaEpisode(rewriteTestOwner, projectID, episode.ID, RewriteDramaEpisodeRequest{Scope: "storyboard_and_prompts", Revision: &episode.Revision, Script: fixture.script, Prompt: fixture.prompt}); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, s, projectID, 2)
+	seedLegacyRewriteExtract(t, fixture)
+	runDramaTicks(t, s, projectID, 1)
 	extract, err := s.repo.LatestDramaJob(projectID, model.DramaJobCastExtract, episode.ID)
 	if err != nil || extract.Status != model.DramaJobRunning || !extract.RunWhilePaused {
 		t.Fatalf("expected in-flight scoped extraction: %+v %v", extract, err)
@@ -726,7 +745,7 @@ func TestDramaEpisodeRewriteOnInactiveProductionOnlySchedulesRequestedText(t *te
 				{ID: newID(), ProjectID: projectID, EpisodeID: original.ID, ShotID: first.ID, Kind: model.DramaJobSegmentPrompt, Status: model.DramaJobQueued},
 				{ID: newID(), ProjectID: projectID, EpisodeID: original.ID, ShotID: first.ID, Kind: model.DramaJobSegmentVideo, Status: model.DramaJobQueued},
 			}
-			if err := service.repo.CreateDramaJobs(append(ordinary, superseded...)); err != nil {
+			if err := fixture.backend.db.Create(&[]model.DramaJob{ordinary[0], ordinary[1], superseded[0], superseded[1]}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := service.repo.UpdateDramaSegmentFields(first.ID, map[string]any{"prompt_status": model.DramaMediaQueued, "video_status": model.DramaMediaQueued}); err != nil {
@@ -752,8 +771,9 @@ func TestDramaEpisodeRewriteOnInactiveProductionOnlySchedulesRequestedText(t *te
 			req := RewriteDramaEpisodeRequest{Scope: scenario.scope, Revision: &original.Revision, Prompt: fixture.prompt}
 			if scenario.scope == "storyboard_and_prompts" {
 				req.Script = fixture.script
-				if err := fixture.backend.db.Model(&model.DramaCast{}).Where("project_id = ? AND name = ?", projectID, "后山").Update("name", "旧山道").Error; err != nil {
-					t.Fatal(err)
+				cast := dramaFixtureCast(t, service, projectID, "后山")
+				if ok, err := service.repo.UpdateDramaCastRevision(cast.ID, cast.Revision, map[string]any{"name": "旧山道"}); err != nil || !ok {
+					t.Fatalf("rename location: %v", err)
 				}
 			}
 			start := len(fixture.backend.requests)
@@ -785,7 +805,7 @@ func TestDramaEpisodeRewriteOnInactiveProductionOnlySchedulesRequestedText(t *te
 				}
 			}
 			after := fixture.detail(t, original.ID)
-			if after.Episode.Stage != model.DramaEpisodeReview || !after.Episode.RewriteReviewRequired || len(after.Segments) < 2 {
+			if after.Episode.Stage != model.DramaEpisodeReview || after.Episode.RewriteReviewRequired || len(after.Segments) < 2 {
 				jobs, _ := service.repo.DramaJobsByStatus(projectID, model.DramaJobQueued, model.DramaJobRunning, model.DramaJobFailed)
 				t.Logf("remaining jobs: %+v; segments: %+v", jobs, after.Segments)
 				t.Fatalf("single-episode text rewrite did not reach review: %s, %d segments", after.Episode.Stage, len(after.Segments))
@@ -798,11 +818,9 @@ func TestDramaEpisodeRewriteOnInactiveProductionOnlySchedulesRequestedText(t *te
 			expected := map[string]int{fixture.prompt.Model.ModelKey: len(after.Segments)}
 			if req.Script != nil {
 				expected[fixture.script.Model.ModelKey] = 1
-				assets, err := service.repo.LatestDramaJob(projectID, model.DramaJobCastExtract, original.ID)
-				if err != nil || assets.Status != model.DramaJobSucceeded || !assets.RunWhilePaused {
-					t.Fatalf("new location text must finish within this episode's rewrite: %+v, %v", assets, err)
+				if extractJob(t, &dramaRun{s: service, project: &model.Project{ID: projectID}}, original.ID) != nil {
+					t.Fatal("a rewritten location must not create another mandatory asset")
 				}
-				expected[fakeDramaModels.textFor(DramaStepBible).ModelKey]++
 			}
 			actual := map[string]int{}
 			for _, task := range fixture.backend.requests[start:] {
@@ -813,10 +831,6 @@ func TestDramaEpisodeRewriteOnInactiveProductionOnlySchedulesRequestedText(t *te
 			}
 			if !reflect.DeepEqual(actual, expected) {
 				t.Fatalf("submitted %v, expected %v", actual, expected)
-			}
-			approved, err := service.ApproveDramaEpisode(rewriteTestOwner, projectID, original.ID, ApproveDramaEpisodeRequest{})
-			if err != nil || !approved.Episode.Approved || approved.Episode.RewriteReviewRequired {
-				t.Fatalf("could not approve the rewrite independently: %v", err)
 			}
 			row, err := service.repo.DramaProduction(projectID)
 			if err != nil || row.Status != scenario.status {

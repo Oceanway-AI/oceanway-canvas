@@ -37,9 +37,10 @@ func TestDramaOversizedWriterDraftKeepsItsEnding(t *testing.T) {
 			t.Fatalf("model limit %d: budget %d, want %d, err %v", modelLimit, limit, want, err)
 		}
 	}
-	svc, _ := newDramaTestService(t)
+	svc, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, svc, DramaReviewAuto, DramaMediaManual).Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	episodes, err := svc.repo.DramaEpisodes(project)
 	if err != nil || len(episodes) == 0 {
 		t.Fatalf("episodes: %v, %v", episodes, err)
@@ -74,6 +75,9 @@ func TestDramaRecognizedStoryboardErrorStopsTranscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	runDramaTicks(t, svc, summary.Project.ID, 12)
+	seedReadyDramaAssetImages(t, svc, fake, summary.Project.ID)
+	releaseDramaStep(t, svc, summary.Project.ID, []string{summary.Episodes[0].ID}, dramaReleaseOptions{StoryboardsOnly: true})
+	runDramaTicks(t, svc, summary.Project.ID, 4)
 	detail, err := svc.DramaEpisodeDetail("usr-drama", summary.Project.ID, summary.Episodes[0].ID)
 	if err != nil || len(detail.Shots) != 0 || !strings.Contains(detail.Episode.Error, "第 2 行") || fake.byKind["script"] != 0 {
 		t.Fatalf("invalid board must stop at the source row: shots=%d error=%q tasks=%v err=%v", len(detail.Shots), detail.Episode.Error, fake.byKind, err)
@@ -85,6 +89,7 @@ func TestDramaRecognizedStoryboardErrorStopsTranscription(t *testing.T) {
 	if _, err := svc.RescriptDramaEpisode("usr-drama", summary.Project.ID, detail.Episode.ID); err != nil {
 		t.Fatal(err)
 	}
+	releaseDramaStep(t, svc, summary.Project.ID, []string{detail.Episode.ID}, dramaReleaseOptions{StoryboardsOnly: true})
 	runDramaTicks(t, svc, summary.Project.ID, 8)
 	detail, err = svc.DramaEpisodeDetail("usr-drama", summary.Project.ID, detail.Episode.ID)
 	if err != nil || len(detail.Shots) != 2 || detail.Shots[1].Speaker != "旁白" || detail.DialogueCheck == nil || detail.DialogueCheck.SourceLines != 2 || detail.DialogueCheck.MissingCount != 0 || fake.byKind["script"] != 0 {
@@ -249,6 +254,7 @@ func TestDramaShotScriptEditAndPromptRewrite(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, svc, DramaReviewEvery, DramaMediaManual).Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	summary, _ := svc.DramaSummary("usr-drama", project)
 	episode := summary.Episodes[0].ID
 	detail, err := svc.DramaEpisodeDetail("usr-drama", project, episode)
@@ -294,13 +300,9 @@ func TestDramaRequestPreviewEqualsSubmission(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, svc, DramaReviewAuto, DramaMediaManual).Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	summary, _ := svc.DramaSummary("usr-drama", project)
 	episode := summary.Episodes[0].ID
-	// Generate only reference images first, then inspect the same inputs that video submission will use.
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "assets"}); err != nil {
-		t.Fatal(err)
-	}
-	runDramaTicks(t, svc, project, 5)
 	detail, err := svc.DramaEpisodeDetail("usr-drama", project, episode)
 	if err != nil {
 		t.Fatal(err)
@@ -319,9 +321,7 @@ func TestDramaRequestPreviewEqualsSubmission(t *testing.T) {
 	if !strings.Contains(preview.Request.Header, "参考图3：退婚书") {
 		t.Fatalf("prop reference must be named in the request header: %q", preview.Request.Header)
 	}
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{episode}}); err != nil {
-		t.Fatal(err)
-	}
+	releaseDramaStep(t, svc, project, []string{episode}, dramaReleaseOptions{})
 	runDramaTicks(t, svc, project, 12)
 	var actual *CreateTaskRequest
 	for i := range fake.requests {
@@ -340,9 +340,10 @@ func TestDramaRequestPreviewEqualsSubmission(t *testing.T) {
 }
 
 func TestDramaLatePromptDoesNotOverwriteEditedShot(t *testing.T) {
-	svc, _ := newDramaTestService(t)
+	svc, fake := newDramaTestService(t)
 	project := createTestDramaWithMedia(t, svc, DramaReviewAuto, DramaMediaManual).Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	summary, _ := svc.DramaSummary("usr-drama", project)
 	episode := summary.Episodes[0].ID
 	rows, _ := svc.repo.DramaSegments(episode)

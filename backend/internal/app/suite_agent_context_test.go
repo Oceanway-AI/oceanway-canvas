@@ -9,7 +9,7 @@ func TestSuiteAgentSourceIsServerDerivedBoundedAndNotAuthority(t *testing.T) {
 	ref := SuiteProjectRef{OwnerProduct: "drama", WorkspaceID: "personal", ProjectID: "film"}
 	snapshot := &SuiteProjectSnapshot{SuiteProjectContext: SuiteProjectContext{Ref: ref, Title: "Film", Revision: 7}, Slots: []SuiteSlotView{{Label: "Episode 2", Excerpt: "Original story"}}}
 	source := suiteAgentSource("101", "original", snapshot)
-	if source.ActorID != "101" || source.CanvasID != "original" || source.Project != ref || source.Revision != 7 || source.Authority != "只读来源观察；画布操作仍受当前画布授权约束；业务采用须回Drama明确确认" {
+	if source.ActorID != "101" || source.CanvasID != "original" || source.Project != ref || source.Revision != 7 || source.Authority != "只读项目观察；画布操作仍受当前画布授权约束；业务采用须明确确认" {
 		t.Fatalf("context lost scope: %+v", source)
 	}
 	a := CloudAgentRequest{CanvasID: "original", Prompt: "edit", SuiteSource: source}

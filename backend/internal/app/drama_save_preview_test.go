@@ -51,7 +51,7 @@ func TestStudioDramaSavePreviewUsesOriginalPreparationAndNoActiveBudget(t *testi
 				}
 			case "cast.edit":
 				cast := model.DramaCast{ID: "save-cast", ProjectID: f.project, Kind: "character", Name: "甲", Appearance: "灰衣", Revision: 1}
-				if err := f.db.Create(&cast).Error; err != nil {
+				if err := f.s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 					t.Fatal(err)
 				}
 				if err := f.db.Model(&model.DramaShot{}).Where("id = ?", "candidate-shot").UpdateColumn("cast_ids_json", `["save-cast"]`).Error; err != nil {

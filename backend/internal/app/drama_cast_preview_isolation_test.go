@@ -16,7 +16,7 @@ func TestStudioDramaCastPreviewIgnoresUnrelatedAssetProgress(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, db, session, provider, req := newDramaPreviewFixture(t)
 			other := model.DramaCast{ID: "unrelated-progress", ProjectID: "preview-project", Kind: "prop", Name: "tool", Appearance: "metal", Revision: 1, ImageStatus: model.DramaMediaRunning}
-			if err := db.Create(&other).Error; err != nil {
+			if err := s.repo.CreateDramaCasts([]model.DramaCast{other}); err != nil {
 				t.Fatal(err)
 			}
 			preview, err := s.PreviewStudioDramaAction(t.Context(), session, "1", "preview-project", req)

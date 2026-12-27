@@ -83,10 +83,31 @@ func TestDramaPageAgentAndCanvasEditShareObjects(t *testing.T) {
 	}
 	edit := cloudAgentCall{ID: "edit-title"}
 	edit.Function.Arguments = fmt.Sprintf(`{"kind":"episode","id":%q,"patch":{"title":"从画布继续","expectedRevision":2}}`, f.episode)
-	if _, err := cloudAgentHandleDramaEdit(s.repo, "1", state, edit, s); err != nil {
+	edit.Function.Name = "drama_edit"
+	binding, ok := cloudAgentRegistry().Lookup(edit.Function.Name)
+	if !ok || binding.Handler.ServiceWrite == nil || binding.Handler.Preview == nil {
+		t.Fatal("missing drama edit binding")
+	}
+	if _, err := cloudAgentReadTool(s.repo, "1", state, edit, s); err == nil {
+		t.Fatal("read dispatch accepted a write")
+	}
+	card, err := binding.Handler.Preview(s.repo, "1", "", edit)
+	if err != nil || len(card.Items) != 1 || card.Items[0].NodeID != f.episode || len(card.Items[0].Fields) != 1 || card.Items[0].Fields[0] != "title" {
+		t.Fatalf("approval preview: %+v %v", card, err)
+	}
+	original, err := s.repo.DramaEpisode(f.project, f.episode)
+	if err != nil || original.Revision != 2 {
+		t.Fatal("preview mutated the episode")
+	}
+	malformed := edit
+	malformed.Function.Arguments = `{"kind":"segment","episodeId":"episode","patch":{"videoPromptOverride":"edit"}}`
+	if _, err := binding.Handler.Preview(s.repo, "1", "", malformed); err == nil {
+		t.Fatal("accepted missing target and version")
+	}
+	if _, err := binding.Handler.ServiceWrite(s, "1", state, edit); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cloudAgentHandleDramaEdit(s.repo, "1", state, edit, s); err != nil {
+	if _, err := binding.Handler.ServiceWrite(s, "1", state, edit); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
 	episode, _ := s.repo.DramaEpisode(f.project, f.episode)
@@ -101,7 +122,7 @@ func TestDramaPageAgentAndCanvasEditShareObjects(t *testing.T) {
 	}
 	edit.ID = "reorder"
 	edit.Function.Arguments = fmt.Sprintf(`{"kind":"episode","id":%q,"patch":{"expectedRevision":3,"shotOrder":{"segmentId":%q,"expectedSegmentRevision":3,"ids":["second-shot","candidate-shot"]}}}`, f.episode, f.segment.ID)
-	if _, err := cloudAgentHandleDramaEdit(s.repo, "1", state, edit, s); err != nil {
+	if _, err := binding.Handler.ServiceWrite(s, "1", state, edit); err != nil {
 		t.Fatal(err)
 	}
 	shots, _ := s.repo.DramaShots(f.episode)
@@ -113,7 +134,7 @@ func TestDramaPageAgentAndCanvasEditShareObjects(t *testing.T) {
 		t.Fatal("reorder deleted old media")
 	}
 	edit.ID = "stale-order"
-	if _, err := cloudAgentHandleDramaEdit(s.repo, "1", state, edit, s); err == nil {
+	if _, err := binding.Handler.ServiceWrite(s, "1", state, edit); err == nil {
 		t.Fatal("stale edit accepted")
 	}
 	changed := *page
@@ -124,6 +145,9 @@ func TestDramaPageAgentAndCanvasEditShareObjects(t *testing.T) {
 	}
 	state.Request.PageContext = page
 	state.Request.PermissionMode = "read_only"
+	if _, err := binding.Handler.ServiceWrite(s, "1", state, edit); err == nil {
+		t.Fatal("read-only domain write accepted")
+	}
 	if _, _, err := s.dramaAgentCommandContext("1", state); err == nil {
 		t.Fatal("read-only writes accepted")
 	}

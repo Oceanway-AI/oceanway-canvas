@@ -33,6 +33,17 @@ func createDramaMaterial(t *testing.T, svc *Service, project, kind, name string)
 	return cast
 }
 
+// Seed the same versioned media and definitions that a film command reads.
+// Saving DramaCast directly only writes usage fields since schema 114.
+func saveMaterialFixture(svc *Service, cast model.DramaCast) error {
+	return svc.repo.UpdateDramaCastFields(cast.ID, map[string]any{
+		"image_resource_id": cast.ImageResourceID, "image_status": cast.ImageStatus,
+		"image_prompt": cast.ImagePrompt, "category": cast.Category,
+		"image_style_id": cast.ImageStyleID, "image_style_name": cast.ImageStyleName, "image_style_prompt": cast.ImageStylePrompt,
+		"voice_instructions": cast.VoiceInstructions, "voice_sample_resource_id": cast.VoiceSampleResourceID, "voice_profile_id": cast.VoiceProfileID,
+	})
+}
+
 func TestDramaManualCastDraftValidation(t *testing.T) {
 	svc, fake := newDramaTestService(t)
 	project := newDramaMaterialProject(t, svc, "手动设定")
@@ -85,10 +96,10 @@ func TestDramaCastCategoryChangesWithoutInvalidatingGeneratedMedia(t *testing.T)
 		t.Fatal(err)
 	}
 	category := "契约兽"
-	if _, err := svc.UpdateDramaCast("usr-drama", project, look["look"].(model.DramaCast).ID, UpdateDramaCastRequest{Category: &category}); err == nil {
+	if _, err := svc.UpdateDramaCast("usr-drama", project, look["look"].(*model.DramaCast).ID, UpdateDramaCastRequest{Category: &category}); err == nil {
 		t.Fatal("look accepted an independent category")
 	}
-	if err := fake.db.Model(&model.DramaCast{}).Where("id = ?", base.ID).Updates(map[string]any{"image_status": model.DramaMediaReady, "image_resource_id": "retained-image", "locked": true}).Error; err != nil {
+	if err := svc.repo.UpdateDramaCastFields(base.ID, map[string]any{"image_status": model.DramaMediaReady, "image_resource_id": "retained-image", "locked": true}); err != nil {
 		t.Fatal(err)
 	}
 	current, err := svc.repo.DramaCast(project, base.ID)
@@ -124,7 +135,7 @@ func TestDramaCastImagePromptPreviewAndStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	look := lookResult["look"].(model.DramaCast)
+	look := *lookResult["look"].(*model.DramaCast)
 	row, _ := svc.repo.DramaProduction(project)
 	row.BibleJSON = `{"visualRules":"仙气环绕，古装长袍"}`
 	if err := fake.db.Save(row).Error; err != nil {
@@ -199,7 +210,7 @@ func TestDramaCastImagePromptSubmissionUsesPreview(t *testing.T) {
 	projectID := newDramaMaterialProject(t, svc, "真实提示词提交")
 	base := createDramaMaterial(t, svc, projectID, "character", "林逸")
 	base.ImageResourceID, base.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&base).Error; err != nil {
+	if err := saveMaterialFixture(svc, base); err != nil {
 		t.Fatal(err)
 	}
 	style := "现代都市写实"
@@ -207,13 +218,13 @@ func TestDramaCastImagePromptSubmissionUsesPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	look := result["look"].(model.DramaCast)
+	look := *result["look"].(*model.DramaCast)
 	preview, err := svc.PreviewDramaCastImagePrompt("usr-drama", projectID, look.ID, DramaCastImagePromptRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	look.ImageStatus = model.DramaMediaQueued
-	if err := fake.db.Save(&look).Error; err != nil {
+	if err := saveMaterialFixture(svc, look); err != nil {
 		t.Fatal(err)
 	}
 	project, row, err := svc.dramaForUser("usr-drama", projectID)
@@ -237,7 +248,7 @@ func TestDramaCastImagePromptSubmissionUsesPreview(t *testing.T) {
 	}
 	custom := "定制灯光，蓝色衬衫"
 	base.ImagePrompt, base.ImageStatus, base.ImageStylePrompt = custom, model.DramaMediaQueued, style
-	if err := fake.db.Save(&base).Error; err != nil {
+	if err := saveMaterialFixture(svc, base); err != nil {
 		t.Fatal(err)
 	}
 	if _, skip, err := run.submitCastImage(&model.DramaJob{ID: newID(), ProjectID: projectID, Kind: model.DramaJobCastImage, CastID: base.ID}); err != nil || skip {
@@ -258,7 +269,7 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 	base.Category = "主角"
 	base.VoiceSampleResourceID = fake.resource("usr-drama", "audio", "audio/wav")
 	base.VoiceInstructions = "低沉平静"
-	if err := fake.db.Save(&base).Error; err != nil {
+	if err := saveMaterialFixture(svc, base); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SetDramaCastVoice("usr-drama", source, base.ID, SetDramaCastVoiceRequest{SampleResourceID: base.VoiceSampleResourceID}, false); err != nil {
@@ -268,14 +279,14 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	look := lookResult["look"].(model.DramaCast)
+	look := *lookResult["look"].(*model.DramaCast)
 	look.ImageResourceID, look.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&look).Error; err != nil {
+	if err := saveMaterialFixture(svc, look); err != nil {
 		t.Fatal(err)
 	}
 	prop := createDramaMaterial(t, svc, source, "prop", "怀表")
 	prop.ImageStatus = model.DramaMediaRunning
-	if err := fake.db.Save(&prop).Error; err != nil {
+	if err := saveMaterialFixture(svc, prop); err != nil {
 		t.Fatal(err)
 	}
 	req := ImportDramaCastRequest{SourceProjectID: source, CastIDs: []string{base.ID, prop.ID}}
@@ -357,12 +368,12 @@ func TestDramaCastImportReplacementAndAtomicConflicts(t *testing.T) {
 	source, target := newDramaMaterialProject(t, svc, "来源"), newDramaMaterialProject(t, svc, "目标")
 	src := createDramaMaterial(t, svc, source, "scene", "办公室")
 	src.ImageResourceID, src.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := saveMaterialFixture(svc, src); err != nil {
 		t.Fatal(err)
 	}
 	dst := createDramaMaterial(t, svc, target, "scene", "办公室")
 	dst.ImageResourceID, dst.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&dst).Error; err != nil {
+	if err := saveMaterialFixture(svc, dst); err != nil {
 		t.Fatal(err)
 	}
 	req := ImportDramaCastRequest{SourceProjectID: source, CastIDs: []string{src.ID}, MatchByName: true}
@@ -400,7 +411,7 @@ func TestDramaCastImportReplacementAndAtomicConflicts(t *testing.T) {
 	}
 	bad := createDramaMaterial(t, svc, source, "prop", "坏道具")
 	bad.ImageResourceID, bad.ImageStatus = fake.resource("someone", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&bad).Error; err != nil {
+	if err := saveMaterialFixture(svc, bad); err != nil {
 		t.Fatal(err)
 	}
 	fresh := createDramaMaterial(t, svc, source, "prop", "新道具")
@@ -439,7 +450,7 @@ func TestDramaCastImportBibleMergePreservesManualDrafts(t *testing.T) {
 	source, target := newDramaMaterialProject(t, svc, "旧季"), newDramaMaterialProject(t, svc, "新季")
 	base := createDramaMaterial(t, svc, source, "character", "林逸")
 	base.ImageResourceID, base.ImageStatus = fake.resource("usr-drama", "image", "image/png"), model.DramaMediaReady
-	if err := fake.db.Save(&base).Error; err != nil {
+	if err := saveMaterialFixture(svc, base); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.AddDramaCastLook("usr-drama", source, base.ID, DramaCastLookRequest{LookName: "夜行", Appearance: "保留旧季外套"}); err != nil {
@@ -546,21 +557,21 @@ func TestDramaCastImportAmbiguousNamesAndVoiceValidation(t *testing.T) {
 	}
 	req.MatchByName = false
 	src.VoiceSampleResourceID = fake.resource("someone", "audio", "audio/wav")
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := saveMaterialFixture(svc, src); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {
 		t.Fatal("foreign voice accepted")
 	}
 	src.VoiceSampleResourceID = fake.resource("usr-drama", "image", "image/png")
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := saveMaterialFixture(svc, src); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {
 		t.Fatal("non-audio sample accepted")
 	}
 	src.VoiceSampleResourceID, src.VoiceProfileID = "", "missing-voice"
-	if err := fake.db.Save(&src).Error; err != nil {
+	if err := saveMaterialFixture(svc, src); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ImportDramaCast("usr-drama", target, req); err == nil {

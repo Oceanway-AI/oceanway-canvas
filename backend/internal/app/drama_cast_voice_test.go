@@ -24,6 +24,7 @@ func TestDramaCastVoiceTravelsWithSpeakingSegments(t *testing.T) {
 	}
 	project := summary.Project.ID
 	runDramaTicks(t, svc, project, 20)
+	prepareManualStoryboard(t, svc, fake, project)
 	casts, err := svc.repo.DramaCasts(project)
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,16 @@ func TestDramaCastVoiceTravelsWithSpeakingSegments(t *testing.T) {
 		t.Fatalf("voice not stored: %+v", cast)
 	}
 
+	// Simulate losing the images after storyboard generation. A voice alone cannot be sent.
+	casts, err = svc.repo.DramaCasts(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cast := range casts {
+		if ok, err := svc.repo.UpdateDramaCastRevision(cast.ID, cast.Revision, map[string]any{"image_resource_id": "", "image_status": model.DramaMediaDraft}); err != nil || !ok {
+			t.Fatalf("clear fixture image: %v", err)
+		}
+	}
 	detail, err := svc.DramaEpisodeDetail("usr-drama", project, summary.Episodes[0].ID)
 	if err != nil {
 		t.Fatal(err)
@@ -76,9 +87,8 @@ func TestDramaCastVoiceTravelsWithSpeakingSegments(t *testing.T) {
 		t.Fatalf("segments without dialogue carry no voice: %+v", detail.Segments[1].Request.AudioReferences)
 	}
 
-	if _, err := svc.ReleaseDramaMedia("usr-drama", project, ReleaseDramaMediaRequest{Target: "all"}); err != nil {
-		t.Fatal(err)
-	}
+	seedReadyDramaAssetImages(t, svc, fake, project)
+	releaseDramaStep(t, svc, project, []string{summary.Episodes[0].ID}, dramaReleaseOptions{})
 	runDramaTicks(t, svc, project, 24)
 	detail, err = svc.DramaEpisodeDetail("usr-drama", project, summary.Episodes[0].ID)
 	if err != nil {

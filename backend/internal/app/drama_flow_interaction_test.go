@@ -90,7 +90,7 @@ func TestDramaFlowInteraction(t *testing.T) {
 			{ID: "locked", ProjectID: "preview-project", Kind: "prop", Name: "手机", Description: "黑色手机", Locked: true},
 			{ID: "empty", ProjectID: "preview-project", Kind: "prop", Name: "雨伞"},
 		} {
-			if err := db.Create(&cast).Error; err != nil {
+			if err := s.repo.CreateDramaCasts([]model.DramaCast{cast}); err != nil {
 				t.Fatal(err)
 			}
 		}

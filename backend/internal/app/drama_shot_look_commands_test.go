@@ -49,7 +49,7 @@ func TestStudioDramaLookDeleteReplaysAndRestoresParentReference(t *testing.T) {
 	f := newPromptCandidateFixture(t, model.DramaStatusCompleted)
 	parent := model.DramaCast{ID: "parent", ProjectID: f.project, Kind: "character", Name: "甲", Revision: 2, ImageResourceID: "parent-image", Locked: true}
 	look := model.DramaCast{ID: "look", ProjectID: f.project, Kind: "character", ParentID: parent.ID, Name: parent.Name, LookName: "外套", Revision: 3, ImageResourceID: "look-image"}
-	if err := f.db.Create(&[]model.DramaCast{parent, look}).Error; err != nil {
+	if err := f.s.repo.CreateDramaCasts([]model.DramaCast{parent, look}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.Model(&model.DramaShot{}).Where("id = ?", "candidate-shot").UpdateColumn("look_cast_ids_json", `["look"]`).Error; err != nil {

@@ -62,7 +62,7 @@ func TestStudioDramaRetrySelectedFailurePreservesOtherScopeAndReplays(t *testing
 			if err := db.Create(&model.DramaJob{ID: "unrelated-queue", ProjectID: "preview-project", Kind: model.DramaJobBible, Status: model.DramaJobQueued}).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").Updates(map[string]any{"image_status": model.DramaMediaFailed, "image_resource_id": "old-image"}).Error; err != nil {
+			if err := s.repo.UpdateDramaCastFields("preview-cast", map[string]any{"image_status": model.DramaMediaFailed, "image_resource_id": "old-image"}); err != nil {
 				t.Fatal(err)
 			}
 			if err := db.Model(&model.DramaSegment{}).Where("id = ?", "preview-segment-0").Updates(map[string]any{"video_status": model.DramaMediaFailed, "video_resource_id": "old-video"}).Error; err != nil {
@@ -91,6 +91,9 @@ func TestStudioDramaRetrySelectedFailurePreservesOtherScopeAndReplays(t *testing
 				t.Fatal("retry job lost exact preview binding")
 			}
 			cast, _ := s.repo.DramaCast("preview-project", "preview-cast")
+			if job.Kind == model.DramaJobCastImage && payload.Revision != cast.Revision {
+				t.Fatalf("quoted image revision %d != %d", payload.Revision, cast.Revision)
+			}
 			segment, _ := s.repo.DramaSegment("preview-project", "preview-segment-0")
 			if cast.ImageResourceID != "old-image" || segment.VideoResourceID != "old-video" || scope == "images" && segment.VideoStatus != model.DramaMediaFailed || scope == "videos" && cast.ImageStatus != model.DramaMediaFailed {
 				t.Fatal("retry lost old result or changed other scope")

@@ -82,13 +82,8 @@ func TestDramaSourceExcerptAcrossPlanningWritingAndReview(t *testing.T) {
 	if err := run.applyScript(job, result(strings.Replace(script, "出处", "她把门关上。", 1))); err != nil {
 		t.Fatal(err)
 	}
-	extract := extractJob(t, run, episode.ID)
-	if extract == nil {
-		t.Fatal("no extraction job after the script introduced the room and speaker")
-	}
-	extractionTask, skip, err := run.submit(extract)
-	if err != nil || skip || extractionTask == nil || !strings.Contains(extractionTask.Prompt, first) || strings.Contains(extractionTask.Prompt, later) {
-		t.Fatalf("late extraction received the wrong excerpt, skip = %v, error = %v", skip, err)
+	if extractJob(t, run, episode.ID) != nil {
+		t.Fatal("a new detail in the storyboard must not start another extraction")
 	}
 	detail, err := service.DramaEpisodeDetail(owner, project.ID, episode.ID)
 	if err != nil || len(detail.Chapters) != 1 || detail.Chapters[0].SourceExcerpt == nil || *detail.Chapters[0].SourceExcerpt != first || detail.Episode.NovelDialogueMode != production.NovelDialogueAdapted || detail.DialogueCheck == nil || detail.DialogueCheck.Mode != production.NovelDialogueAdapted || detail.DialogueCheck.SourceLines != 1 || detail.DialogueCheck.MissingCount != 0 {

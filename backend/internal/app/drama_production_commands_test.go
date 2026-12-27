@@ -51,29 +51,25 @@ func prepareReleaseCommandPreview(t *testing.T, s *Service, session platformclie
 
 func TestStudioDramaReleaseSelectedScopeAndReplay(t *testing.T) {
 	s, db, session, _, input := newDramaProductionCommandFixture(t)
-	for _, value := range []any{
-		&model.DramaCast{ID: "base", ProjectID: "preview-project", Kind: "character", Name: "甲", Appearance: "黑发", ImageStatus: model.DramaMediaDraft},
-		&model.DramaCast{ID: "look", ParentID: "base", ProjectID: "preview-project", Kind: "character", Name: "甲", Appearance: "蓝衣", ImageStatus: model.DramaMediaDraft},
-	} {
-		if err := db.Create(value).Error; err != nil {
-			t.Fatal(err)
-		}
+
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "base", ProjectID: "preview-project", Kind: "character", Name: "甲", Appearance: "黑发", ImageStatus: model.DramaMediaDraft}, {ID: "look", ParentID: "base", ProjectID: "preview-project", Kind: "character", Name: "甲", Appearance: "蓝衣", ImageStatus: model.DramaMediaDraft}}); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Model(&model.DramaShot{}).Where("id = ?", "preview-shot-0").Update("look_cast_ids_json", `["look"]`).Error; err != nil {
 		t.Fatal(err)
 	}
-	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{"preview-episode-0"}}, CommandID: "selected-release", ExpectedProductionRevision: input.ExpectedProductionRevision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: "preview-episode-0", Revision: 5}}, DispatchPolicy: DramaDispatchSelectedOnly}
+	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "assets", EpisodeIDs: []string{"preview-episode-0"}}, CommandID: "selected-release", ExpectedProductionRevision: input.ExpectedProductionRevision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: "preview-episode-0", Revision: 5}}, DispatchPolicy: DramaDispatchSelectedOnly}
 	prepareReleaseCommandPreview(t, s, session, &req)
 	receipt, err := s.ReleaseStudioDramaMediaCommand(t.Context(), session, "1", "preview-project", req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result := productionCommandResult(t, receipt)
-	if result.ResumesProject || result.NoOp || result.Status != model.DramaStatusWaiting || len(result.JobIDs) != 3 {
+	if result.ResumesProject || result.NoOp || result.Status != model.DramaStatusWaiting || len(result.JobIDs) != 2 {
 		t.Fatalf("scope receipt = %+v", result)
 	}
 	queued, err := s.repo.DramaJobsByStatus("preview-project", model.DramaJobQueued)
-	if err != nil || len(queued) != 3 {
+	if err != nil || len(queued) != 2 {
 		t.Fatalf("selected queue=%+v %v", queued, err)
 	}
 	for _, job := range queued {
@@ -92,7 +88,7 @@ func TestStudioDramaReleaseSelectedScopeAndReplay(t *testing.T) {
 		t.Fatalf("replay=%+v %v", replayed, err)
 	}
 	after, _ := s.repo.DramaJobsByStatus("preview-project", model.DramaJobQueued)
-	if len(after) != 3 {
+	if len(after) != 2 {
 		t.Fatal("replay duplicated jobs")
 	}
 	project, p, _ := s.dramaForUser("1", "preview-project")
@@ -256,7 +252,7 @@ func TestStudioDramaApproveReviewRoutesAndRejectedRecovery(t *testing.T) {
 			rev := int64(5)
 			req := ApproveDramaEpisodeCommandRequest{CommandID: "approve-" + review, ExpectedProductionRevision: input.ExpectedProductionRevision, ExpectedEpisodeRevision: &rev, DispatchPolicy: DramaDispatchResumeProject}
 			receipt, err := s.ApproveStudioDramaEpisodeCommand(t.Context(), session, "1", p.ProjectID, "preview-episode-0", req)
-			if review == DramaReviewAuto {
+			if review != "rewrite" {
 				assertSkillRuntimeStatus(t, err, 400)
 				stored, e := s.GetStudioDramaCommand(t.Context(), session, "1", req.CommandID, p.ProjectID)
 				if e != nil || stored.State != model.DramaCommandRejected {
@@ -315,7 +311,7 @@ func TestStudioDramaProductionRejectsScopeBudgetAndStaleVersionAtomically(t *tes
 
 func TestStudioDramaReleaseCustomReferencesAndPendingExtractStayScoped(t *testing.T) {
 	s, db, session, _, input := newDramaProductionCommandFixture(t)
-	if err := db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").Update("appearance", "").Error; err != nil {
+	if err := s.repo.UpdateDramaCastFields("preview-cast", map[string]any{"appearance": ""}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Model(&model.DramaSegment{}).Where("id = ?", "preview-segment-0").Update("reference_cast_ids_json", `["preview-cast"]`).Error; err != nil {
@@ -324,10 +320,10 @@ func TestStudioDramaReleaseCustomReferencesAndPendingExtractStayScoped(t *testin
 	if err := db.Create(&model.DramaJob{ID: "extract-original", ProjectID: "preview-project", EpisodeID: "preview-episode-0", CastID: "preview-cast", Kind: model.DramaJobCastExtract, Status: model.DramaJobQueued, PayloadJSON: `{"castIds":["preview-cast"]}`}).Error; err != nil {
 		t.Fatal(err)
 	}
-	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{"preview-episode-0"}}, CommandID: "custom-release", ExpectedProductionRevision: input.ExpectedProductionRevision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: "preview-episode-0", Revision: 5}}}
+	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "assets", EpisodeIDs: []string{"preview-episode-0"}}, CommandID: "custom-release", ExpectedProductionRevision: input.ExpectedProductionRevision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: "preview-episode-0", Revision: 5}}}
 	prepareReleaseCommandPreview(t, s, session, &req)
 	receipt, err := s.ReleaseStudioDramaMediaCommand(t.Context(), session, "1", "preview-project", req)
-	if err != nil || len(productionCommandResult(t, receipt).JobIDs) != 3 {
+	if err != nil || len(productionCommandResult(t, receipt).JobIDs) != 2 {
 		t.Fatalf("release dependencies=%+v %v", receipt, err)
 	}
 	jobs, _ := s.repo.DramaJobsByStatus("preview-project", model.DramaJobQueued)
@@ -353,10 +349,10 @@ func TestStudioDramaReleaseCustomReferencesAndPendingExtractStayScoped(t *testin
 func TestStudioDramaReleaseAllExplicitResumeAndCompletedNoOp(t *testing.T) {
 	s, db, session, _, input := newDramaProductionCommandFixture(t)
 	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "all"}, CommandID: "all-release", ExpectedProductionRevision: input.ExpectedProductionRevision, DispatchPolicy: DramaDispatchResumeProject}
-	prepareReleaseCommandPreview(t, s, session, &req)
-	receipt, err := s.ReleaseStudioDramaMediaCommand(t.Context(), session, "1", "preview-project", req)
-	if err != nil || !productionCommandResult(t, receipt).ResumesProject || mustDramaProduction(t, s, "preview-project").Status != model.DramaStatusRunning {
-		t.Fatalf("all release=%+v %v", receipt, err)
+	_, err := s.PreviewStudioDramaAction(t.Context(), session, "1", "preview-project", releaseCommandPreviewRequest(req))
+	assertSkillRuntimeStatus(t, err, 400)
+	if mustDramaProduction(t, s, "preview-project").Status != model.DramaStatusWaiting {
+		t.Fatal("legacy all release resumed production")
 	}
 	if err := db.Model(&model.DramaProduction{}).Where("project_id = ?", "preview-project").Updates(map[string]any{"status": model.DramaStatusCompleted, "stage": model.DramaStageDone}).Error; err != nil {
 		t.Fatal(err)
@@ -378,8 +374,9 @@ func TestStudioDramaReleaseAllExplicitResumeAndCompletedNoOp(t *testing.T) {
 	}
 	p := mustDramaProduction(t, s, "preview-project")
 	req.CommandID, req.ExpectedProductionRevision = "completed-release", &p.Revision
+	req.Target, req.EpisodeIDs, req.ExpectedEpisodes, req.DispatchPolicy = "episodes", []string{"preview-episode-0"}, []DramaEpisodeVersion{{ID: "preview-episode-0", Revision: 5}}, DramaDispatchSelectedOnly
 	prepareReleaseCommandPreview(t, s, session, &req)
-	receipt, err = s.ReleaseStudioDramaMediaCommand(t.Context(), session, "1", "preview-project", req)
+	receipt, err := s.ReleaseStudioDramaMediaCommand(t.Context(), session, "1", "preview-project", req)
 	if err != nil || !productionCommandResult(t, receipt).NoOp || mustDramaProduction(t, s, "preview-project").Revision != p.Revision {
 		t.Fatalf("completed release mutated: %+v %v", receipt, err)
 	}

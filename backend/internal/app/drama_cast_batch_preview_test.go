@@ -20,7 +20,7 @@ func TestStudioDramaCastBatchPreviewReportsPartialAndReplaysOriginalScope(t *tes
 		{ID: "missing", ProjectID: "preview-project", Kind: "character", Name: "乙", Revision: 1},
 		{ID: "other-prop", ProjectID: "preview-project", Kind: "prop", Name: "手杖", Appearance: "木质", Revision: 1},
 	}
-	if err := db.Create(&casts).Error; err != nil {
+	if err := s.repo.CreateDramaCasts(casts); err != nil {
 		t.Fatal(err)
 	}
 	root, _ := s.repo.StudioExecution("1", "preview-project")
@@ -141,7 +141,7 @@ func TestStudioDramaCastBatchRejectsNewAssetOutsideConfirmedScope(t *testing.T) 
 		t.Fatal(err)
 	}
 	req.PreviewID = preview.PreviewID
-	if err := db.Create(&model.DramaCast{ID: "late-cast", ProjectID: "preview-project", Kind: "character", Name: "新人物", Appearance: "灰衣"}).Error; err != nil {
+	if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "late-cast", ProjectID: "preview-project", Kind: "character", Name: "新人物", Appearance: "灰衣"}}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.RegenerateStudioDramaCastsCommand(t.Context(), session, "1", "preview-project", req)

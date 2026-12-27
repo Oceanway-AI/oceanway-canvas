@@ -21,9 +21,12 @@ const { createRoot } = await import("react-dom/client");
 const { RouterProvider } = await import("react-router");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const page = (name: string) => () => <div data-original-page={name}>{name}</div>;
+mock.module("@/pages/studio/projects", () => ({ default: page("studio-projects") }));
+mock.module("@/pages/studio/project-detail", () => ({ default: page("studio-detail") }));
 const DramaProductPage = (await import("../../src/pages/drama")).default;
 mock.module("@/lib/workspace-route-modules", () => ({
     preloadWorkspaceNavigationPages: () => {},
+    preloadWorkspaceRoute: () => {},
     workspaceRoutePages: {
         projects: page("projects"),
         projectCreate: page("create-project"),
@@ -75,10 +78,12 @@ test("original route components stay in their configured product and preserve on
         await open("/projects");
         const input = host.querySelector("input[aria-label='Agent 草稿']")!;
         (input as HTMLInputElement).value = "kept draft";
+        const directory = product === "studio" ? "studio-projects" : "commerce";
         const targets = [
-            ["/projects", "projects"],
-            ["/projects/new", "create-project"],
-            ["/projects/film-1/e/episode-2?segmentId=segment-3", "project-detail"],
+            ["/projects", product === "drama" ? "projects" : directory],
+            ["/projects/new", product === "drama" ? "create-project" : directory],
+            ["/projects/film-1", product === "studio" ? "studio-detail" : product === "drama" ? "project-detail" : directory],
+            ["/projects/film-1/e/episode-2?segmentId=segment-3", product === "drama" ? "project-detail" : directory],
             ["/assets", "assets"],
             ["/settings?section=preferences", "settings"],
             ["/tasks", "tasks"],

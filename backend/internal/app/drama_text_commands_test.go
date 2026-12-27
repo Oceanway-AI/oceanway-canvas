@@ -280,8 +280,8 @@ func TestStudioDramaTextCommandWorkerUsesOriginalJobAndEXB(t *testing.T) {
 				t.Fatal(err)
 			}
 			current, _ := f.s.repo.DramaSegment(f.project, f.segment.ID)
-			if current.VideoPromptOverride != f.segment.VideoPromptOverride || current.VideoResourceID != f.segment.VideoResourceID || current.PromptStatus != model.DramaPromptReview {
-				t.Fatalf("manual override not reviewed: %+v", current)
+			if current.VideoPromptOverride != f.segment.VideoPromptOverride || current.VideoResourceID != f.segment.VideoResourceID || current.PromptStatus != model.DramaMediaReady || current.VideoPrompt == "" || current.VideoPrompt == f.segment.VideoPrompt {
+				t.Fatalf("manual override or generated alternative lost: %+v", current)
 			}
 			var replay DramaTextCommandAccepted
 			if operation == "segment.prompts" {

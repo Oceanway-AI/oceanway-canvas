@@ -114,22 +114,10 @@ func (f *fullDramaFixture) until(t *testing.T, label string, done func([]model.D
 	t.Fatalf("%s did not complete", label)
 }
 
-func (f *fullDramaFixture) approve(t *testing.T, episode model.DramaEpisode) {
+func (f *fullDramaFixture) releaseStep(t *testing.T, episode model.DramaEpisode, target string) {
 	t.Helper()
 	p := mustDramaProduction(t, f.s, f.project)
-	req := ApproveDramaEpisodeCommandRequest{CommandID: fmt.Sprintf("approve-%d", episode.Number), ExpectedProductionRevision: &p.Revision, ExpectedEpisodeRevision: &episode.Revision, DispatchPolicy: DramaDispatchResumeProject}
-	if _, err := f.s.ApproveStudioDramaEpisodeCommand(t.Context(), f.session, "1", f.project, episode.ID, req); err != nil {
-		t.Fatal("approve: ", err)
-	}
-	if replay, err := f.s.ApproveStudioDramaEpisodeCommand(t.Context(), f.session, "1", f.project, episode.ID, req); err != nil || !replay.Replayed {
-		t.Fatalf("approve replay=%+v %v", replay, err)
-	}
-}
-
-func (f *fullDramaFixture) releaseEpisode(t *testing.T, episode model.DramaEpisode) {
-	t.Helper()
-	p := mustDramaProduction(t, f.s, f.project)
-	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: "episodes", EpisodeIDs: []string{episode.ID}}, CommandID: fmt.Sprintf("release-%d", episode.Number), ExpectedProductionRevision: &p.Revision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: episode.ID, Revision: episode.Revision}}, DispatchPolicy: DramaDispatchSelectedOnly}
+	req := ReleaseDramaMediaCommandRequest{ReleaseDramaMediaRequest: ReleaseDramaMediaRequest{Target: target, EpisodeIDs: []string{episode.ID}}, CommandID: fmt.Sprintf("release-%s-%d", target, episode.Number), ExpectedProductionRevision: &p.Revision, ExpectedEpisodes: []DramaEpisodeVersion{{ID: episode.ID, Revision: episode.Revision}}, DispatchPolicy: DramaDispatchSelectedOnly}
 	preview, err := f.s.PreviewStudioDramaAction(t.Context(), f.session, "1", f.project, releaseCommandPreviewRequest(req))
 	if err != nil || !preview.Allowed || preview.PreviewID == "" {
 		t.Fatalf("release preview=%+v %v", preview, err)
@@ -243,8 +231,8 @@ func (f *fullDramaFixture) assertComplete(t *testing.T) {
 	}
 	f.provider.mu.Lock()
 	defer f.provider.mu.Unlock()
-	if len(tasks) != 14 || len(f.provider.assets) != 13 || len(f.provider.bindings) != 13 || f.provider.issues != 1 || f.provider.materialIssues != 1 || f.provider.unknown != 0 || f.provider.textKinds["bible"] != 1 || f.provider.textKinds["script"] != 2 || f.provider.textKinds["prompt"] != 4 || f.provider.textKinds["cast_extract"] != 0 || f.provider.mediaKinds["image"] != 3 || f.provider.mediaKinds["video"] != 4 || f.provider.uploadPuts != 6 {
-		t.Fatalf("logical calls: issues=%d material=%d text=%v media=%v tail uploads=%d unknown=%d", f.provider.issues, f.provider.materialIssues, f.provider.textKinds, f.provider.mediaKinds, f.provider.uploadPuts, f.provider.unknown)
+	if len(tasks) != 16 || f.provider.textKinds["episode_assets"] != 2 || len(f.provider.assets) != 13 || len(f.provider.bindings) != 13 || f.provider.issues != 1 || f.provider.materialIssues != 1 || f.provider.unknown != 0 || f.provider.textKinds["bible"] != 1 || f.provider.textKinds["script"] != 2 || f.provider.textKinds["prompt"] != 4 || f.provider.textKinds["cast_extract"] != 0 || f.provider.mediaKinds["image"] != 3 || f.provider.mediaKinds["video"] != 4 || f.provider.uploadPuts != 6 {
+		t.Fatalf("logical calls: tasks=%d assets=%d bindings=%d issues=%d material=%d text=%v media=%v tail uploads=%d unknown=%d", len(tasks), len(f.provider.assets), len(f.provider.bindings), f.provider.issues, f.provider.materialIssues, f.provider.textKinds, f.provider.mediaKinds, f.provider.uploadPuts, f.provider.unknown)
 	}
 	for id, count := range f.provider.postCounts {
 		if count != 1 {
@@ -254,23 +242,21 @@ func (f *fullDramaFixture) assertComplete(t *testing.T) {
 	t.Logf("complete: project=%s episodes=2 shots=12 segments=4 finalTakes=%d text=%v media=%v mediaReads=%d uploads=%d assets=%d bindings=%d nativeTasks=%d requestIDs=%d", f.project, finalTakes, f.provider.textKinds, f.provider.mediaKinds, f.provider.reads, f.provider.uploadPuts, len(f.provider.assets), len(f.provider.bindings), len(tasks), len(f.provider.postCounts))
 }
 
-func TestStudioDramaFullFlowManualEvery(t *testing.T) {
-	f := newFullDramaFixture(t)
-	f.start(t, DramaMediaManual, DramaReviewEvery)
-	f.until(t, "manual text review", func(episodes []model.DramaEpisode) bool {
-		return len(episodes) == 2 && episodes[0].Stage == model.DramaEpisodeReview && episodes[1].Stage == model.DramaEpisodeReview
+func (f *fullDramaFixture) prepareManualAssets(t *testing.T) {
+	t.Helper()
+	f.until(t, "per-episode asset lists", func(e []model.DramaEpisode) bool {
+		return len(e) == 2 && e[0].AssetCastIDsJSON != "" && e[1].AssetCastIDsJSON != ""
 	})
-	if f.provider.modelCount("image")+f.provider.modelCount("video") != 0 {
-		t.Fatal("manual media dispatched before release")
-	}
-	p := mustDramaProduction(t, f.s, f.project)
-	if _, err := f.s.SetStudioDramaModeCommand(t.Context(), f.session, "1", f.project, SetDramaModeCommandRequest{CommandID: "step-at-review", Mode: DramaMediaManual, ExpectedProductionRevision: &p.Revision}); err != nil {
-		t.Fatal(err)
+	if f.provider.modelCount("image")+f.provider.modelCount("video")+f.provider.modelCount("script") != 0 {
+		t.Fatal("manual production advanced before selection")
 	}
 	f.restart()
-	f.releaseEpisode(t, f.episodes(t)[0])
+	f.releaseStep(t, f.episodes(t)[0], "assets")
 	f.until(t, "selected reference images", func([]model.DramaEpisode) bool {
-		casts, _ := f.s.repo.DramaCasts(f.project)
+		casts, err := f.s.repo.DramaCasts(f.project)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, cast := range casts {
 			if cast.ImageStatus != model.DramaMediaReady {
 				return false
@@ -278,35 +264,53 @@ func TestStudioDramaFullFlowManualEvery(t *testing.T) {
 		}
 		return len(casts) == 3
 	})
-	if f.provider.modelCount("video") != 0 || mustDramaProduction(t, f.s, f.project).Status != model.DramaStatusWaiting {
-		t.Fatal("release bypassed review or resumed global work")
+	if f.provider.modelCount("video")+f.provider.modelCount("script") != 0 || mustDramaProduction(t, f.s, f.project).Status != model.DramaStatusWaiting {
+		t.Fatal("asset generation advanced unselected work")
 	}
-	f.approve(t, f.episodes(t)[0])
-	f.until(t, "episode one video", func(episodes []model.DramaEpisode) bool { return episodes[0].Stage == model.DramaEpisodeRender })
-	if f.provider.modelCount("video") != 2 {
-		t.Fatal("unapproved second episode generated")
+}
+func (f *fullDramaFixture) prepareManualVideo(t *testing.T, index int) {
+	t.Helper()
+	f.releaseStep(t, f.episodes(t)[index], "storyboards")
+	f.until(t, "selected storyboard and prompts", func(e []model.DramaEpisode) bool { return e[index].Stage == model.DramaEpisodeReview })
+	if f.provider.modelCount("video") != index*2 || f.provider.modelCount("script") != index+1 {
+		t.Fatal("storyboard release exceeded selected scope")
 	}
-	f.finalize(t, f.episodes(t)[0])
-	f.releaseEpisode(t, f.episodes(t)[1])
-	f.approve(t, f.episodes(t)[1])
-	f.until(t, "episode two video", func(episodes []model.DramaEpisode) bool { return episodes[1].Stage == model.DramaEpisodeRender })
-	f.finalize(t, f.episodes(t)[1])
+	f.releaseStep(t, f.episodes(t)[index], "episodes")
+	f.until(t, "selected episode video", func(e []model.DramaEpisode) bool {
+		summary, err := f.s.DramaSummary("1", f.project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e[index].Stage == model.DramaEpisodeRender && summary.Episodes[index].NextAction.Action == DramaNextActionEditFinal
+	})
+	if f.provider.modelCount("video") != 2*(index+1) {
+		t.Fatal("unexpected video count")
+	}
+}
+
+func TestStudioDramaFullFlowManualEvery(t *testing.T) {
+	f := newFullDramaFixture(t)
+	f.start(t, DramaMediaManual, DramaReviewEvery)
+	f.prepareManualAssets(t)
+	for i := range 2 {
+		f.prepareManualVideo(t, i)
+		f.finalize(t, f.episodes(t)[i])
+	}
 	f.assertComplete(t)
 }
 
 func TestStudioDramaFullFlowAutoSample(t *testing.T) {
 	f := newFullDramaFixture(t)
 	f.start(t, DramaMediaAuto, DramaReviewSample)
-	f.until(t, "first sample", func(episodes []model.DramaEpisode) bool {
-		return len(episodes) == 2 && episodes[0].Stage == model.DramaEpisodeRender
+	f.until(t, "legacy sample setting must not block the selected automatic scope", func(e []model.DramaEpisode) bool {
+		return len(e) == 2 && e[0].Stage == model.DramaEpisodeRender && e[1].Stage == model.DramaEpisodeRender
 	})
-	if f.provider.modelCount("video") != 2 {
-		t.Fatal("sample gate allowed second episode")
+	if f.provider.modelCount("video") != 4 {
+		t.Fatal("automatic scope must generate both episodes once")
 	}
-	f.finalize(t, f.episodes(t)[0])
-	f.approve(t, f.episodes(t)[0])
-	f.until(t, "after sample approval", func(episodes []model.DramaEpisode) bool { return episodes[1].Stage == model.DramaEpisodeRender })
-	f.finalize(t, f.episodes(t)[1])
+	for _, episode := range f.episodes(t) {
+		f.finalize(t, episode)
+	}
 	f.assertComplete(t)
 }
 

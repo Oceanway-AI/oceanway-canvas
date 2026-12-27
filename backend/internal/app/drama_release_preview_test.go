@@ -15,14 +15,11 @@ func TestStudioDramaAssetReleaseScopeNeverReleasesEpisodeVideo(t *testing.T) {
 			if err := db.Model(&model.DramaCast{}).Where("id = ?", "preview-cast").UpdateColumn("revision", 7).Error; err != nil {
 				t.Fatal(err)
 			}
-			for _, row := range []any{
-				&model.DramaCast{ID: "other-episode-cast", ProjectID: "preview-project", Kind: "prop", Name: "别集道具", Appearance: "红色箱子", ImageStatus: model.DramaMediaDraft},
-				&model.DramaCast{ID: "retained-cast", ProjectID: "preview-project", Kind: "scene", Name: "已有场景", ImageStatus: model.DramaMediaReady, ImageResourceID: "retained-image"},
-				&model.Resource{ID: "retained-image", UserID: "1", Kind: "image", Status: model.ResourceStatusReady},
-			} {
-				if err := db.Create(row).Error; err != nil {
-					t.Fatal(err)
-				}
+			if err := db.Create(&model.Resource{ID: "retained-image", UserID: "1", Kind: "image", Status: model.ResourceStatusReady}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := s.repo.CreateDramaCasts([]model.DramaCast{{ID: "other-episode-cast", ProjectID: "preview-project", Kind: "prop", Name: "别集道具", Appearance: "红色箱子", ImageStatus: model.DramaMediaDraft}, {ID: "retained-cast", ProjectID: "preview-project", Kind: "scene", Name: "已有场景", ImageStatus: model.DramaMediaReady, ImageResourceID: "retained-image"}}); err != nil {
+				t.Fatal(err)
 			}
 			if err := db.Model(&model.DramaShot{}).Where("id = ?", "preview-shot-0").Updates(map[string]any{"cast_ids_json": `["preview-cast"]`, "scene_cast_id": "retained-cast"}).Error; err != nil {
 				t.Fatal(err)
