@@ -61,13 +61,30 @@ const mocks = {
             remoteAssets.set(asset.id, structuredClone(asset));
             return { asset };
         },
-        upsertRemoteCanvasProject: async project => {
-            remoteProject = { ...project, revision: (project.revision || 0) + 1 };
-            return { project: remoteProject };
+        applyRemoteCanvasOperations: async (id, { mutationId, baseRevision, operations }) => {
+            // Only the server receipt crosses this boundary. Assert that the actual
+            // node mutation sent by the client retains its generated asset identity.
+            assert.equal(id, remoteProject.id);
+            assert.ok(mutationId);
+            const creation = operations.find(op => op.type === 'create_canvas');
+            if (creation) {
+                assert.equal(input.scenario, 'open');
+                assert.equal(creation.id, id);
+            } else {
+                assert.equal(baseRevision, remoteProject.revision);
+            }
+            const nodeId = remoteProject.nodes[0].id;
+            const assetId = creation
+                ? operations.find(op => op.type === 'create_node' && op.node.id === nodeId)?.node.metadata.assetId
+                : operations.find(op => op.type === 'patch_node' && op.id === nodeId)?.patch['metadata.assetId'];
+            assert.equal(assetId, input.asset.id, 'canvas operation must reference the registered asset');
+            const revision = creation ? 1 : baseRevision + 1;
+            remoteProject = { ...remoteProject, revision };
+            return { project: { id, revision }, mutationId };
         },
     },
     '@/services/image-storage': { resolveImageUrl: async (key) => `https://display.example/${key}?signature=first` },
-    '@/services/file-storage': { resolveMediaUrl: async (_key, url) => url },
+    '@/services/file-storage': { resolveMediaUrl: async (_key, url) => url, resolveVideoMediaUrl: async (_key, url) => url },
     '@/services/resource-blob-cache': { getCachedResourceBlob: async () => new Blob(['fixture']) },
 };
 const modules = new Map();
@@ -78,7 +95,7 @@ function load(file) {
     let source = fs.readFileSync(file, 'utf8');
     const mutations = {
         adoption: ['/services/project-asset-sync.ts', 'if (!asset && options.node.metadata?.assetId)', 'if (false)'],
-        managed: ['/services/project-asset-sync.ts', 'if ((options.taskId || options.node.metadata?.taskId) && options.node.metadata?.storageKey?.startsWith("resource:"))', 'if (false)'],
+        managed: ['/services/project-asset-sync.ts', 'if (requiresMaterializedCanvasAsset(options.node, options.taskId))', 'if (false)'],
         lookup: ['/services/user-data-sync.ts', 'if (!baseline) {\n            // 空缓存', 'if (false) {\n            // 空缓存'],
         skipPut: ['/services/user-data-sync.ts', 'if (adoptedAssetIds.has(dirty.id)) continue;', ''],
         lookupFailure: ['/services/user-data-sync.ts', 'if (error instanceof ApiError && error.status === 404) continue;', 'if (error instanceof ApiError) continue;'],
@@ -104,7 +121,10 @@ function load(file) {
         assert(source.includes('new TextEncoder().encode(effectKey)'));
         source = source.replace('new TextEncoder().encode(effectKey)', 'new TextEncoder().encode("different:" + effectKey)');
     }
-    const js = transformSync(file, source, { jsx: { runtime: 'automatic' } }).code;
+    const js = transformSync(file, source, {
+        jsx: { runtime: 'automatic' },
+        define: { 'import.meta.env': JSON.stringify({ VITE_APP_PRODUCT: 'studio', BASE_URL: '/' }) },
+    }).code;
     const code = babel.transformSync(js, { configFile: false, babelrc: false, plugins: [web('@babel/plugin-transform-modules-commonjs')] }).code;
     function req(name) {
         if (name in mocks) return mocks[name];
@@ -154,6 +174,8 @@ async function run() {
         // consume 已走真实 addGenerationAsset；仅在 API / storage 边界制造交错。
         const id = assets.useAssetStore.getState().assets[0].id;
         const generated = assets.useAssetStore.getState().assets[0];
+        const recoveryKeys = () => Object.keys(src('lib/canvas/sync-recovery.ts').syncRecoveryCopies('media-user'))
+            .filter(key => key.startsWith('yingce:canvas-recovery:asset:' + id + ':'));
         assert.equal(generated.title, input.asset.title, 'backend/frontend title defaults must agree');
         assert.equal(generated.category, 'material', 'generated category must be material');
         assert.equal(generated.source, input.asset.source, 'backend/frontend source defaults must agree');
@@ -196,15 +218,21 @@ async function run() {
                 remoteBefore.data.storageKey = 'resource:remote-replacement';
             } else remoteBefore.title = '遠端改過的標題';
             remoteAssets.set(id, structuredClone(remoteBefore));
+            const localBefore = JSON.parse(JSON.stringify(assets.useAssetStore.getState().assets[0]));
             for (let retry = 0; retry < 2; retry++) {
-                await assert.rejects(sync.saveRemoteUserDataNow(), /素材远端版本已变化/, 'both edited must surface the normal asset conflict');
-                assert.equal(assets.useAssetStore.getState().assets[0].title, localPatch.title, 'conflict must preserve local edits');
+                await sync.saveRemoteUserDataNow();
+                const keys = recoveryKeys();
+                assert.equal(keys.length, 1, 'conflict must create exactly one recovery copy');
+                const storageKey = src('lib/user-scope.ts').scopedStorageKey(keys[0], 'media-user');
+                assert.deepEqual(JSON.parse(durable.get(storageKey)).asset, localBefore, 'recovery must preserve local edits');
+                assert.deepEqual(assets.useAssetStore.getState().assets[0], remoteBefore, 'sync must adopt the current remote asset');
                 assert.deepEqual(remoteAssets.get(id), remoteBefore, 'conflict must preserve remote edits');
                 assert.equal(uploadedAssets.length, 0, 'conflict must not PUT');
             }
         } else {
             const editedAt = assets.useAssetStore.getState().assets[0].updatedAt;
             await sync.saveRemoteUserDataNow();
+            assert.equal(recoveryKeys().length, 0, 'mergeable edits must not trigger conflict recovery');
             const localAsset = assets.useAssetStore.getState().assets[0];
             assert.equal(localAsset.title, localPatch.title ?? generated.title, 'local edit must survive sync and retry');
             assert.equal(localAsset.category, localPatch.category ?? 'material', 'category edit must survive sync');
