@@ -10,14 +10,14 @@
 
 每个第三方源的完整许可证、版权声明、仓库地址和固定 commit 均保留在 `sources[].licenseText` 等字段中。每条知识保留来源 URL、commit、许可、版本、审核与有效期信息。MIT 与 CC0-1.0 内容须按各自原始许可使用；KB01–KB10 的原始作者与许可标识保留在记录中，前台来源名称使用中性名称。
 
-数据包仅含公共电商知识表，不含用户、会话、商品图片、渠道凭据、登录支付配置或具体部署的模型渠道绑定。四阶段模型配置的页面与协议随功能代码提供，部署后由管理员从自己的模型目录中选择。
+数据包仅含公共电商知识表，不含用户、会话、商品图片、渠道凭据、登录支付配置或具体部署的模型渠道绑定。
 
 ## 维护入口
 
-已有数据库可以在显式指定数据库位置后运行：
+获准初始化已有数据库时，在 `backend/` 下显式配置 `DATABASE_URL`、`CANVAS_BACKEND_DATA_DIR` 和 Studio 连接。使用仅当前用户可读的文件提供 Platform 会话 Cookie。
 
 ```bash
-go run ./cmd/ecommerce-knowledge -bootstrap-bundled -admin <已有管理员ID>
+go run ./cmd/ecommerce-knowledge -bootstrap-bundled -session-file "$SESSION_FILE"
 ```
 
-`-bootstrap-builtin` 用于按代码版本升级 KB01–KB10，`-sync` 用于管理员主动同步固定的第三方源。所有维护写操作都要求已有管理员。来源更新与人工审核不通过后台自动重新启用或批准。
+`-bootstrap-builtin` 用于按代码版本升级 KB01–KB10，`-sync` 用于管理员主动同步固定的第三方源。维护写入须通过 Platform 会话与内容管理权限校验。来源更新与人工审核不通过后台自动重新启用或批准。

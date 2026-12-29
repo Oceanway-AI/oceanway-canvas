@@ -5,9 +5,11 @@ description: 画布姿势参考图库的使用、站长导入 ai-pose-gallery-zh
 
 # 姿势库
 
+以下为上游姿势资料的来源、许可与格式。导入前先查本仓实际注册路由、当前授权与使用条件，不能据此直接同步或发布。
+
 姿势库是站点级的人物动作参考图库。用户在画布里浏览姿势、切换视角、多选后插入画布，再把姿势图连到生图节点，让人物按这个姿势生成。
 
-影策代码仓库和发布镜像**不包含任何姿势图片**。站长部署后导入元数据，再让服务器把图片下载到本站数据目录。首批数据来自开源项目 [anhao/ai-pose-gallery-zh](https://github.com/anhao/ai-pose-gallery-zh)，之后可以在后台逐张新增，或用通用姿势包导入其他来源。
+上游代码仓库和发布镜像**不包含任何姿势图片**。站长部署后导入元数据，再让服务器把图片下载到本站数据目录。首批数据来自开源项目 [anhao/ai-pose-gallery-zh](https://github.com/anhao/ai-pose-gallery-zh)，之后可以在后台逐张新增，或用通用姿势包导入其他来源。
 
 ## 版权与内容边界
 
@@ -134,7 +136,7 @@ ai-pose-gallery-zh 里的深度图（`thumbs/depth/<id>.webp`、`img/depth/<id>.
 
 ## 实现边界
 
-- 接口见 [HTTP API 合同](/docs/backend/http-api) 的「姿势库」，数据表见 [后端数据库](/docs/backend/backend-database) 的 Schema 85。
+- 接口见 [HTTP API 合同](../backend/http-api.mdx) 的「姿势库」，数据表见 [后端数据库](../backend/backend-database.mdx) 的 Schema 85。
 - 图片文件在后端本机数据目录，不走对象存储；多个后端副本必须共享同一数据目录。
 - 用户浏览时只访问本站接口，不请求来源站点；只有管理员同步时服务器才访问来源地址。
 - 弹窗文案目前只有中文。

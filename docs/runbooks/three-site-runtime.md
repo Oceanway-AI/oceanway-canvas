@@ -16,18 +16,7 @@
 
 产品标识固定为 `studio`、`drama`、`commerce`，不存在前端可选的产品凭据。三组配置均须允许实际跨站编辑时使用的 Host/Origin。依然需要显式配置 `DATABASE_URL`、`REDIS_URL`、`CANVAS_BACKEND_DATA_DIR`、`CANVAS_CORS_ORIGINS`，保留当前 Platform 的正式用户身份和资金规则。
 
-本地 HTTPS 开发入口可采用：
-
-```text
-STUDIO_PUBLIC_ORIGIN=https://test.oceanway.tech
-STUDIO_PUBLIC_BASE_PATH=/dev/studio/studio-zao
-DRAMA_PUBLIC_ORIGIN=https://test.oceanway.tech
-DRAMA_PUBLIC_BASE_PATH=/dev/drama/drama-zao-local
-COMMERCE_PUBLIC_ORIGIN=https://test.oceanway.tech
-COMMERCE_PUBLIC_BASE_PATH=/dev/commerce/commerce-zao
-```
-
-对应三组 `PLATFORM_SESSION_HOSTS=test.oceanway.tech`、`PLATFORM_ALLOWED_ORIGINS=https://test.oceanway.tech`。以上是本批实际登记的开发路径；其他成员使用自己的正式登记，不复用本人的产品秘密。不要把未登记的 localhost 端口当作登录入口。当前运行及恢复位置见[联合开发回执](../verification/three-site-development-20261207/joint-acceptance.md)。
+本地 HTTPS 开发使用各自登记的 Host 和路径。前端 `VITE_APP_BASE_PATH` 包含末尾斜线，后端各站 `PUBLIC_BASE_PATH` 不含末尾斜线。不要借用他人的产品凭据或把 localhost 当作登录入口。历史路径与验收范围可在原工作分支用 `git show d75ae389e75aa9d2d0104e9f7bf4f69eecea84cc:docs/verification/three-site-development-20261207/joint-acceptance.md` 核实。
 
 代理把三个 `<base>/api/...` 路径转到同一个后端端口，并保留完整路径、Host、Origin、Cookie。后端根据配置中的 public host 与路径前缀选择站点，在进程内去除前缀后交给同一 Gin `/api` 路由。不使用 `X-Forwarded-Host` 或浏览器自报 product 选择身份。`GET <base>/api/sites` 返回 `{studio,drama,commerce}` 三个可信完整入口地址。
 
@@ -35,6 +24,8 @@ COMMERCE_PUBLIC_BASE_PATH=/dev/commerce/commerce-zao
 
 任务在 `Task.PlatformProduct` 与加密执行信封中保存原产品。重启后轮询、归档及释放仍选择原客户端，原 Platform request/receipt 和幂等命令保持不变。素材原件仍按用户及固定版本唯一，上传、授权和原绑定分别保存所属产品；跨站引用不会复制原件或借用 Studio 凭据。
 
-本次采用新开发库/schema110，不为旧三库 peer、handoff ticket 或 iframe 建兼容链。旧单产品 `reset-studio` 维护命令不用于三站共享库；需要清空含 Platform 引用的库时仍须先按实际产品释放原外部绑定和授权，不能仅删除本地记录。
+## 迁移与恢复
 
-开发验证只覆盖当前改动：三站请求路由、共同项目/画布、原产品任务恢复。无全量 CI、全仓测试、付费模型调用或远端发布。现 SDK `v1.0.0-rc.12` 的个人视频最终账单确认仅开放 Studio，Drama/Commerce 此分支明确返回 `product_final_bill_unavailable`；不借 Studio 产品绕过提供方限制。
+先核对 [Studio 迁移表](../../backend/internal/database/studio_schema.go) 与数据库实际状态，不迁入旧三库 peer、handoff ticket 或 iframe 链路。禁止在三站共享库使用旧单产品 `reset-studio`。数据处理须另核授权、原产品绑定及委托、备份与恢复点。
+
+运行版本以 [go.mod](../../backend/go.mod) 的实际依赖和各环境回执分别核实。SDK 清单、聚合平台与宿主的版本可能不同，不能借其他产品凭据绕过能力限制。
