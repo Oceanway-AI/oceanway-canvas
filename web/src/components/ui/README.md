@@ -4,11 +4,11 @@
 
 ## 分层
 
-| 层          | 目录              | 内容                                                                                         |
-| ----------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| base        | `ui/base/`        | 原语 + 基础件：`buttons/`、`badges/`、`kbd/`、`segmented-control/` 等                        |
-| product     | `ui/product/`     | 跨页面模式件：`empty-state/`、`callout/`、`app-modal/`、`app-drawer/`、`settings-row/` |
-| aceternity | `ui/aceternity/` | 既有视觉效果组件 |
+| 层         | 目录             | 内容                                                                                   |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------- |
+| base       | `ui/base/`       | 原语 + 基础件：`buttons/`、`badges/`、`kbd/`、`segmented-control/` 等                  |
+| product    | `ui/product/`    | 跨页面模式件：`empty-state/`、`callout/`、`app-modal/`、`app-drawer/`、`settings-row/` |
+| aceternity | `ui/aceternity/` | 既有视觉效果组件                                                                       |
 
 ## 目录与导出
 
