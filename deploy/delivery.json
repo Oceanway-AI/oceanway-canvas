@@ -1,0 +1,78 @@
+{
+  "schema": "ow.delivery/v1",
+  "project": "oceanway-canvas",
+  "units": [
+    {
+      "service": "studio-web",
+      "artifacts": {
+        "web": "static"
+      },
+      "environments": {
+        "test": {
+          "target": "ow-test2",
+          "adapter": null,
+          "acceptance": null
+        },
+        "production": {
+          "target": null,
+          "adapter": null,
+          "acceptance": null
+        }
+      }
+    },
+    {
+      "service": "studio-api",
+      "artifacts": {
+        "backend": "native"
+      },
+      "environments": {
+        "test": {
+          "target": "ow-test2",
+          "adapter": null,
+          "acceptance": null
+        },
+        "production": {
+          "target": null,
+          "adapter": null,
+          "acceptance": null
+        }
+      }
+    },
+    {
+      "service": "suite-drama",
+      "artifacts": {
+        "backend": "native"
+      },
+      "environments": {
+        "test": {
+          "target": "ow-test2",
+          "adapter": null,
+          "acceptance": null
+        },
+        "production": {
+          "target": null,
+          "adapter": null,
+          "acceptance": null
+        }
+      }
+    },
+    {
+      "service": "suite-commerce",
+      "artifacts": {
+        "backend": "native"
+      },
+      "environments": {
+        "test": {
+          "target": "ow-test2",
+          "adapter": null,
+          "acceptance": null
+        },
+        "production": {
+          "target": null,
+          "adapter": null,
+          "acceptance": null
+        }
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@ name: Quality checks
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches:
       - codex/wp019-studio-media
@@ -17,14 +18,49 @@ on:
 permissions:
   contents: read
 
-# 同一来源分支的 PR 和 push 共用分组，只保留最新检查。
+# PR 与 push 独立校验，只有同一 PR 或引用的新提交会取代旧检查。
 # 发布流程调用时 github.workflow 为调用方名称，每次运行保留独立分组。
 concurrency:
-  group: quality-${{ github.workflow == 'Quality checks' && format('{0}-{1}', github.event.pull_request.head.repo.full_name || github.repository, github.head_ref || github.ref_name) || github.run_id }}
+  group: quality-${{ github.workflow == 'Quality checks' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.workflow == 'Quality checks' }}
 
 jobs:
+  scope:
+    name: Candidate scope and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 .github/test_ci_scope.py
+      - run: python3 .github/check_delivery.py
+      - name: Require full checks for workflow or selector changes
+        id: select
+        env:
+          DIRECT: ${{ github.workflow == 'Quality checks' }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          if [[ "$DIRECT" = true && "$BASE" =~ ^[a-f0-9]{40}$ ]] && git diff --quiet "$BASE" HEAD -- .github/ci_scope.py .github/test_ci_scope.py .github/workflows; then
+            python3 .github/ci_scope.py
+          else
+            echo "No trusted baseline or CI has changed. Require full checks."
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate the selector output
+        if: steps.select.outputs.mode != 'full' && steps.select.outputs.mode != 'docs'
+        run: exit 1
+      - name: Report pending draft checks
+        if: github.event.pull_request.draft == true && steps.select.outputs.mode == 'full'
+        run: echo "Application checks pending until ready for review." >> "$GITHUB_STEP_SUMMARY"
+
   agent-lint:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' && github.event.pull_request.draft != true }}
     name: Agent architecture and static checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -50,6 +86,8 @@ jobs:
   # internal/app 约 1350 个用例在同一进程里串行执行（单包约 5 分钟），是后端检查的关键路径。
   # 这里把它按用例名轮转分成 4 片，其余包作为第 5 片，5 个 Runner 并行；汇总由 Backend checks 完成。
   backend-tests:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' && github.event.pull_request.draft != true }}
     name: Backend tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
     # go test 自身有 20 分钟超时；这里兜底防止依赖服务卡死时占用 Runner 数小时。
@@ -159,9 +197,9 @@ jobs:
 
   # 汇总分片结果，保留原有的 Backend checks 检查名，仓库必需检查不用改。
   backend:
+    needs: [scope, backend-tests]
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.mode == 'full' && github.event.pull_request.draft != true && (!cancelled()) }}
     name: Backend checks
-    needs: backend-tests
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -200,6 +238,8 @@ jobs:
           if-no-files-found: ignore
 
   web:
+    needs: scope
+    if: ${{ needs.scope.outputs.mode == 'full' && github.event.pull_request.draft != true }}
     name: Web checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
