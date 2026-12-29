@@ -1,6 +1,6 @@
 # 贡献指南
 
-Studio 与 Drama 在本仓共用 `main`。开始任务前，请先说明目标和外部行为变化，核对[代码归属、分支与发布规则](AGENTS.md#drama-与-studio-并行开发)。
+Studio、Drama 与 Commerce 在本仓共用 `main`。开始任务前，请先说明目标和外部行为变化，核对[代码归属、分支与发布规则](AGENTS.md#drama-与-studio-并行开发)。
 
 ## 在 Codex 中并行开发
 
@@ -19,7 +19,7 @@ git worktree list
 
 - 前端：Bun、Vite、React、TypeScript。
 - 后端：Go、Gin、GORM、PostgreSQL 与 Redis。
-- 本地全栈：先配置 `.env.example` 中的 PostgreSQL、Redis 和 `STUDIO_*`，再执行 `docker compose up -d --build`。
+- 本地开发按 [README](README.md) 和[三站运行手册](docs/runbooks/three-site-runtime.md) 准备独立 PostgreSQL、Redis、数据目录与三组产品配置。仅在获准联调时启动服务。
 
 不要提交 `.env`、数据库、数据目录、生成产物、编辑器配置或真实 API/OSS 密钥。新增配置项时只在 `.env.example` 中提供无敏感信息的说明。
 
@@ -33,12 +33,12 @@ git worktree list
 
 ## 质量检查与合并
 
-日常开发按 [AGENTS.md 第 8 节](AGENTS.md#8-验证纪律)仅验证改动涉及的行为。共享改动覆盖受影响的产品。推送主线、创建 PR 或打标签前，先核实工作流触发条件和发布授权。
+日常开发按 [运行与验证](AGENTS.md#运行与验证)仅验证改动涉及的行为。共享改动覆盖受影响的产品。推送主线、创建 PR 或打标签前，先核实工作流触发条件和发布授权。
 
 下列完整检查供正式发布时按授权范围使用，实际命令以 `.github/workflows/quality.yml` 为准。`bun run build` 只做类型检查和打包，不包含 lint、单元测试或浏览器 E2E。
 
 - 前端使用 Bun 1.3.9 和 `bun install --frozen-lockfile`，执行 `bun run typecheck`、`bun run lint`、`bun run test`、`bun run test:previs:e2e`（均在 `web/` 下）。E2E 需要 Chrome/Chromium，可用 `CHROME_BIN` 指定。改动文件另做 Prettier 检查；CI 用 `web/scripts/check-changed-formatting.mjs` 检查提交差异。
-- 后端在 `backend/` 下运行 `gofmt -l .` 并修复列出的文件，再运行 `go test -json -timeout=20m ./...`。完整测试需要 Node 22.19.0、`backend/agent-runtime/pi/` 中的 `npm ci --omit=dev --ignore-scripts`、`redis-server` 和独立的 PostgreSQL 测试库；连接通过 `CANVAS_TEST_POSTGRES_DSN` 提供。缺少服务导致用例跳过时，不能声称与 Backend checks 等价。
+- 后端在 `backend/` 下运行 `gofmt -l .` 并修复列出的文件，按质量工作流的包列表和 app 分片运行测试。完整测试需要 Node 22.19.0、`backend/agent-runtime/pi/` 中的 `npm ci --omit=dev --ignore-scripts`、`redis-server` 和独立的 PostgreSQL 测试库；连接通过 `CANVAS_TEST_POSTGRES_DSN` 提供。缺少服务导致用例跳过时，不能声称与 Backend checks 等价。
 - CSS、组件结构、路由或协议变动时，同时核对相邻回归测试。测试应表达当前约定；不要为了通过旧断言恢复已修复的行为，也不要直接跳过失败用例。
 - 合并、解决冲突或同步主干后，针对最终代码重新验证。先确认 `git status` 无未解决冲突、`git diff --check` 通过，再查看该提交的 CI 结果；旧提交的成功不能代表新提交通过。
 - Web checks 或 Backend checks 失败时，先定位并修复。即使失败来自主干遗留问题，也不能将红色检查视为可忽略的背景噪声。

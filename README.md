@@ -1,12 +1,15 @@
-# OceanWay Studio
+# OceanWay Canvas
 
-OceanWay Studio 是基于 Open AI Canvas 创作代码的工作台，提供画布、文本／图片／视频创作、素材库、Skills 和原生 Pi Agent。账号、模型、执行授权、资金、订阅权益和长期素材使用 OceanWay Platform。
+Studio、Drama、Commerce 共用本仓的 React 前端、Go API、业务数据库与后台任务。前端按产品选择页面，后端按已登记的 Host 和路径识别站点。项目、画布、任务、素材引用和原生 Pi Agent 由本仓实现。身份、模型、执行授权、资金和长期素材由 OceanWay Platform 提供。
 
-项目、画布、Task、Agent、偏好与素材引用直接关联稳定的 Platform 用户 ID。当前可用入口及尚待接通的创作能力见[首发入口合同](docs/plans/oceanway-studio-release-surface.md)。
+- [工程文档和来源](docs/index.md) · [三站开发环境](docs/runbooks/three-site-runtime.md) · [协作与测试](CONTRIBUTING.md)
+- [现行业务规则与交付记录](https://github.com/Oceanway-AI/oceanway-docs/tree/main/content/docs/03_项目/oceanway-canvas) · [系统地图](https://github.com/Oceanway-AI/oceanway-docs/blob/main/architecture/README.md)
 
-## 快速开始
+## 本地开发
 
-需要 Go 1.25、Bun、Node、PostgreSQL 和 Redis。先在独立开发环境配置 `.env.example` 中的 `DATABASE_URL`、`REDIS_URL`、`STUDIO_PLATFORM_ORIGIN`、`STUDIO_PLATFORM_PRODUCT_KEY`、`STUDIO_PUBLIC_ORIGIN`、会话 Host 与允许来源。产品 Key 只在后端私密环境中注入。
+准备 Go 1.25.1、Node、Bun、PostgreSQL、Redis 和私有 Platform SDK 的读取权限。版本依据见 [Go 模块](backend/go.mod)、[前端依赖](web/package.json) 和[质量检查](.github/workflows/quality.yml)。先按 [.env.example](.env.example) 与[三站运行手册](docs/runbooks/three-site-runtime.md) 在后端私密环境注入三组配置及服务连接。使用已登记的 HTTPS 开发入口，产品密钥不得进入浏览器或仓库。
+
+以下命令只用于已获准启动的独立开发环境。确认数据库为空或已核对迁移和备份，共享后端的使用者跳过后端初始化和启动。
 
 ```bash
 git clone https://github.com/Oceanway-AI/oceanway-canvas.git
@@ -19,51 +22,25 @@ CANVAS_BACKEND_DATA_DIR=../.local/project-workbench-debug go run ./cmd/migrate-s
 CANVAS_BACKEND_DATA_DIR=../.local/project-workbench-debug go run ./cmd/server
 ```
 
-另一个已导入相同运行配置的终端启动前端。
+从仓根另开终端启动前端。仅设置所需的前端变量，按实际登记替换示例路径。
 
 ```bash
 cd web
 bun install --frozen-lockfile
-bun run dev
+VITE_APP_PRODUCT=studio VITE_APP_BASE_PATH=/studio/ bun run dev
 ```
 
-通过已在 Platform 登记的 HTTPS 开发入口访问。Vite 使用 `VITE_API_PROXY_TARGET` 代理后端请求。子路径部署设置 `VITE_APP_BASE_PATH=/studio/`，后端设置 `STUDIO_PUBLIC_BASE_PATH=/studio`。部署时两者必须匹配。
+前端代理目标使用 `VITE_API_PROXY_TARGET`，基础路径与后端对应站点的 `PUBLIC_BASE_PATH` 匹配。开发时未设置 `YINGCE_AGENT_URL`，由后端启动 Node。远程模式见 [Agent 服务](yingce-agent/README.md)。
 
-自有预构建 Web Release 默认使用根路径。子路径的 Web 需以相同源码和 `VITE_APP_BASE_PATH` 构建，单独修改后端运行变量无法改变已构建的前端路径。
+## 验证与交付
 
-## 数据与协调
+需要数据库的测试通过 `CANVAS_TEST_POSTGRES_DSN` 使用独立测试库和隔离 schema。查阅[验证范围](AGENTS.md#运行与验证)选择用例。迁移前按[数据库说明](docs/content/docs/backend/backend-database.mdx)核对实际版本和恢复点，禁止在三站共享库使用旧单站重置命令。
 
-开发、测试和部署统一使用 PostgreSQL。数据库结构为 Studio v98，空库直接创建创作业务表。Redis 承担限流、并发和跨实例协调。数据目录保存临时媒体、技能文件与加密设置密钥。
-
-旧 Studio 测试数据通过 `migrate-schema reset-studio` 生成清理清单，核对后用 `--apply` 执行。该命令先释放 Studio 的 Platform 引用与执行授权，再重建业务 schema。完整操作和恢复方式见[后端数据库](docs/content/docs/backend/backend-database.mdx)。
-
-## 部署
-
-Platform 个人工作区统一使用完整媒体目录。部署前须确认提供方具备 `studio-native.v1` 编辑表单、0072 迁移和运行中的投影 worker，并通过产品身份的快照读取验证。宿主用固定版本的服务端 SDK 访问产品快照。文本目录与图片/视频表单独立准备，后台更新校验完成后原子应用。暂时无法确认当前目录时保留草稿和已加载控件，暂停新提交；退出或明确失权清除对应目录。测试与生产的实际采用版本按发布记录登记。
-
-源码热更新使用 `docker-compose.dev.yml`，源码构建使用 `docker-compose.local.yml` 或 `docker-compose.server.yml`。配置 `.env.example` 中的服务连接和 Platform 必填项后启动相应编排。
-
-受管发行入口为 `scripts/install-server-image.sh`、OceanWay 自有 Release、`docker-compose.deploy.yml` 和 Host Updater。Release、镜像与更新器摘要按同一版本固定。实际制品安装、升级和回退的验收状态登记于 FS-STUDIO-001／WP-STUDIO-020。
-
-保留原生 `yingce-agent` 进程／容器。宿主机开发未设置 `YINGCE_AGENT_URL` 时由后端启动 Node，容器部署使用独立 Agent。
-
-## 安全与验证
-
-所有对象操作校验当前 Platform 身份和 Studio 业务归属。浏览器写请求携带身份版本与操作人，切号或旧版本请求会被拒绝。密钥、Cookie、数据库和生成媒体不入 Git。
-
-后端数据库测试通过 `CANVAS_TEST_POSTGRES_DSN` 连接独立测试库，每个夹具创建隔离 schema。需要 `redis-server` 和 Pi 依赖。验证命令见[贡献指南](CONTRIBUTING.md)，接口合同见[HTTP API](docs/content/docs/backend/http-api.mdx)。
-
-## 文档
-
-- [文档入口](docs/index.md)
-- [功能清单](docs/content/docs/overview/features.mdx)
-- [应用实施进度](docs/plans/oceanway-studio-application-progress.md)
-- [本地开发](docs/content/docs/backend/local-development.mdx)
-- [安全策略](SECURITY.md)
+交付按[持续交付说明](.github/CD.md)核对授权、兼容版本、制品摘要和清场回执。保护配置、数据目录和备份，问题报告参见[安全策略](SECURITY.md)。
 
 ## 许可证
 
-本项目采用 [MIT](LICENSE) 协议。项目特定代码的版权归 Open AI Canvas 贡献者所有；第三方组件按各自附带的许可证和版权声明使用。
+本项目源自 [Open AI Canvas](https://github.com/ddcat-ai/open-ai-canvas/tree/b05d71d23f4cc81d0df2b6872124593215c6e2e7)，采用 [MIT](LICENSE) 协议，另见 [NOTICE](NOTICE)。项目特定代码的版权归 Open AI Canvas 贡献者所有；第三方组件按各自附带的许可证和版权声明使用。
 
 ---
 

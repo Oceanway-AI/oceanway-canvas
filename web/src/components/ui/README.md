@@ -1,17 +1,14 @@
 # Celadon UI 组件层
 
-`web/src/components/ui/` 下的自研组件层。规范全文见仓库 `docs/plans/ui-design-system.mdx`（组件编写规范）与 `docs/plans/ui-kit-rollout-plan.mdx`（实施计划）、决策记录 `docs/adr/0008-ui-component-layer-antd-replacement.md`。本文是目录内速查版。
+本目录维护 Canvas 组件的实现约定。原始组件分层和无障碍方案见[上游 ADR-0008](https://github.com/ddcat-ai/open-ai-canvas/blob/b05d71d23f4cc81d0df2b6872124593215c6e2e7/docs/adr/0008-ui-component-layer-antd-replacement.md)。
 
 ## 分层
 
-| 层          | 目录              | 内容                                                                                         |
-| ----------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| base        | `ui/base/`        | 原语 + 基础件：`buttons/`、`badges/`、`kbd/`、`segmented-control/` 等                        |
-| product     | `ui/product/`     | 跨页面模式件：`empty-state/`、`callout/`、`loading-state/`、`section-card/`、`property-row/` |
-| fx          | `ui/fx/`          | 特效件（原 `aceternity/*` 归位至此命名空间，引用随用随迁，不重写）                           |
-| application | `ui/application/` | 产品块（P3 起）：agent-chat、notification-center、app-shell 等                               |
-
-> 视觉数值唯一权威源：`composio-brand-package`（仓库根同级兄弟目录），消费规则见实施计划 §2.4。
+| 层         | 目录             | 内容                                                                                   |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------- |
+| base       | `ui/base/`       | 原语 + 基础件：`buttons/`、`badges/`、`kbd/`、`segmented-control/` 等                  |
+| product    | `ui/product/`    | 跨页面模式件：`empty-state/`、`callout/`、`app-modal/`、`app-drawer/`、`settings-row/` |
+| aceternity | `ui/aceternity/` | 既有视觉效果组件                                                                       |
 
 ## 目录与导出
 
@@ -33,15 +30,14 @@
 ## 当前族目录
 
 - `base/kbd/` — Kbd（快捷键提示键帽）
-- `base/badges/` — StatusBadge（状态点徽章；NodeTypeBadge 规划中）
-- `base/buttons/` — IconButton / ToolButton（IconButton 含 ghost/default/outline/solid/danger 变体；ButtonGroup 规划中）
+- `base/badges/` — StatusBadge（状态点徽章）
+- `base/buttons/` — IconButton / ToolButton（IconButton 含 ghost/default/outline/solid/danger 变体）
 - `base/segmented-control/` — SegmentedControl（分段单选，thumb 滑动，泛型 + block/size）
 - `base/checkbox/` — Checkbox + CheckboxGroup（原生 input + 自绘 glyph，checked/indeterminate/bare）
-- `base/select/` — Select（RAC 单选壳，value/options/allowClear；多选/搜索 ComboBox 待建）
+- `base/select/` — Select（RAC 单选壳，value/options/allowClear）
 - `base/tooltip/` — Tooltip（RAC 浮层，AntD 8 向 placement 映射，title 空不渲染）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — AppModal（产品弹窗壳，`flush` 去掉 AntD 默认内边距）
 - `product/app-drawer/` — AppDrawer（产品侧栏壳）
-- `base/buttons/` — IconButton / ToolButton / ButtonGroup（规划中，P0）
