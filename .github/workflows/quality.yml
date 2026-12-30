@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - codex/wp019-studio-media
-      - main
     tags: ["v*"]
   workflow_dispatch:
   workflow_call:
@@ -36,28 +35,48 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - run: python3 .github/test_ci_scope.py
-      - run: python3 .github/check_delivery.py
+      - run: python3 -B .github/test_ci_scope.py
+      - run: python3 -B .github/check_delivery.py
       - run: python3 -B .github/test_check_delivery.py
-      - name: Require full checks for workflow or selector changes
+      - name: Select checks for the complete merge tree
         id: select
-        env:
-          DIRECT: ${{ github.workflow == 'Quality checks' }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
+        env:
+          DIRECT_PR: ${{ github.event_name == 'pull_request' && startsWith(github.workflow_ref, format('{0}/.github/workflows/quality.yml@', github.repository)) }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [[ "$DIRECT" = true && "$BASE" =~ ^[a-f0-9]{40}$ ]] && git diff --quiet "$BASE" HEAD -- .github/ci_scope.py .github/test_ci_scope.py .github/workflows; then
-            python3 .github/ci_scope.py
-          else
-            echo "No trusted baseline or CI has changed. Require full checks."
-            echo "mode=full" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          full() { echo "mode=full" >> "$GITHUB_OUTPUT"; exit 0; }
+          [[ "$DIRECT_PR" == true && "$BASE" =~ ^[a-f0-9]{40}$ ]] || full
+          # A changed selector cannot downgrade a concurrent application change.
+          if ! git diff --quiet "$BASE" HEAD -- .github/ci_scope.py; then
+            git diff --quiet --no-renames "$BASE" HEAD -- . \
+              ':(exclude).github/workflows/quality.yml' ':(exclude).github/ci_scope.py' ':(exclude).github/test_ci_scope.py' \
+              ':(exclude).github/check_delivery.py' ':(exclude).github/test_check_delivery.py' \
+              ':(exclude)deploy/delivery.json' ':(exclude).github/CI.md' ':(exclude).github/CD.md' \
+              ':(exclude)AGENTS.md' ':(exclude)CONTRIBUTING.md' || full
           fi
-      - name: Validate the selector output
-        if: steps.select.outputs.mode != 'full' && steps.select.outputs.mode != 'docs'
+          python3 -B .github/ci_scope.py
+      - name: Require a recognized scope
+        if: "!contains(fromJSON('[\"full\",\"docs\",\"governance\"]'), steps.select.outputs.mode)"
         run: exit 1
       - name: Report pending draft checks
         if: github.event.pull_request.draft == true && steps.select.outputs.mode == 'full'
         run: echo "Application checks pending until ready for review." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check changed web documentation with the existing formatter
+        if: steps.select.outputs.format == 'true'
+        working-directory: web
+        run: |
+          npm install --prefix "$RUNNER_TEMP/format" --ignore-scripts --no-package-lock --no-audit --no-fund prettier@3.9.5
+          cp scripts/check-changed-formatting.mjs "$RUNNER_TEMP/format/"
+          node "$RUNNER_TEMP/format/check-changed-formatting.mjs"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.select.outputs.readme == 'true'
+        with:
+          bun-version: 1.3.9
+      - name: Verify the welcome page contributor input
+        if: steps.select.outputs.readme == 'true'
+        run: bun test ./web/test/welcome-contributors.test.ts
 
   agent-lint:
     needs: scope
