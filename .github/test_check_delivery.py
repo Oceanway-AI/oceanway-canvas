@@ -25,9 +25,9 @@ class DeliveryTest(unittest.TestCase):
         self.assertIs(result["executionAuthorized"], False)
         self.assertEqual(result["routes"], {
             'studio-web/test': 'ow-test2',
-            'studio-web/production': None,
+            'studio-web/production': 'ow1',
             'studio-api/test': 'ow-test2',
-            'studio-api/production': None,
+            'studio-api/production': 'ow1',
             'suite-drama/test': 'ow-test2',
             'suite-drama/production': None,
             'suite-commerce/test': 'ow-test2',
@@ -37,9 +37,10 @@ class DeliveryTest(unittest.TestCase):
     def test_targets_and_fields_are_exact(self):
         for unit in self.doc["units"]:
             for env, route in unit["environments"].items():
-                for key, value in (("target", "ow4" if route["target"] != "ow4" else "ow-test2"),
-                                   ("adapter", None), ("acceptance", None), ("approved", True)):
-                    with self.subTest(service=unit["service"], env=env, key=key):
+                wrong = [("target", host) for host in ("ow1", "ow4", "ow-test2", "ow-test", None)
+                         if host != route["target"]]
+                for key, value in wrong + [("adapter", None), ("acceptance", None), ("approved", True)]:
+                    with self.subTest(service=unit["service"], env=env, key=key, value=value):
                         unit["environments"][env] = {**route, key: value}
                         self.reject()
                         unit["environments"][env] = route

@@ -7,11 +7,11 @@ PROJECT = "oceanway-canvas"
 EXPECTED = {
     'studio-web': (
         {'web': 'static'},
-        {'test': 'ow-test2', 'production': None},
+        {'test': 'ow-test2', 'production': 'ow1'},
     ),
     'studio-api': (
         {'backend': 'native'},
-        {'test': 'ow-test2', 'production': None},
+        {'test': 'ow-test2', 'production': 'ow1'},
     ),
     'suite-drama': (
         {'backend': 'native'},
