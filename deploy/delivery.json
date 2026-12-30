@@ -1,5 +1,5 @@
 {
-  "schema": "ow.delivery/v1",
+  "schema": "ow.delivery/v2",
   "project": "oceanway-canvas",
   "units": [
     {
@@ -9,14 +9,10 @@
       },
       "environments": {
         "test": {
-          "target": "ow-test2",
-          "adapter": null,
-          "acceptance": null
+          "target": "ow-test2"
         },
         "production": {
-          "target": null,
-          "adapter": null,
-          "acceptance": null
+          "target": null
         }
       }
     },
@@ -27,14 +23,10 @@
       },
       "environments": {
         "test": {
-          "target": "ow-test2",
-          "adapter": null,
-          "acceptance": null
+          "target": "ow-test2"
         },
         "production": {
-          "target": null,
-          "adapter": null,
-          "acceptance": null
+          "target": null
         }
       }
     },
@@ -45,14 +37,10 @@
       },
       "environments": {
         "test": {
-          "target": "ow-test2",
-          "adapter": null,
-          "acceptance": null
+          "target": "ow-test2"
         },
         "production": {
-          "target": null,
-          "adapter": null,
-          "acceptance": null
+          "target": null
         }
       }
     },
@@ -63,14 +51,10 @@
       },
       "environments": {
         "test": {
-          "target": "ow-test2",
-          "adapter": null,
-          "acceptance": null
+          "target": "ow-test2"
         },
         "production": {
-          "target": null,
-          "adapter": null,
-          "acceptance": null
+          "target": null
         }
       }
     }

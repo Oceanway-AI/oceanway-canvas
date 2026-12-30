@@ -61,4 +61,4 @@
 
 - 按[贡献指南](CONTRIBUTING.md)与 [PR 模板](.github/pull_request_template.md)说明风险、检查结果、未验范围和必要截图。提交标题用 `<type>(<scope>): <业务模块> - <变更摘要>`，类型为 `feat|fix|refactor|perf|docs|test|build|ci|chore|revert`。只暂存本人任务文件。
 - 推送、开 PR、合并、标签或手动运行前逐项核实授权与[实际触发条件](.github/workflows/quality.yml)。仅明确允许跳过 CI 时使用 `[skip ci]`。冲突处理或同步主线后复验最终候选，红色检查须定位修复，不沿用旧提交结果。
-- 个人预览、测试站、生产及回退各自核实权限。按[交付说明](.github/CD.md)和 Docs 的 DEV-X-04-001 执行。镜像仅通过 `ow-build` 获取受控的 `linux/amd64` 制品，核对摘要和清场回执。不得恢复上游自动更新或 GitHub 直发。切换前核实各端兼容性、共享 API、worker、数据库迁移顺序、备份、在途任务和回退点。记录环境、前后端提交、制品、配置、数据版本、Platform 依赖和实测结果。
+- 个人预览、测试站、生产及回退各自核实权限。按[交付说明](.github/CD.md)和 Docs 的 `policy.ci-images` 执行。镜像仅通过 `ow-build` 获取受控的 `linux/amd64` 制品，核对摘要和清场回执。不得恢复上游自动更新或 GitHub 直发。切换前核实各端兼容性、共享 API、worker、数据库迁移顺序、备份、在途任务和回退点。记录环境、前后端提交、制品、配置、数据版本、Platform 依赖和实测结果。
