@@ -2,11 +2,12 @@
 <!-- OceanWay project: oceanway-canvas -->
 ## OceanWay 项目协作规范
 
-开工和恢复主动使用 [oceanway-devops](<../operations/oceanway-docs/governance/skills/oceanway-devops/SKILL.md>)。从当前目录运行已安装技能的 `node "$OW" context`，`OW` 是该技能的 `scripts/workflow.mjs` 绝对路径。核对工程、工作树、适用的工作区及各级 AGENTS 和本轮授权。按 context 核实的 Docs 根读取[治理规范](<../operations/oceanway-docs/content/docs/01_组织与品牌/03_仓库与治理/BDOC-03-002_文档归属修订与交付状态规范.mdx>)和[项目入口](<../operations/oceanway-docs/content/docs/03_项目/oceanway-canvas/index.mdx>)。相对链接失效时沿该根定位相同路径。来源冲突先核实，不沿用历史授权。
+开工和恢复主动使用 [oceanway-devops](<../operations/oceanway-docs/governance/skills/oceanway-devops/SKILL.md>)。从当前目录运行已安装技能的 `node "$OW" context`，`OW` 是该技能的 `scripts/workflow.mjs` 绝对路径。核对工程、工作树、适用的工作区及各级 AGENTS 和本轮授权。按 context 核实的 Docs 根读取[治理规范](<../operations/oceanway-docs/content/docs/01_组织与品牌/03_仓库与治理/policy.documentation_文档归属修订与交付状态规范.mdx>)和[项目入口](<../operations/oceanway-docs/content/docs/03_项目/oceanway-canvas/index.mdx>)。相对链接失效时沿该根定位相同路径。来源冲突先核实，不沿用历史授权。
 
 1. 在 Docs 执行 `pnpm --silent agent find "业务原话"`，按产品与例外补查。用 `inspect` 核对能力条款、契约、实际调用和版本。说明已读步骤、基线与下一动作。只读讨论不写文件。
 2. 同一目标用 `resume` 接续原 Change。独立修复只记一份 Change，业务改变再改受影响的 Spec。并行前明确读写范围、前置和汇合条件，用 `plan` 核对已声明的 DAG。跨仓交接绑定实际工作树并用 `check` 复核原摘要。保留本地修改、首次失败与重验结果，外部动作未知时禁止重发。
-3. 工程维护源码说明、测试、运行手册和脱敏原始证据。需求、规则、决定与进度归 Docs。交付说明版本、实测结果和未验项。CI 使用 GitHub 托管，CD 经 ow-test2，合并和发布分别核对授权。工程专属约定见下文。
+3. 工程维护源码说明、测试、运行手册和脱敏原始证据。需求、规则、决定与进度归 Docs。交付说明版本、实测结果和未验项。CI 使用 GitHub 托管，CD 经 ow-test2，合并和发布分别核对授权。
+4. 按技能 `references/operations.md` 的标准交付和产品仓脚本执行，无需独立适配器验收或额外签批。测试核对团队范围，生产切换、迁移与回退分别核实明确授权。保留目标、摘要、清场、互斥、健康与业务验证、兼容回退和渠道强制签名。工程专属约定见下文。
 <!-- oceanway:governance:end -->
 
 # OceanWay Canvas
@@ -61,4 +62,4 @@
 
 - 按[贡献指南](CONTRIBUTING.md)与 [PR 模板](.github/pull_request_template.md)说明风险、检查结果、未验范围和必要截图。提交标题用 `<type>(<scope>): <业务模块> - <变更摘要>`，类型为 `feat|fix|refactor|perf|docs|test|build|ci|chore|revert`。只暂存本人任务文件。
 - 推送、开 PR、合并、标签或手动运行前逐项核实授权与[实际触发条件](.github/workflows/quality.yml)。仅明确允许跳过 CI 时使用 `[skip ci]`。冲突处理或同步主线后复验最终候选，红色检查须定位修复，不沿用旧提交结果。
-- 个人预览、测试站、生产及回退各自核实权限。按[交付说明](.github/CD.md)和 Docs 的 DEV-X-04-001 执行。镜像仅通过 `ow-build` 获取受控的 `linux/amd64` 制品，核对摘要和清场回执。不得恢复上游自动更新或 GitHub 直发。切换前核实各端兼容性、共享 API、worker、数据库迁移顺序、备份、在途任务和回退点。记录环境、前后端提交、制品、配置、数据版本、Platform 依赖和实测结果。
+- 个人预览、测试站、生产及回退各自核实权限。按[交付说明](.github/CD.md)和 Docs 的 `policy.ci-images` 执行。镜像仅通过 `ow-build` 获取受控的 `linux/amd64` 制品，核对摘要和清场回执。不得恢复上游自动更新或 GitHub 直发。切换前核实各端兼容性、共享 API、worker、数据库迁移顺序、备份、在途任务和回退点。记录环境、前后端提交、制品、配置、数据版本、Platform 依赖和实测结果。
