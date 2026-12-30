@@ -102,7 +102,17 @@ type dramaActionPreviewToken struct {
 	SnapshotHash string `json:"snapshotHash"`
 	Expires      int64  `json:"expires"`
 }
+
+// A price book belongs to one authorized preview or one release validation.
+// It is never shared by requests and is not included in a preview receipt.
+type dramaQuoteKey struct {
+	model, variant, protocol, price, capability string
+	connection                                  int64
+	parameters                                  [sha256.Size]byte
+}
+
 type dramaActionPrepared struct {
+	prices      map[dramaQuoteKey]platformclient.MediaPriceEstimate
 	View        DramaActionPreview
 	Token       dramaActionPreviewToken
 	Run         *dramaRun
@@ -503,6 +513,41 @@ func (s *Service) prepareStudioDramaAction(ctx context.Context, session platform
 func (p *dramaActionPrepared) addDependency(id, reason, message string) {
 	p.View.Dependencies = append(p.View.Dependencies, DramaActionDependency{ObjectID: id, Reason: reason, Message: message})
 }
+
+// Platform replaces the prompt before metering OpenAI image generation.
+// Keep every other native field (including unknown/new ones) in the price key.
+// The execution binding below always hashes the original, unmodified body.
+func dramaPriceInput(protocol string, in platformclient.MediaPriceEstimateRequest) dramaQuoteKey {
+	body := in.NativeRequest
+	if protocol == "openai.image.generate" {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) == nil && fields["prompt"] != nil {
+			delete(fields, "prompt")
+			if normalized, err := json.Marshal(fields); err == nil {
+				body = normalized
+			}
+		}
+	}
+	return dramaQuoteKey{model: in.Model, variant: in.VariantID, protocol: protocol, price: in.ExpectedPriceVersion, capability: in.ExpectedCapabilityRevision, connection: in.ExpectedConnectionRevision, parameters: sha256.Sum256(body)}
+}
+
+// Deduplicate successful reads only for this preflight. Failures never authorize execution.
+func (p *dramaActionPrepared) readPrice(ctx context.Context, session platformclient.SessionContext, protocol string, in platformclient.MediaPriceEstimateRequest) (platformclient.MediaPriceEstimate, error) {
+	key := dramaPriceInput(protocol, in)
+	if q, ok := p.prices[key]; ok {
+		return q, nil
+	}
+	client := p.Run.s.studioGateway(ctx).Client
+	result, err := client.EstimateMediaPrice(ctx, session, in)
+	if err == nil {
+		if p.prices == nil {
+			p.prices = make(map[dramaQuoteKey]platformclient.MediaPriceEstimate)
+		}
+		p.prices[key] = result.Data
+	}
+	return result.Data, err
+}
+
 func (p *dramaActionPrepared) quote(ctx context.Context, session platformclient.SessionContext, id string, input CreateTaskRequest) error {
 	ctx = p.Run.s.domainContext(ctx, "drama")
 	media, ok := p.Run.platformRun.Media[input.Model]
@@ -519,7 +564,7 @@ func (p *dramaActionPrepared) quote(ctx context.Context, session platformclient.
 		p.addDependency(id, "native_contract_required", "此提供方尚未支持稳定素材引用的预检")
 		return nil
 	}
-	quote, err := p.Run.s.studioGateway(ctx).Client.EstimateMediaPrice(ctx, session, platformclient.MediaPriceEstimateRequest{Model: selected.Name, VariantID: selected.ID, NativeRequest: body, ExpectedPriceVersion: selected.Price.Version, ExpectedCapabilityRevision: media.CapRevision, ExpectedConnectionRevision: media.Connection})
+	q, err := p.readPrice(ctx, session, selected.NativeRequest.Protocol, platformclient.MediaPriceEstimateRequest{Model: selected.Name, VariantID: selected.ID, NativeRequest: body, ExpectedPriceVersion: selected.Price.Version, ExpectedCapabilityRevision: media.CapRevision, ExpectedConnectionRevision: media.Connection})
 	if err != nil {
 		mapped := studioCatalogError(err)
 		var appErr *AppError
@@ -528,7 +573,6 @@ func (p *dramaActionPrepared) quote(ctx context.Context, session platformclient.
 		}
 		return mapped
 	}
-	q := quote.Data
 	if q.Model != selected.Name || q.ModelType != selected.Kind || q.VariantID != selected.ID || q.PriceVersion != selected.Price.Version || q.CapabilityRevision != media.CapRevision || q.ConnectionRevision != media.Connection {
 		return dramaPreviewStale()
 	}

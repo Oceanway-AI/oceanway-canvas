@@ -156,7 +156,14 @@ func newFullDramaFixture(t *testing.T) *fullDramaFixture {
 	t.Cleanup(func() { transport.CloseIdleConnections(); transport.TLSClientConfig = oldTLS })
 	api := httptest.NewServer(http.HandlerFunc(p.serve))
 	t.Cleanup(api.Close)
-	env := map[string]string{"STUDIO_PLATFORM_ORIGIN": api.URL, "STUDIO_PLATFORM_PRODUCT_KEY": "fixture-only", "STUDIO_PUBLIC_ORIGIN": "https://studio.example.test", "STUDIO_PLATFORM_SESSION_HOSTS": "studio.example.test", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://studio.example.test"}
+	env := map[string]string{
+		"STUDIO_PLATFORM_PRODUCT":         model.ProjectHomeDrama,
+		"STUDIO_PLATFORM_ORIGIN":          api.URL,
+		"STUDIO_PLATFORM_PRODUCT_KEY":     "fixture-only",
+		"STUDIO_PUBLIC_ORIGIN":            "https://drama.example.test",
+		"STUDIO_PLATFORM_SESSION_HOSTS":   "drama.example.test",
+		"STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://drama.example.test",
+	}
 	s.studioPlatform, err = platformintegration.NewGatewayFromEnv(func(key string) string { return env[key] })
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +177,7 @@ func newFullDramaFixture(t *testing.T) *fullDramaFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.coordinator.Redis().Close() })
-	f := &fullDramaFixture{s: s, db: db, provider: p, session: platformclient.SessionContext{Host: "studio.example.test", Origin: "https://studio.example.test", Cookie: "fixture=full-drama"}}
+	f := &fullDramaFixture{s: s, db: db, provider: p, session: platformclient.SessionContext{Host: "drama.example.test", Origin: "https://drama.example.test", Cookie: "fixture=full-drama"}}
 	f.restart()
 	if _, err := f.s.StudioAuthorizeMaterials(t.Context(), &model.User{ID: "1", PlatformAuthenticated: true, PlatformSessionID: "full-fixture-session"}, f.session); err != nil {
 		t.Fatal(err)
@@ -255,12 +262,12 @@ func (p *fullDramaProvider) serve(w http.ResponseWriter, r *http.Request) {
 		if request.Budget.ObjectID != request.Task || p.start == "" || p.maxPoints == "" {
 			p.t.Errorf("invalid root budget intent: %+v", request)
 		}
-		reply(platformclient.ExecutionAuthorization{AuthorizationID: fullDramaGrant, Product: "studio", TaskReference: request.Task, RunBudgetID: "full-budget", ExpiresAt: time.Now().Add(time.Hour).Unix()})
+		reply(platformclient.ExecutionAuthorization{AuthorizationID: fullDramaGrant, Product: model.ProjectHomeDrama, TaskReference: request.Task, RunBudgetID: "full-budget", ExpiresAt: time.Now().Add(time.Hour).Unix()})
 		return
 	case "/internal/relay/run-budget":
 		reply(platformclient.RunBudgetBalance{ID: "full-budget", ObjectID: p.project, StartCommandID: p.start, MaxPoints: p.maxPoints, SpentPoints: "0", HeldPoints: "0", RemainingPoints: p.maxPoints})
 		return
-	case "/api/platform/v1/products/studio/media/price-preview":
+	case "/api/platform/v1/products/drama/media/price-preview":
 		if r.Header.Get("Cookie") != "fixture=full-drama" || r.Header.Get("X-Platform-Execution-Authorization") != "" {
 			p.t.Error("price preview requires original session, not a model grant")
 		}
@@ -331,7 +338,7 @@ func (p *fullDramaProvider) serve(w http.ResponseWriter, r *http.Request) {
 			p.t.Error(err)
 		}
 		p.postCounts[command.RequestID]++
-		if command.ProductTaskID != p.project || command.RequestID == "" || command.Consumption == nil || command.Consumption.WalletMaxPoints != "" {
+		if command.ProjectID != p.project || command.ProductTaskID != p.project || command.RequestID == "" || command.Consumption == nil || command.Consumption.WalletMaxPoints != "" {
 			p.t.Errorf("media left original budget: %+v", command)
 		}
 		if prior, ok := p.media[command.RequestID]; ok {
@@ -400,7 +407,7 @@ func (p *fullDramaProvider) serve(w http.ResponseWriter, r *http.Request) {
 			var input platformclient.BindingRequest
 			_ = json.NewDecoder(r.Body).Decode(&input)
 			id := "binding-" + input.TargetID
-			binding := platformclient.Binding{BindingID: id, AssetID: assetID, VersionID: a.Version.VersionID, TargetApp: "studio", TargetType: input.TargetType, TargetID: input.TargetID, Slot: input.Slot, State: "pending"}
+			binding := platformclient.Binding{BindingID: id, AssetID: assetID, VersionID: a.Version.VersionID, TargetApp: model.ProjectHomeDrama, TargetType: input.TargetType, TargetID: input.TargetID, Slot: input.Slot, State: "pending"}
 			p.bindings[id] = binding
 			reply(binding)
 			return

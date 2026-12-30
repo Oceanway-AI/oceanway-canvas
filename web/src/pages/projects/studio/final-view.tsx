@@ -15,7 +15,7 @@ import { CutLegacyDraftNotice } from "./cut-legacy-draft-notice";
 import type { CutRenderProgress } from "@/services/drama-cut-render";
 import { getDramaEpisode, saveDramaFinalCommand, type DramaEpisodeDetail } from "@/services/api/drama";
 import { ApiError } from "@/services/api/request";
-import { uploadResourceFile } from "@/services/api/resources";
+import { resolveResourceAccessURL, uploadResourceFile, waitForResourcePreview } from "@/services/api/resources";
 import { getPlatformUploadReceipt } from "@/services/api/platform-materials";
 import {
     assertDramaExportCanRegister,
@@ -27,7 +27,7 @@ import {
     type DramaExportOutput,
     type DramaExportRecord,
 } from "@/services/drama-export-session";
-import { downloadResource, formatClock, MediaThumb, useResourceMediaUrl } from "../drama-shared";
+import { downloadResource, formatClock, MediaThumb } from "../drama-shared";
 import { JianyingDraftPanel } from "./asset-transfer";
 import { CutPreview } from "./cut-preview";
 import { CutStart } from "./cut-start";
@@ -38,6 +38,35 @@ import { CutTimeline } from "./cut-timeline";
 import { CutAudioTools } from "./cut-audio-tools";
 import { useEpisodeCut } from "./use-episode-cut";
 import "./episode-cut.css";
+
+// Registration confirms the MP4, not its streaming derivative. Only the
+// material service can distinguish pending conversion from an access denial.
+function FinalPlayback({ resourceId }: { resourceId: string }) {
+    const [url, setUrl] = useState<string | null>();
+    useEffect(() => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => {
+            controller.abort();
+            setUrl(null);
+        }, 180_000);
+        void waitForResourcePreview(`resource:${resourceId}`, "playback", controller.signal)
+            .then((access) => {
+                if (!controller.signal.aborted) setUrl(resolveResourceAccessURL(access.url));
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setUrl(null);
+            })
+            .finally(() => clearTimeout(timeout));
+        return () => {
+            clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [resourceId]);
+
+    if (url === undefined) return <span role="status">正在准备成片播放，原件可下载…</span>;
+    if (!url) return <span role="alert">成片暂时无法播放，可下载视频查看。</span>;
+    return <video className="cut-original-preview" aria-label="本集成片" src={url} controls playsInline preload="metadata" onError={() => setUrl(null)} />;
+}
 
 export function FinalView({
     projectId,
@@ -95,7 +124,6 @@ export function FinalView({
     const exported = exportState?.record.workspaceId === workspaceId && exportState.record.scope === editor.session.scope && exportState.record.projectId === projectId && exportState.record.episodeId === episode.id ? exportState : null;
     const exportGeneration = useRef(0);
     const [saved, setSaved] = useState(false);
-    const originalUrl = useResourceMediaUrl(reviewing ? episode.finalResourceId : undefined);
     const workspace = useRef<HTMLElement>(null);
     const videoInput = useRef<HTMLInputElement>(null);
     const audioInput = useRef<HTMLInputElement>(null);
@@ -620,11 +648,7 @@ export function FinalView({
                         <section className="cut-viewer" aria-label="剪辑监看">
                             {reviewing ? (
                                 <div className="cut-monitor">
-                                    {originalUrl ? (
-                                        <video key={originalUrl} className="cut-original-preview" aria-label="本集成片" src={originalUrl} controls playsInline preload="metadata" onError={() => fail("成片暂时无法播放，可下载视频查看。")} />
-                                    ) : (
-                                        <span role="status">正在读取成片…</span>
-                                    )}
+                                    <FinalPlayback key={JSON.stringify([editor.session.scope, workspaceId, episode.finalResourceId])} resourceId={episode.finalResourceId!} />
                                 </div>
                             ) : (
                                 <CutPreview

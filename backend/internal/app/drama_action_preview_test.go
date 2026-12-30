@@ -18,11 +18,12 @@ import (
 )
 
 type dramaPreviewProvider struct {
-	quotes       atomic.Int64
-	otherWrites  atomic.Int64
-	changed      atomic.Bool
-	unavailable  atomic.Bool
-	afterBalance atomic.Value
+	quotes          atomic.Int64
+	transientQuotes atomic.Int64
+	otherWrites     atomic.Int64
+	changed         atomic.Bool
+	unavailable     atomic.Bool
+	afterBalance    atomic.Value
 }
 
 func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*Service, *gorm.DB, platformclient.SessionContext, *dramaPreviewProvider, DramaActionPreviewRequest) {
@@ -57,7 +58,11 @@ func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*S
 			_ = json.NewEncoder(w).Encode(data)
 			return
 		case "/api/platform/v1/products/studio/media/price-preview":
-			provider.quotes.Add(1)
+			if provider.quotes.Add(1) <= provider.transientQuotes.Load() {
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"success":false,"code":"temporarily_unavailable"}`))
+				return
+			}
 			if r.Header.Get("Cookie") != "fixture=preview" || r.Header.Get("X-Platform-Execution-Authorization") != "" {
 				t.Error("quote must use ordinary session, not execution grant")
 			}
