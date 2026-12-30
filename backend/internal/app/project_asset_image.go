@@ -11,6 +11,8 @@ import (
 )
 
 type ProjectAssetVisualSummary struct {
+	Width      int            `json:"width,omitempty"`
+	Height     int            `json:"height,omitempty"`
 	Definition map[string]any `json:"definition"`
 	Status     string         `json:"status"`
 }

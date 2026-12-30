@@ -1,3 +1,6 @@
+import { MaterialUsageModal } from "@/components/assets/material-usage";
+import { useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
+import { ProjectReferences } from "./project-references";
 import { useDramaApp } from "./feedback-center";
 import { DramaNativeAssetEditor } from "./native-asset-editor";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -122,6 +125,9 @@ export function CastPanel({
     const [showLooks, setShowLooks] = useState(true);
     const [creating, setCreating] = useState(false);
     const [importing, setImporting] = useState(false);
+    const scope = useWorkspaceProjectScope();
+    const [referencesOpen, setReferencesOpen] = useState(false);
+    const [usage, setUsage] = useState<DramaCast>();
     const [creatingLook, setCreatingLook] = useState<DramaCast>();
     const [editorActions, setEditorActions] = useState<CastEditorActions>();
     const [metadataRequest, setMetadataRequest] = useState<CastMetadataRequest>();
@@ -237,7 +243,16 @@ export function CastPanel({
                     onSelect={select}
                     onKind={selectKind}
                     onAddLook={focusedGroup.primary.kind === "character" && !focusedGroup.primary.parentId && cast.filter((item) => item.parentId === focusedGroup.primary.id).length < 6 ? addLook : undefined}
-                    tools={detailTools}
+                    tools={
+                        <>
+                            {focused.assetId ? (
+                                <Button size="small" type="text" onClick={() => setUsage(focused)}>
+                                    使用位置
+                                </Button>
+                            ) : null}
+                            {detailTools}
+                        </>
+                    }
                     busy={editorActions?.castId === focused.id && editorActions.busy}
                     actions={{
                         ...(editorActions?.castId === focused.id ? { replaceImage: editorActions.replaceImage, pickImage: editorActions.pickImage } : {}),
@@ -291,6 +306,7 @@ export function CastPanel({
                         </div>
                         <Input className="drama-asset-search" aria-label="搜索资产名称" placeholder="搜索资产名称" prefix={<Search className="size-4" />} value={search} onChange={(event) => setSearch(event.target.value)} allowClear />
                         <div className="drama-asset-library-actions">
+                            <Button onClick={() => setReferencesOpen(true)}>项目素材</Button>
                             <Button icon={<Link2 className="size-4" />} onClick={() => setImporting(true)}>
                                 关联素材
                             </Button>
@@ -365,7 +381,9 @@ export function CastPanel({
                     }}
                 />
             ) : null}
-            {importing ? <CastProjectImport projectId={projectId} productionRevision={productionRevision} currentCast={cast} onClose={() => setImporting(false)} onImported={onChanged} /> : null}
+            {referencesOpen ? <ProjectReferences key={scope + projectId} projectId={projectId} onClose={() => setReferencesOpen(false)} /> : null}
+            {usage ? <MaterialUsageModal asset={{ id: usage.assetId, title: [usage.name, usage.lookName].filter(Boolean).join(" · ") }} onClose={() => setUsage(undefined)} /> : null}
+            {importing ? <CastProjectImport key={scope + projectId} projectId={projectId} productionRevision={productionRevision} currentCast={cast} onClose={() => setImporting(false)} onImported={onChanged} /> : null}
             {creatingLook ? (
                 <CastLookCreateDialog
                     projectId={projectId}
@@ -780,7 +798,7 @@ export function CastEditor({
                 }
             />
             {nativeEditorOpen ? <DramaNativeAssetEditor cast={cast} allCast={[...(parent ? [parent] : []), cast, ...looks]} onClose={() => setNativeEditorOpen(false)} onChanged={onChanged} /> : null}
-            {libraryOpen ? <CastLibraryPicker open={libraryOpen} cast={cast} onClose={() => setLibraryOpen(false)} onPick={adoptLibraryImage} /> : null}
+            {libraryOpen ? <CastLibraryPicker projectId={projectId} open={libraryOpen} cast={cast} onClose={() => setLibraryOpen(false)} onPick={adoptLibraryImage} /> : null}
             <input
                 ref={fileRef}
                 type="file"
@@ -1139,7 +1157,7 @@ export const SettingsPanel = memo(function SettingsPanel({
                                     <div className="drama-settings-regen">
                                         <div>
                                             <strong>已有参考图保持不变</strong>
-                                            <span>保存设置后，在资产库选择具体资产重新生成；已有结果和锁定素材保留。</span>
+                                            <span>保存设置后，在作品资产选择具体资产重新生成；已有结果和锁定素材保留。</span>
                                         </div>
                                         {onOpenAssets && <Button onClick={onOpenAssets}>查看资产</Button>}
                                     </div>

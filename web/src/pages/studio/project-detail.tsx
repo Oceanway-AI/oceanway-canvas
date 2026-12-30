@@ -11,6 +11,7 @@ import { RelativeTime } from "@/components/ui/product/relative-time";
 import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { createWorkspaceProjectCanvas, getWorkspaceProject, type WorkspaceCanvasSummary } from "@/services/api/workspace-projects";
 import { ProjectContent } from "./project-content";
+import { ProjectMaterialViews } from "@/components/assets/project-material-views";
 import { ProjectMaterials } from "./project-materials";
 import { ProjectNativeButton } from "./project-native-button";
 import { projectCanvasPath, projectSiteNames, projectTypeNames, useWorkspaceProjectScope, workspaceProjectScope } from "./project-presentation";
@@ -104,7 +105,15 @@ function ProjectDetail({ projectId, scope }: { projectId: string; scope: string 
                 className="mt-5"
                 items={[
                     { key: "content", label: `内容 (${detail.data.content.length})`, children: <ProjectContent detail={detail.data} editable={general} onChanged={refresh} scope={scope} /> },
-                    { key: "materials", label: `素材 (${detail.data.materials.length})`, children: <ProjectMaterials materials={detail.data.materials} projectId={project.id} editable={general} onChanged={refresh} scope={scope} /> },
+                    {
+                        key: "materials",
+                        label: "项目素材",
+                        children: (
+                            <ProjectMaterialViews project={{ app: project.homeSite, project_id: project.id }} referenceLabel={"项目引用 · " + detail.data.materials.length}>
+                                <ProjectMaterials materialSync={detail.data.materialSync} materials={detail.data.materials} projectId={project.id} editable={general} onChanged={refresh} scope={scope} />
+                            </ProjectMaterialViews>
+                        ),
+                    },
                     {
                         key: "canvases",
                         label: `画布 (${canvases.length})`,

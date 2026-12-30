@@ -51,9 +51,12 @@ func (r *Repository) assignWorkspaceCanvas(userID, canvasID, projectID string) e
 
 // WorkspaceProjects reads the real project aggregate. Standalone canvases are
 // intentionally absent: they keep their own library and editing lifecycle.
-func (r *Repository) WorkspaceProjects(userID, site, query, afterID string, afterTime time.Time, limit int) ([]model.Project, error) {
+func (r *Repository) WorkspaceProjects(userID, site, projectType, query, afterID string, afterTime time.Time, limit int) ([]model.Project, error) {
 	rows := make([]model.Project, 0)
-	db := r.db.Where("user_id = ?", userID)
+	db := r.personalProjects(userID)
+	if projectType != "" {
+		db = db.Where("type = ?", projectType)
+	}
 	if site != "all" {
 		db = db.Where("home_site = ?", site)
 	}
@@ -71,11 +74,25 @@ func (r *Repository) WorkspaceProjects(userID, site, query, afterID string, afte
 // Callers use the same transaction for the canvas and the project pointer.
 func (r *Repository) LockProjectForUser(userID, id string) (*model.Project, error) {
 	var project model.Project
-	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", id, userID).First(&project).Error
+	err := r.personalProjects(userID).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&project).Error
 	return &project, err
 }
 
 func (r *Repository) SetProjectMainCanvas(userID, projectID, canvasID string) error {
 	return r.db.Model(&model.Project{}).Where("id = ? AND user_id = ?", projectID, userID).
 		Updates(map[string]any{"main_canvas_id": canvasID, "revision": clause.Expr{SQL: "revision + 1"}, "updated_at": time.Now().UTC()}).Error
+}
+
+func (r *Repository) LockReferenceAsset(userID, id string) (*model.Asset, error) {
+	var asset model.Asset
+	if err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND user_id = ?", id, userID).First(&asset).Error; err != nil {
+		return nil, err
+	}
+	return &asset, nil
+}
+
+func (r *Repository) LockProjectCanvasDocuments(userID, projectID string) ([]model.CanvasProject, error) {
+	var rows []model.CanvasProject
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "title", "payload_json").Where("project_id = ? AND user_id = ? AND platform_workspace_id = ''", projectID, userID).Order("id").Find(&rows).Error
+	return rows, err
 }

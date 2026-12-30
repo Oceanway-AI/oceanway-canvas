@@ -734,6 +734,9 @@ func (s *Service) characterCard(userID string, asset *model.Asset) (CharacterCar
 	if err != nil {
 		return CharacterCardSummary{}, err
 	}
+	if version.AssetID != asset.ID {
+		return CharacterCardSummary{}, BadAuthRequest("角色版本与资产不匹配")
+	}
 	card, err := s.characterCardVersion(userID, version)
 	if err != nil {
 		return card, err
@@ -745,7 +748,12 @@ func (s *Service) characterCard(userID string, asset *model.Asset) (CharacterCar
 	if cast != nil {
 		card.Definition = cast.AssetDefinition
 		if cast.ImageResourceID != "" {
-			card.VisualStatus = "ready"
+			for _, rep := range card.Representations {
+				if rep.ResourceID == cast.ImageResourceID {
+					card.VisualStatus = "ready"
+					break
+				}
+			}
 		}
 		if cast.ParentID != "" {
 			parent, err := s.repo.DramaCast(cast.ProjectID, cast.ParentID)
@@ -755,6 +763,9 @@ func (s *Service) characterCard(userID string, asset *model.Asset) (CharacterCar
 			parentVersion, err := s.repo.AssetVersion(parent.AssetVersionID)
 			if err != nil {
 				return card, err
+			}
+			if parentVersion.AssetID != parent.AssetID {
+				return card, BadAuthRequest("角色造型与基础版本不匹配")
 			}
 			parentCard, err := s.characterCardVersion(userID, parentVersion)
 			if err != nil {
@@ -771,7 +782,7 @@ func (s *Service) characterCardVersion(userID string, version *model.AssetVersio
 	if err := json.Unmarshal([]byte(version.DefinitionJSON), &definition); err != nil {
 		return CharacterCardSummary{}, err
 	}
-	stored, err := s.repo.AssetRepresentations(version.ID)
+	stored, err := s.repo.CharacterCardImages(userID, version.ID)
 	if err != nil {
 		return CharacterCardSummary{}, err
 	}

@@ -143,6 +143,20 @@ func RegisterStudioMaterialRoutes(api *gin.RouterGroup, svc *service.Service) {
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Redirect(http.StatusTemporaryRedirect, items[0].Access.URL)
 	})
+	api.GET("/materials/projects", func(c *gin.Context) {
+		if _, err := currentUser(c, svc); err != nil {
+			failService(c, err)
+			return
+		}
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+		if page < 1 || limit < 1 || limit > 100 {
+			failService(c, service.BadAuthRequest("项目分页参数无效"))
+			return
+		}
+		data, response, err := svc.StudioMaterialProjects(c.Request.Context(), platformintegration.Session(c.Request), platformclient.ProjectQuery{Page: page, Limit: limit, App: c.Query("app"), Query: c.Query("q")})
+		studioMaterialReply(c, data, response, err)
+	})
 	api.GET("/materials/assets", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
@@ -155,7 +169,21 @@ func RegisterStudioMaterialRoutes(api *gin.RouterGroup, svc *service.Service) {
 			failService(c, service.BadAuthRequest("素材分页参数无效"))
 			return
 		}
-		data, response, err := svc.StudioMaterialAssets(c.Request.Context(), user.ID, platformintegration.Session(c.Request), platformclient.AssetQuery{Page: page, Limit: limit, Query: c.Query("q"), Kind: c.Query("kind"), SourceType: c.Query("source_type"), Trash: c.Query("trash") == "true"})
+		query := platformclient.AssetQuery{Page: page, Limit: limit, Query: c.Query("q"), Kind: c.Query("kind"), SourceType: c.Query("source_type"), Trash: c.Query("trash") == "true",
+			Usage: c.Query("usage"), OriginApp: c.Query("origin_app"), ProjectApp: c.Query("project_app"), ProjectID: c.Query("project_id"), Sort: c.Query("sort")}
+		if (query.ProjectApp == "") != (query.ProjectID == "") || (query.Usage == "origin" && query.ProjectID == "") {
+			failService(c, service.BadAuthRequest("请选择完整的素材项目"))
+			return
+		}
+		if v, ok := c.GetQuery("starred"); ok {
+			if v != "true" && v != "false" {
+				failService(c, service.BadAuthRequest("收藏筛选参数无效"))
+				return
+			}
+			starred := v == "true"
+			query.Starred = &starred
+		}
+		data, response, err := svc.StudioMaterialAssets(c.Request.Context(), user.ID, platformintegration.Session(c.Request), query)
 		studioMaterialReply(c, data, response, err)
 	})
 	api.PATCH("/materials/assets/:id", func(c *gin.Context) {

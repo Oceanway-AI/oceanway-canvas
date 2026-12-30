@@ -13,7 +13,7 @@ const workImage = (work: Work) => imagePath(`work-${work.id.padStart(2, "0")}.jp
 const quickActions = [
     { id: "drama", title: "创作一键流", description: "从故事到镜头", Icon: Clapperboard, to: "/drama/film" },
     { id: "canvas", title: "无限画布", description: "创意驰骋，随心造景", Icon: Layers, to: "/canvas" },
-    { id: "asset", title: "免费资产", description: "角色、场景与道具", Icon: Images, to: "/drama/assets" },
+    { id: "asset", title: "素材库", description: "文件、项目素材与专业资产", Icon: Images, to: "/assets" },
     { id: "script", title: "剧本中心", description: "灵感落笔，故事成形", Icon: FileText, to: "/drama/scripts" },
 ];
 const categories = ["全部", "精选画布", "教育生活", "专业影视", "创作工具箱", "声漫剧场"];
@@ -199,7 +199,7 @@ function WorkPreview({ work, onClose }: { work: Work; onClose: () => void }) {
 
 function UnavailableSection({ section }: { section: Exclude<Section, "workshop"> }) {
     const { title, Icon } = sections.find((entry) => entry.id === section)!;
-    const entry = section === "drama" ? { to: "/drama/film", label: "进入影视制作" } : section === "assets" ? { to: "/drama/assets", label: "打开资产库" } : { to: "/drama/scripts", label: "进入剧本中心" };
+    const entry = section === "drama" ? { to: "/drama/film", label: "进入影视制作" } : section === "assets" ? { to: "/assets", label: "打开素材库" } : { to: "/drama/scripts", label: "进入剧本中心" };
     return (
         <div className="discovery-empty" role="status">
             <Icon size={30} strokeWidth={1.5} aria-hidden />

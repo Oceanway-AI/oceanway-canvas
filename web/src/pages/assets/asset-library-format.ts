@@ -38,8 +38,30 @@ export const assetCategoryIcons: Record<AssetCategory, LucideIcon> = {
  * 卡片摘要只放挑素材时真正比较的规格：图片/视频是清晰度与画幅，音频是时长与采样率。
  * 像素尺寸、大小和格式留在素材档案里（见 assetSummaryDetail 与 assetArchiveFacts）。
  */
+export function entityImageLabel(status?: string) {
+    switch (status) {
+        case "ready":
+            return "图片已就绪";
+        case "failed":
+            return "图片生成失败";
+        case "running":
+        case "generating":
+            return "图片生成中";
+        case "queued":
+            return "图片排队中";
+        default:
+            return "暂无图片";
+    }
+}
+export function assetSourceLabel(asset: LibraryAsset) {
+    const site = asset.metadata?.originApp;
+    const names: Record<string, string> = { drama: "Drama", studio: "Studio", commerce: "Commerce", console: "Console" };
+    const origin = typeof site === "string" ? names[site] || site : "";
+    return [origin, asset.source].filter(Boolean).join(" · ") || assetKindLabel(asset.kind, asset.category);
+}
+
 export function assetSummary(asset: LibraryAsset, audioSampleRate?: number) {
-    if (asset.kind === "entity") return asset.category === "environment" || asset.category === "prop" ? String(asset.data.definition.description || "待生成图片") : characterAssetSummary(asset);
+    if (asset.kind === "entity") return asset.category === "environment" || asset.category === "prop" ? String(asset.data.definition.description || entityImageLabel(asset.data.visualStatus)) : characterAssetSummary(asset);
     if (asset.kind === "text") return asset.data.content;
     if (asset.kind === "audio") return [formatAssetClock(asset.data.durationMs) || formatAssetDuration(asset.data.durationMs), formatAudioSampleRate(audioSampleRate)].filter(Boolean).join(" · ");
     if (asset.kind === "model" || asset.kind === "document") return `${asset.data.fileName} · ${formatBytes(asset.data.bytes)} · ${asset.data.mimeType}`;
@@ -70,8 +92,14 @@ export function assetSearchText(asset: LibraryAsset) {
 
 export function assetProjectLabel(asset: LibraryAsset) {
     const projectName = asset.metadata?.projectName;
-    if (typeof projectName === "string" && projectName.trim()) return projectName;
-    return Array.isArray(asset.metadata?.projectIds) && asset.metadata.projectIds.length ? "已关联项目" : "未关联项目";
+    const ids = Array.isArray(asset.metadata?.projectIds) ? asset.metadata.projectIds : [];
+    if (typeof projectName === "string" && projectName.trim()) {
+        if (asset.metadata?.platformMaterial || !ids.length) return projectName;
+        return [projectName, String(ids[0]).slice(0, 8), ids.length > 1 ? "共 " + ids.length + " 个项目" : ""].filter(Boolean).join(" · ");
+    }
+    if (ids.length) return "已关联 " + ids.length + " 个项目";
+    if (typeof asset.metadata?.originProjectId === "string") return "来源项目 · " + asset.metadata.originProjectId.slice(0, 8);
+    return asset.metadata?.platformMaterial ? "暂无项目记录" : "查看使用位置";
 }
 
 export function assetKindLabel(kind: AssetKind | "document", category?: string) {

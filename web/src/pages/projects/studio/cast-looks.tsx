@@ -346,6 +346,7 @@ export function CastLooks({ projectId, character, looks, restyle, onChanged, pro
             {previewLook?.imageResourceId ? <CanvasImagePreview storageKey={`resource:${previewLook.imageResourceId}`} alt={previewLook.lookName || "造型"} onClose={() => setPreviewLook(undefined)} /> : null}
             {libraryLook ? (
                 <CastLibraryPicker
+                    projectId={projectId}
                     open
                     cast={libraryLook}
                     onClose={() => setLibraryLook(undefined)}

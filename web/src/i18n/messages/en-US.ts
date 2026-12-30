@@ -34,6 +34,7 @@ export const enUS: Messages = {
             manage: "Workspace",
         },
         sidebar: {
+            viralRecreation: "Viral video recreation",
             drama: "Drama workspace",
             home: "Create",
             projects: "Short dramas",

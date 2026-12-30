@@ -66,7 +66,7 @@ func cloudAgentMediaDependencyHash(doc map[string]any, args cloudAgentMediaArgs)
 	}
 	resourceProjection := func(metadata map[string]any) map[string]any {
 		resource := map[string]any{}
-		for _, key := range []string{"storageKey", "assetId", "resourceId", "generationTaskId", "outputReference", "status", "mimeType", "naturalWidth", "naturalHeight", "width", "height", "durationMs", "etag", "characterAssetId", "characterVersionId", "characterVersionPolicy"} {
+		for _, key := range []string{"storageKey", "assetId", "assetVersionId", "resourceId", "generationTaskId", "outputReference", "status", "mimeType", "naturalWidth", "naturalHeight", "width", "height", "durationMs", "etag", "characterAssetId", "characterVersionId", "characterVersionPolicy"} {
 			if value, exists := metadata[key]; exists {
 				resource[key] = value
 			}

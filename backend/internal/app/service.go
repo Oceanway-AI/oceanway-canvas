@@ -66,6 +66,8 @@ type Service struct {
 	readCachesOnce           sync.Once
 	concurrencyReadCache     *platform.BoundedReadCache[string, platform.RuntimeTaskPolicy]
 	textReplayReadCache      *platform.BoundedReadCache[textReplayCacheKey, *TextReplayResult]
+	videoObservationCache    *platform.BoundedReadCache[videoViewKey, []videoObservation]
+	visionOriginalCache      *platform.BoundedReadCache[visionOriginalKey, []byte]
 	routeVersionReadCache    *platform.BoundedReadCache[string, int64]
 	geminiCacheLocks         map[string]*geminiCacheKeyLock
 	routeCatalogRetryAt      time.Time

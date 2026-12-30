@@ -18,7 +18,7 @@ export function jobCharge(job: DramaJob, platformIdentity: boolean) {
 
 export function jobLocationLabel(job: DramaJob) {
     if (job.castId) return "查看资产";
-    if (job.kind === "cast_image" || job.kind === "cast_extract") return "查看资产库";
+    if (job.kind === "cast_image" || job.kind === "cast_extract") return "查看作品资产";
     if (!job.episodeId) return job.kind === "plan" || job.kind === "bible" ? "查看剧本" : undefined;
     if (job.kind === "render" || job.kind === "compose") return "查看成片";
     if (!job.shotId) return "查看本集";

@@ -398,7 +398,7 @@ export function EcommerceProjectHistory({
                           ? `将删除「${deleteTarget.name}」。`
                           : `将删除跨页选中的 ${deleteTarget?.count || 0} 个电商项目。`}
                 </p>
-                <p>删除后项目无法恢复；已生成的图片仍保留在资产库，正在运行的任务不会因此取消。</p>
+                <p>删除后项目无法恢复。已生成的图片仍保留在素材库，运行中的任务会继续执行。</p>
             </Modal>
         </AppModal>
     );

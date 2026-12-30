@@ -29,7 +29,7 @@ func TestDramaNativeAssetUpgradePreservesIdentitiesAndHistory(t *testing.T) {
 	if err := db.Create(&take).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Where("version = ?", 114).Delete(&schemaMigration{}).Error; err != nil {
+	if err := db.Where("version >= ?", 114).Delete(&schemaMigration{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

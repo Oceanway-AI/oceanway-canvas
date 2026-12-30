@@ -24,7 +24,10 @@ const page = (name: string) => () => <div data-original-page={name}>{name}</div>
 mock.module("@/pages/studio/projects", () => ({ default: page("studio-projects") }));
 mock.module("@/pages/studio/project-detail", () => ({ default: page("studio-detail") }));
 const DramaProductPage = (await import("../../src/pages/drama")).default;
+mock.module("@/pages/studio/projects", () => ({ default: page("studio-projects") }));
+mock.module("@/pages/studio/project-detail", () => ({ default: page("studio-detail") }));
 mock.module("@/lib/workspace-route-modules", () => ({
+    preloadWorkspaceRoute: async () => {},
     preloadWorkspaceNavigationPages: () => {},
     preloadWorkspaceRoute: () => {},
     workspaceRoutePages: {
@@ -78,12 +81,12 @@ test("original route components stay in their configured product and preserve on
         await open("/projects");
         const input = host.querySelector("input[aria-label='Agent 草稿']")!;
         (input as HTMLInputElement).value = "kept draft";
-        const directory = product === "studio" ? "studio-projects" : "commerce";
+        const productProjects = product === "drama" ? "projects" : product === "studio" ? "studio-projects" : "commerce";
         const targets = [
-            ["/projects", product === "drama" ? "projects" : directory],
-            ["/projects/new", product === "drama" ? "create-project" : directory],
-            ["/projects/film-1", product === "studio" ? "studio-detail" : product === "drama" ? "project-detail" : directory],
-            ["/projects/film-1/e/episode-2?segmentId=segment-3", product === "drama" ? "project-detail" : directory],
+            ["/projects", productProjects],
+            ["/projects/new", product === "drama" ? "create-project" : productProjects],
+            ["/projects/film-1", product === "drama" ? "project-detail" : product === "studio" ? "studio-detail" : "commerce"],
+            ["/projects/film-1/e/episode-2?segmentId=segment-3", product === "drama" ? "project-detail" : productProjects],
             ["/assets", "assets"],
             ["/settings?section=preferences", "settings"],
             ["/tasks", "tasks"],
@@ -102,10 +105,11 @@ test("original route components stay in their configured product and preserve on
             for (const [path, component] of [
                 ["/drama/film", "projects"],
                 ["/drama/space", "projects"],
-                ["/drama/assets", "assets"],
+                ["/drama/assets?tab=files#selected", "assets"],
                 ["/drama/account?section=preferences", "settings"],
             ]) {
                 await open(path);
+                if (path.startsWith("/drama/assets")) expect(router.state.location).toMatchObject({ pathname: "/assets", search: "?tab=files", hash: "#selected" });
                 expect(host.querySelector(`[data-original-page="${component}"]`), path).not.toBeNull();
                 expect(host.querySelector('[data-ow-product="drama"]')).not.toBeNull();
             }

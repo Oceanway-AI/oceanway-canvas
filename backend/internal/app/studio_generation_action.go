@@ -117,10 +117,6 @@ func (s *Service) decideStudioGenerationAction(ctx context.Context, run *model.C
 			}
 		}
 	}
-	stored, err := s.encryptStudioValue(command)
-	if err != nil {
-		return nil, err
-	}
 	now := time.Now()
 	task.PlatformGenerationRequest = command.RequestID
 	task.PlatformWorkspaceID = command.WorkspaceID
@@ -156,6 +152,13 @@ func (s *Service) decideStudioGenerationAction(ctx context.Context, run *model.C
 				return creationConflict("原运行授权已结束")
 			}
 			auth.Authorization, err = s.decryptSettingSecret(root.AuthorizationEncrypted)
+			if err != nil {
+				return err
+			}
+			if task.UserID != a.UserID || task.ProjectID != a.ProjectID {
+				return repository.ErrCreationConflict
+			}
+			stored, err := s.freezeMediaOrigin(repo, task, parent.DramaProjectID, &command)
 			if err != nil {
 				return err
 			}

@@ -517,6 +517,36 @@ func TestStudioMaterialBindingRecoveryAndImmutableVersion(t *testing.T) {
 	}
 }
 
+func TestStudioMaterialLibraryScope(t *testing.T) {
+	f := newStudioFixture(t)
+	f.materials = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := r.URL.Query()
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/platform/v1/materials/projects":
+			if q.Get("app") != "drama" || q.Get("q") != "work" || q.Get("page") != "2" {
+				t.Error("lost project filters")
+			}
+			_ = json.NewEncoder(w).Encode(platformclient.Page[platformclient.Project]{Items: []platformclient.Project{{App: "drama", ProjectID: "a", Title: "work"}}, Total: "2", Page: 2, Limit: 1})
+		case "GET /api/platform/v1/materials/assets":
+			if q.Get("usage") != "origin" || q.Get("source_type") != "generation" || q.Get("origin_app") != "drama" || q.Get("project_app") != "drama" || q.Get("project_id") != "a" || q.Get("sort") != "recent" || q.Get("starred") != "true" {
+				t.Error("lost file filters")
+			}
+			_ = json.NewEncoder(w).Encode(platformclient.Page[platformclient.Asset]{Items: []platformclient.Asset{}, Total: "0", Page: 1, Limit: 40})
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}
+	const cookie = "platform_session=alice"
+	const list = "/api/materials/assets?"
+	f.request(t, "GET", "/api/materials/projects?app=drama&q=work&page=2&limit=1", cookie, "", 200)
+	f.request(t, "GET", list+"origin_app=drama&project_app=drama&project_id=a&sort=recent&starred=true&source_type=generation&usage=origin", cookie, "", 200)
+	for _, invalid := range []string{"project_id=a", "project_app=studio", "starred=yes", "usage=origin"} {
+		f.request(t, "GET", list+invalid, cookie, "", 400)
+	}
+}
+
 func TestStudioAccountLibraryBrowseAndEdit(t *testing.T) {
 	f := newStudioFixture(t)
 	asset := studioMaterialFixtureAsset()

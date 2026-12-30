@@ -1,0 +1,1 @@
+{"name":"@oceanway/image26","private":true,"version":"0.0.1","type":"module","exports":{".":"./activation.mjs"},"hypit":{"activation":"./activation.mjs"},"peerDependencies":{"@hypit/hypit":"0.3.8"},"dependencies":{"@hypit/generation":"^0.1.0"}}

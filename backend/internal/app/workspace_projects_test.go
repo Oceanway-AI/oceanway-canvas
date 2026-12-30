@@ -33,7 +33,7 @@ func TestWorkspaceProjectLifecycle(t *testing.T) {
 	if err := svc.repo.UpsertCanvasProject(&model.CanvasProject{ID: "free-canvas", UserID: "owner", Title: "自由画布", PayloadJSON: `{"nodes":[],"connections":[]}`}); err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.WorkspaceProjects("owner", "all", "", "", 30)
+	page, err := svc.WorkspaceProjects("owner", "all", "", "", "", 30)
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != project.ID || project.MainCanvasID != "" {
 		t.Fatalf("real project directory: %+v, %v", page, err)
 	}
@@ -152,7 +152,7 @@ func TestWorkspaceProjectLifecycle(t *testing.T) {
 		if err != nil || restored.Name != commerce.Name || restored.Status != commerce.Status || restored.Revision != 2 {
 			t.Fatalf("domain reload: %+v, %v", restored, err)
 		}
-		page, err := svc.WorkspaceProjects("owner", "commerce", "已修改", "", 10)
+		page, err := svc.WorkspaceProjects("owner", "commerce", "", "已修改", "", 10)
 		if err != nil || len(page.Items) != 1 || page.Items[0].ID != commerce.ID || page.Items[0].Name != commerce.Name {
 			t.Fatalf("common header: %+v, %v", page, err)
 		}

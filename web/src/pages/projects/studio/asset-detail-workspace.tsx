@@ -181,7 +181,7 @@ export function AssetWorkspaceDetail({ projectId, cast, group, groups, imageJobs
                                 }}
                             >
                                 <Images size={14} />
-                                资产库
+                                从素材库选择
                             </button>
                         ) : null}
                         <button

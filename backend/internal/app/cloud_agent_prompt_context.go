@@ -20,6 +20,7 @@ const (
 	cloudAgentContextReadLoop           cloudAgentRuntimeContextKind = "read_loop"
 	cloudAgentContextStepBudget         cloudAgentRuntimeContextKind = "step_budget"
 	cloudAgentContextOrphanToolResults  cloudAgentRuntimeContextKind = "orphan_tool_results"
+	cloudAgentContextPriorViews         cloudAgentRuntimeContextKind = "previous_image_views"
 )
 
 // Only serializable fact fields belong here. Behavioral instructions live in
@@ -35,6 +36,8 @@ type cloudAgentRuntimeContext struct {
 	MaxOutputBytes      int                          `json:"maxOutputBytes,omitempty"`
 	MaxSteps            int                          `json:"maxSteps,omitempty"`
 	RemainingModelCalls int                          `json:"remainingModelCalls,omitempty"`
+	PreviousViews       []cloudAgentViewRecord       `json:"previousViews,omitempty"`
+	RemainingImages     *int                         `json:"remainingImages,omitempty"`
 }
 
 func cloudAgentRuntimeMessage(context cloudAgentRuntimeContext) map[string]any {

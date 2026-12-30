@@ -54,7 +54,7 @@ export function EpisodeAssets({
     return (
         <div className={`drama-episode-assets${collapsed ? " is-collapsed" : ""}`}>
             <header className="drama-episode-assets-head ep-assets-heading">
-                <h2>资产库</h2>
+                <h2>作品资产</h2>
                 <Button type="text" size="small" icon={<Plus />} aria-label="查看作品资产" title="查看作品资产" onClick={onOpenAssets} />
                 <Button
                     type="text"

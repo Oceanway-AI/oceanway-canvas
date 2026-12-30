@@ -18,6 +18,7 @@ const COPIED_MEDIA_RESULT_FIELDS = [
     "naturalWidth",
     "naturalHeight",
     "assetId",
+    "assetVersionId",
     "producedModel",
     "producedModelCandidate",
 ] as const satisfies ReadonlyArray<keyof CanvasNodeMetadata>;
