@@ -52,9 +52,8 @@ func (s *Service) authorizeSiteMaterials(ctx context.Context, user *model.User, 
 		return response, Forbidden("素材授权需要当前浏览器会话来源")
 	}
 	key := s.materialSessionHash(ctx, user, session)
-	if _, err := s.repo.WithContext(ctx).StudioMaterialAuthority(user.ID, key); err == nil {
-		return response, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+	product := s.studioGateway(ctx).Product()
+	if cached, err := s.repo.WithContext(ctx).ResumeStudioMaterialSession(user.ID, product, key); err != nil || cached {
 		return response, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -71,7 +70,7 @@ func (s *Service) authorizeSiteMaterials(ctx context.Context, user *model.User, 
 	if e != nil {
 		return response, e
 	}
-	return response, s.repo.WithContext(ctx).SaveStudioMaterialAuthority(model.StudioMaterialAuthority{Product: s.studioGateway(ctx).Product(), SessionHash: key, UserID: user.ID, AuthorizationEncrypted: encrypted, ExpiresAt: expires, UpdatedAt: time.Now()})
+	return response, s.repo.WithContext(ctx).SaveStudioMaterialAuthority(model.StudioMaterialAuthority{Product: product, SessionHash: key, UserID: user.ID, AuthorizationEncrypted: encrypted, ExpiresAt: expires, UpdatedAt: time.Now()})
 }
 
 func studioMaterialGrant(result platformclient.Result[platformclient.MaterialAuthorization], callErr error) (string, time.Time, error) {

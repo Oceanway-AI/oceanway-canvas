@@ -65,7 +65,7 @@ func TestSiteOwnerCatalogAndPersistedRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&model.Project{}, &model.CanvasProject{}, &model.Task{}, &model.StudioExecution{}, &model.Resource{}, &model.StudioMaterialReference{}, &model.StudioMaterialAuthority{}); err != nil {
+	if err = db.AutoMigrate(&model.Project{}, &model.CanvasProject{}, &model.Task{}, &model.StudioExecution{}, &model.Resource{}, &model.StudioMaterialReference{}, &model.StudioMaterialAuthority{}, &model.StudioMaterialProject{}); err != nil {
 		t.Fatal(err)
 	}
 	project := model.Project{ID: "film", UserID: "12", HomeSite: "drama", Type: model.ProjectTypeShortDrama, Name: "film"}

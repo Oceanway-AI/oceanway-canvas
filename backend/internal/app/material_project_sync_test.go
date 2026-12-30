@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -11,11 +12,31 @@ import (
 	"time"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
+	"gorm.io/gorm"
 	"yingce/backend/internal/database"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platformintegration"
 	"yingce/backend/internal/repository"
 )
+
+func materialProjectTestSites(t *testing.T, origin string) *platformintegration.Sites {
+	t.Helper()
+	env := map[string]string{}
+	for _, product := range []string{"studio", "drama", "commerce"} {
+		prefix := strings.ToUpper(product) + "_"
+		env[prefix+"PUBLIC_ORIGIN"] = "https://test.example"
+		env[prefix+"PUBLIC_BASE_PATH"] = "/" + product
+		env[prefix+"PLATFORM_ORIGIN"] = origin
+		env[prefix+"PLATFORM_PRODUCT_KEY"] = product + "-fixture"
+		env[prefix+"PLATFORM_SESSION_HOSTS"] = "test.example"
+		env[prefix+"PLATFORM_ALLOWED_ORIGINS"] = "https://test.example"
+	}
+	sites, err := platformintegration.NewSitesFromEnv(func(key string) string { return env[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sites
+}
 
 // Only the real SDK catalog PUT is allowed. No scheduler, task execution,
 // subscription, model request or production endpoint participates.
@@ -67,18 +88,7 @@ func TestMaterialProjectDelivery(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(platformclient.Project{App: product, ProjectID: id, Title: doc.Title, Path: doc.Path, Revision: doc.Revision, Deleted: doc.Deleted, AssetCount: strconv.Itoa(len(doc.Members))})
 	}))
 	defer server.Close()
-	env := map[string]string{}
-	for _, product := range []string{"studio", "drama", "commerce"} {
-		prefix := strings.ToUpper(product) + "_"
-		env[prefix+"PUBLIC_ORIGIN"] = "https://test.example"
-		env[prefix+"PUBLIC_BASE_PATH"] = "/" + product
-		env[prefix+"PLATFORM_ORIGIN"] = server.URL
-		env[prefix+"PLATFORM_PRODUCT_KEY"] = product + "-fixture"
-		env[prefix+"PLATFORM_SESSION_HOSTS"] = "test.example"
-		env[prefix+"PLATFORM_ALLOWED_ORIGINS"] = "https://test.example"
-	}
-	sites, err := platformintegration.NewSitesFromEnv(func(key string) string { return env[key] })
-	must(err)
+	sites := materialProjectTestSites(t, server.URL)
 	dir := t.TempDir()
 	open := func() *Service {
 		return &Service{repo: repository.NewStudio(db), sites: sites, studioPlatform: sites.Gateway("studio"), dataDir: dir}
@@ -189,4 +199,174 @@ func TestMaterialProjectDelivery(t *testing.T) {
 		t.Fatal("original task changed")
 	}
 	t.Logf("catalog PUTs %d", len(calls))
+}
+
+func TestMaterialProjectAuthorityRecovery(t *testing.T) {
+	db := newPostgresTestDB(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(database.MigrateStudioSchema(db))
+	var mu sync.Mutex
+	var puts, issues int
+	// Replace this authorization between the request and its rejection.
+	var replace func() error
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("X-Platform-Product-Key") != "drama-fixture" {
+			t.Error("wrong product")
+			w.WriteHeader(400)
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == "/api/platform/v1/materials/authorization" && r.Header.Get("Origin") == "https://test.example" && r.Header.Get("Cookie") != "" {
+			issues++
+			_ = json.NewEncoder(w).Encode(map[string]any{"authorization": "mat1.fresh", "expires_at": time.Now().Add(time.Hour).Unix()})
+			return
+		}
+		if r.Method != "PUT" || r.URL.Path != "/internal/materials/projects/work" || r.Header.Get("X-Platform-Material-Account") != "12" || r.Header.Get("Cookie") != "" {
+			t.Error("unexpected call or account")
+			w.WriteHeader(400)
+			return
+		}
+		var doc platformclient.ProjectSnapshot
+		if err := json.NewDecoder(r.Body).Decode(&doc); err != nil || len(doc.Members) != 1 || doc.Members[0].VersionID != "pin" {
+			t.Error("lost pinned material")
+			w.WriteHeader(400)
+			return
+		}
+		puts++
+		switch r.Header.Get("X-Platform-Material-Authorization") {
+		case "mat1.revoked":
+			if replace != nil {
+				if err := replace(); err != nil {
+					t.Error(err)
+				}
+			}
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte(`{"success":false,"code":"PLATFORM_MATERIAL_AUTHORIZATION_DENIED","message":"Forbidden"}`))
+		case "mat1.product":
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte(`{"success":false,"code":"PLATFORM_PRODUCT_FORBIDDEN"}`))
+		case "mat1.valid", "mat1.fresh":
+			_ = json.NewEncoder(w).Encode(platformclient.Project{App: "drama", ProjectID: "work", Title: doc.Title, Path: doc.Path, Revision: doc.Revision, AssetCount: "1"})
+		default:
+			t.Error("unrelated authorization used")
+			w.WriteHeader(400)
+		}
+	}))
+	defer server.Close()
+	sites := materialProjectTestSites(t, server.URL)
+	svc := &Service{repo: repository.NewStudio(db), sites: sites, studioPlatform: sites.Gateway("studio"), dataDir: t.TempDir()}
+	ctx, err := svc.siteContext(t.Context(), "drama")
+	must(err)
+	user := &model.User{ID: "12", PlatformAuthenticated: true, PlatformSessionID: "fixture"}
+	session := platformclient.SessionContext{Host: "test.example", Origin: "https://test.example", Cookie: "platform_session=fixture"}
+	key := svc.materialSessionHash(ctx, user, session)
+	now := time.Now().Add(time.Second)
+	grant := func(uid, product, sid, token string, updated time.Time) model.StudioMaterialAuthority {
+		t.Helper()
+		enc, err := svc.encryptSettingSecret("mat1." + token)
+		must(err)
+		return model.StudioMaterialAuthority{UserID: uid, Product: product, SessionHash: sid, AuthorizationEncrypted: enc, ExpiresAt: now.Add(time.Hour), UpdatedAt: updated}
+	}
+	must(db.Create(&model.Project{ID: "work", Name: "Original", UserID: "12", HomeSite: "drama", Type: "short-drama"}).Error)
+	must(db.Create(&model.Resource{ID: "file", UserID: "12", Kind: "image", Provider: "platform", Status: model.ResourceStatusReady}).Error)
+	must(db.Create(&model.StudioMaterialReference{Product: "drama", ResourceID: "file", UserID: "12", OwnerID: "12", AssetID: "asset", VersionID: "pin", FileID: "file", BindingID: "binding"}).Error)
+	must(db.Create(&model.DramaSegment{ID: "segment", ProjectID: "work", ReferenceImagesJSON: `[{"resourceId":"file"}]`}).Error)
+	for _, a := range []model.StudioMaterialAuthority{
+		grant("12", "studio", "studio", "foreign", now),
+		grant("13", "drama", "other", "foreign", now),
+		grant("12", "drama", key, "valid", now.Add(-time.Minute)),
+		grant("12", "drama", "revoked", "revoked", now),
+	} {
+		must(db.Create(&a).Error)
+	}
+	tick := func(want bool, rev, delivered int64) model.StudioMaterialProject {
+		t.Helper()
+		more, err := svc.syncOneMaterialProject(ctx, now)
+		must(err)
+		var row model.StudioMaterialProject
+		must(db.Where("project_id=?", "work").Take(&row).Error)
+		if more != want || row.Revision != rev || row.Delivered != delivered {
+			t.Fatalf("claimed=%v state=%s revision=%d delivered=%d, want %v %d/%d", more, row.State, row.Revision, row.Delivered, want, rev, delivered)
+		}
+		return row
+	}
+	first := tick(true, 1, 0)
+	if _, e := svc.repo.StudioMaterialAuthority("12", "revoked"); !errors.Is(e, gorm.ErrRecordNotFound) {
+		t.Fatal("logged-out grant still eligible for material reads")
+	}
+	if row := tick(true, 1, 1); row.Snapshot != first.Snapshot || row.State != "synced" {
+		t.Fatal("another valid session did not deliver the same revision")
+	}
+	// Upgrade from the old worker: a newer, revoked login has left this
+	// exact document in backoff. The other browser already has a valid grant.
+	legacyFailure := func(delivered int64) {
+		t.Helper()
+		must(db.Model(&model.StudioMaterialProject{}).Where("project_id=?", "work").Updates(map[string]any{
+			"state": "failed", "delivered": delivered, "attempts": 8, "next_at": now.Add(640 * time.Second),
+		}).Error)
+	}
+	must(svc.repo.SaveStudioMaterialAuthority(grant("12", "drama", "legacy", "revoked", now)))
+	legacyFailure(0)
+	for _, unrelated := range []model.StudioMaterialProject{
+		{UserID: "12", Product: "studio", ProjectID: "studio-work", State: "failed", Revision: 2},
+		{UserID: "13", Product: "drama", ProjectID: "foreign-work", State: "failed", Revision: 2},
+		{UserID: "12", Product: "drama", ProjectID: "conflict", State: "conflict", Revision: 2},
+		{UserID: "12", Product: "drama", ProjectID: "complete", State: "synced", Revision: 2, Delivered: 2},
+	} {
+		unrelated.NextAt = now.Add(time.Hour)
+		must(db.Create(&unrelated).Error)
+	}
+	_, err = svc.authorizeSiteMaterials(ctx, user, session)
+	must(err)
+	tick(true, 1, 0)
+	tick(true, 1, 1)
+	// No eligible session remains. Do not keep issuing rejected requests, even
+	// after reopening the worker. The authenticated POST can renew the same SID.
+	must(svc.repo.SaveStudioMaterialAuthority(grant("12", "drama", key, "revoked", now)))
+	must(db.Model(&model.Project{}).Where("id=?", "work").Update("name", "Renamed").Error)
+	second := tick(true, 2, 1)
+	svc.repo = repository.NewStudio(db)
+	now = now.Add(15 * time.Minute)
+	tick(false, 2, 1)
+	legacyFailure(1)
+	_, err = svc.authorizeSiteMaterials(ctx, user, session)
+	must(err)
+	if row := tick(true, 2, 2); row.Snapshot != second.Snapshot {
+		t.Fatal("authorization refresh changed the original snapshot")
+	}
+	// A late rejection of the previous value must not disable its replacement.
+	must(svc.repo.SaveStudioMaterialAuthority(grant("12", "drama", key, "revoked", now)))
+	replacement := grant("12", "drama", key, "valid", now)
+	mu.Lock()
+	replace = func() error { return svc.repo.SaveStudioMaterialAuthority(replacement) }
+	mu.Unlock()
+	must(db.Model(&model.Project{}).Where("id=?", "work").Update("name", "Concurrent").Error)
+	tick(true, 3, 2)
+	tick(true, 3, 3)
+	// Product-level errors must not evict session grants.
+	must(svc.repo.SaveStudioMaterialAuthority(grant("12", "drama", key, "product", now)))
+	must(db.Model(&model.Project{}).Where("id=?", "work").Update("name", "Restricted").Error)
+	if row := tick(true, 4, 3); row.State != "failed" || !row.NextAt.After(now) {
+		t.Fatal("product failure did not retain backoff")
+	}
+	_, err = svc.authorizeSiteMaterials(ctx, user, session)
+	must(err)
+	tick(false, 4, 3)
+	var unrelated int64
+	must(db.Model(&model.StudioMaterialProject{}).Where("project_id<>? AND wake=1", "work").Count(&unrelated).Error)
+	if unrelated != 4 {
+		t.Fatal("authorization refresh touched unrelated or terminal catalog entries")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if issues != 1 || puts != 9 {
+		t.Fatalf("unexpected requests: issued=%d PUT=%d", issues, puts)
+	}
 }

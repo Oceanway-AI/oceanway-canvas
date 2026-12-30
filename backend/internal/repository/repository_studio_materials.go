@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -23,8 +24,41 @@ func (r *Repository) LatestStudioMaterialAuthority(userID string) (*model.Studio
 
 func (r *Repository) LatestStudioMaterialAuthorityForProduct(userID, product string) (*model.StudioMaterialAuthority, error) {
 	var row model.StudioMaterialAuthority
-	err := r.db.Where("user_id = ? AND product = ? AND expires_at > ?", userID, product, time.Now().Add(time.Minute)).Order("updated_at DESC, session_hash ASC").First(&row).Error
+	err := r.activeMaterialAuthorities(userID, product).First(&row).Error
 	return &row, err
+}
+
+func (r *Repository) activeMaterialAuthorities(userID, product string) *gorm.DB {
+	return r.db.Model(&model.StudioMaterialAuthority{}).
+		Where("user_id = ? AND product = ? AND expires_at > ?", userID, product, time.Now().Add(time.Minute)).
+		Order("updated_at DESC, session_hash ASC")
+}
+
+// A browser POST can resume a cached session even when a newer (possibly
+// revoked) login is preferred by the worker. A normal cache hit is one read:
+// no credential transfer, lifetime extension, or catalog update.
+func (r *Repository) ResumeStudioMaterialSession(userID, product, sessionHash string) (bool, error) {
+	var session struct {
+		SessionHash string
+		Cached      bool
+	}
+	err := r.activeMaterialAuthorities(userID, product).
+		Select("session_hash, bool_or(session_hash = ?) OVER () AS cached", sessionHash).
+		Limit(1).Scan(&session).Error
+	if err != nil || !session.Cached || session.SessionHash == sessionHash {
+		return session.Cached, err
+	}
+	return true, r.wakeFailedMaterialProjects(r.db, userID, product)
+}
+
+// A delayed 403 must not retire a newly issued grant for the same session.
+// Compare the exact encrypted value without passing it through SQL diagnostics.
+func (r *Repository) ExpireStudioMaterialAuthority(grant model.StudioMaterialAuthority) error {
+	digest := sha256.Sum256([]byte(grant.AuthorizationEncrypted))
+	return r.db.Model(&model.StudioMaterialAuthority{}).
+		Where("user_id=? AND product=? AND session_hash=? AND updated_at=?", grant.UserID, grant.Product, grant.SessionHash, grant.UpdatedAt).
+		Where("sha256(convert_to(authorization_encrypted, 'UTF8'))=?", digest[:]).
+		UpdateColumn("expires_at", time.Now()).Error
 }
 
 func (r *Repository) SaveStudioMaterialAuthority(row model.StudioMaterialAuthority) error {
@@ -32,8 +66,23 @@ func (r *Repository) SaveStudioMaterialAuthority(row model.StudioMaterialAuthori
 		if err := tx.Where("expires_at < ?", time.Now()).Delete(&model.StudioMaterialAuthority{}).Error; err != nil {
 			return err
 		}
-		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "session_hash"}}, DoUpdates: clause.AssignmentColumns([]string{"authorization_encrypted", "expires_at", "updated_at"})}).Create(&row).Error
+		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "session_hash"}}, DoUpdates: clause.AssignmentColumns([]string{"authorization_encrypted", "expires_at", "updated_at"})}).Create(&row).Error; err != nil {
+			return err
+		}
+		return r.wakeFailedMaterialProjects(tx, row.UserID, row.Product)
 	})
+}
+
+func (r *Repository) wakeFailedMaterialProjects(db *gorm.DB, userID, product string) error {
+	if !r.studioSchema {
+		return nil
+	}
+	// Before grant-specific recovery, rejected deliveries could be sleeping
+	// for 640s. Only wake staged, undelivered failures. Fence late receipts.
+	now := time.Now()
+	return db.Model(&model.StudioMaterialProject{}).
+		Where("user_id=? AND product=? AND state='failed' AND revision>delivered AND next_at>?", userID, product, now).
+		Updates(map[string]any{"state": "pending", "wake": gorm.Expr("wake + 1"), "next_at": now}).Error
 }
 
 func (r *Repository) CreateStudioMaterialUpload(in model.StudioMaterialUpload) (*model.StudioMaterialUpload, error) {

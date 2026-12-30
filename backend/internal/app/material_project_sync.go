@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/Oceanway-AI/oceanway-platform/platformclient"
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -100,7 +102,12 @@ func (s *Service) deliverMaterialProject(ctx context.Context, row model.StudioMa
 	if err != nil {
 		return "failed"
 	}
-	grant, err := s.repo.WithContext(ctx).LatestStudioMaterialAuthorityForProduct(row.UserID, row.Product)
+	repo := s.repo.WithContext(ctx)
+	grant, err := repo.LatestStudioMaterialAuthorityForProduct(row.UserID, row.Product)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// Another worker may have retired the last grant after our claim.
+		return "pending"
+	}
 	client, err := s.materialsWithAuthority(ctx, grant, err)
 	if err != nil {
 		return "failed"
@@ -108,6 +115,12 @@ func (s *Service) deliverMaterialProject(ctx context.Context, row model.StudioMa
 	result, err := client.PutProject(ctx, row.ProjectID, snapshot)
 	if result.Response == nil {
 		return "failed"
+	}
+	if materialGrantRejected(result.Response, err) {
+		if err := repo.ExpireStudioMaterialAuthority(*grant); err != nil {
+			return "failed"
+		}
+		return "pending"
 	}
 	if result.Response.StatusCode == 409 {
 		return "conflict"
@@ -122,6 +135,20 @@ func (s *Service) deliverMaterialProject(ctx context.Context, row model.StudioMa
 	return "synced"
 }
 
+// The product key, origin and object permissions can also yield 403. Only a
+// complete, explicit denial of this material grant invalidates the local copy.
+func materialGrantRejected(response *platformclient.Response, err error) bool {
+	var rejection *platformclient.Error
+	if response.StatusCode != http.StatusForbidden || !errors.As(err, &rejection) || rejection.Truncated {
+		return false
+	}
+	var body struct {
+		Success *bool  `json:"success"`
+		Code    string `json:"code"`
+	}
+	return json.Unmarshal(response.Body, &body) == nil && body.Success != nil && !*body.Success && body.Code == "PLATFORM_MATERIAL_AUTHORIZATION_DENIED"
+}
+
 func finishMaterialProject(repo *repository.Repository, row *model.StudioMaterialProject, now time.Time) error {
 	if row.State == "synced" {
 		row.Delivered = row.Revision
@@ -132,6 +159,11 @@ func finishMaterialProject(repo *repository.Repository, row *model.StudioMateria
 		if row.Removed {
 			row.NextAt = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 		}
+	} else if row.State == "pending" {
+		// ClaimMaterialProject requires an unexpired grant for this owner and
+		// product. Without one the exact staged revision sleeps until login.
+		row.Attempts = 0
+		row.NextAt = now
 	} else {
 		row.Attempts++
 		row.NextAt = now.Add(time.Second * 5 << min(row.Attempts-1, 7))
