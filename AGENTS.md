@@ -14,7 +14,7 @@
 
 ## Drama 与 Studio 并行开发
 
-`Oceanway-AI/oceanway-canvas` 的 `main` 是共同源码基线。按 Docs 的 DEV-X-01-018 协调。产品分工决定修改范围，发布版本看各环境的实际部署记录。
+`Oceanway-AI/oceanway-canvas` 的 `main` 是共同源码基线。跨产品协作查 Docs 的 `architecture.suite`，项目归属与草稿恢复按 `suite.projects` 核实。短剧仅在本仓接续，退役独立工程不参与开发、回归和交付。Commerce 先区分本仓入口和独立服务。产品分工决定修改范围，发布版本看各环境的实际部署记录。
 
 ### 先按调用方确定归属
 
