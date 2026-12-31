@@ -37,8 +37,8 @@ github.com/DataDog/datadog-go v3.2.0+incompatible/go.mod h1:LButxg5PwREeZtORoXG3
 github.com/HdrHistogram/hdrhistogram-go v1.1.0/go.mod h1:yDgFjdqOqDEKOvasDdhWNXYg9BVp4O+o5f6V/ehm6Oo=
 github.com/HdrHistogram/hdrhistogram-go v1.1.2/go.mod h1:yDgFjdqOqDEKOvasDdhWNXYg9BVp4O+o5f6V/ehm6Oo=
 github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
-github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261215070020-00f9919b8e6b h1:Fnk/t09GOrTikPajFdGdhICLvpmDro9jW7gOhDqpe80=
-github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261215070020-00f9919b8e6b/go.mod h1:bNGb+1LnSL/X/hNdSFqXzKE5olaJAhYrJxsEwBSXZZQ=
+github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261231104434-85bf70a5d37f h1:XKRHQg7jJJHh4Xlcp3gzdwjzt9cY89jlEsXYZniwZIo=
+github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261231104434-85bf70a5d37f/go.mod h1:bNGb+1LnSL/X/hNdSFqXzKE5olaJAhYrJxsEwBSXZZQ=
 github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.12 h1:pwt7dfaeoiH9DIvEmZWP46xjVlNzSXNS4d4N8+cNAMI=
 github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.12/go.mod h1:bNGb+1LnSL/X/hNdSFqXzKE5olaJAhYrJxsEwBSXZZQ=
 github.com/OneOfOne/xxhash v1.2.2/go.mod h1:HSdplMjZKSmBqAxg5vPj2TmRDmfkzw+cTzAElWljhcU=

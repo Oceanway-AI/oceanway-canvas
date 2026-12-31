@@ -399,7 +399,7 @@ func (s *Service) inspectOriginalDramaRetry(repo *repository.Repository, owner s
 		if result.ExecutionState == "succeeded" {
 			return task, "reprocess_result", nil
 		}
-		if studioMediaFailureAllowsNewRequest(task) {
+		if studioMediaFailureAllowsNewRequest(task) || dramaAdmissionAllowsManualRetry(task) {
 			return task, "regenerate", nil
 		}
 		unknown = true

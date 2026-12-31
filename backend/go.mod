@@ -3,7 +3,7 @@ module yingce/backend
 go 1.25.1
 
 require (
-	github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261215070020-00f9919b8e6b
+	github.com/Oceanway-AI/oceanway-platform/platformclient v1.0.0-rc.9.0.20261231104434-85bf70a5d37f
 	github.com/coder/websocket v1.8.15
 	github.com/gabriel-vasile/mimetype v1.4.13
 	github.com/gin-gonic/gin v1.12.0

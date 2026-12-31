@@ -51,3 +51,26 @@ func (r *Repository) FinishStudioGenerationRead(task *model.Task, diagnostic, st
 	}
 	return w.Error
 }
+
+// LockDramaMediaJob pins the displayed attempt for one short transaction. The
+// caller releases all row locks before asking Platform for the original receipt.
+func (r *Repository) LockDramaMediaJob(projectID, jobID, taskID string) (*model.DramaJob, error) {
+	var job model.DramaJob
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&job, "project_id=? AND id=? AND task_id=? AND status=?", projectID, jobID, taskID, model.DramaJobRunning).Error
+	return &job, err
+}
+
+// SetDramaAdmissionLease is called only under LockDramaRetryTasks. A crashed
+// resolver leaves a paused task that can be checked again after the lease.
+func (r *Repository) SetDramaAdmissionLease(task *model.Task, until *time.Time) error {
+	return r.db.Model(task).Update("next_poll_at", until).Error
+}
+
+// LimitRecoveredDramaJobToOriginal prevents a subsequent terminal failure of
+// this recovered attempt from scheduling a paid replacement. It leaves the
+// original receipt, archive recovery and all other jobs' retry policies alone.
+func (r *Repository) LimitRecoveredDramaJobToOriginal(projectID, jobID, taskID string) error {
+	return r.db.Model(&model.DramaJob{}).
+		Where("project_id=? AND id=? AND task_id=? AND status=? AND retry_limit > auto_retry", projectID, jobID, taskID, model.DramaJobRunning).
+		Update("retry_limit", gorm.Expr("auto_retry")).Error
+}

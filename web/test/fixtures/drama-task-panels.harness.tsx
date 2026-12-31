@@ -188,3 +188,64 @@ test("临时消息不累计，相同对象反馈覆盖，成功只消除该对�
     expect(host.textContent).not.toContain("甲失败");
     expect(host.textContent).toContain("乙失败");
 });
+
+test("仅手动核对当前暂停的原请求，未决时不重发，找回原请求后隐藏入口", async () => {
+    const { JobDetailModal } = await import("@/pages/projects/studio/job-detail");
+    const { useUserStore } = await import("@/stores/use-user-store");
+    const identity = useUserStore.getState().platformIdentity;
+    const original = apiClient.defaults.adapter;
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: 3 } } });
+    const job = { id: "paused", kind: "cast_image", status: "running", label: "场景图", taskId: "task-current" } as DramaJob;
+    let task = { id: "task-old", status: "running", originalQueryPaused: true, params: {} };
+    const checks: unknown[] = [];
+    useUserStore.setState({ platformIdentity: true });
+    apiClient.defaults.adapter = async (config) => {
+        let data: unknown;
+        if (config.method === "get" && config.url === "/dramas/work/jobs/paused") {
+            data = { job, attempts: [{ status: "running", taskId: task.id, task }] };
+        } else if (config.method === "post" && config.url === "/dramas/work/jobs/paused/reconcile-original") {
+            checks.push(JSON.parse(config.data));
+            if (checks.length === 2) task = { ...task, originalQueryPaused: false };
+            data = { state: checks.length === 1 ? "unresolved" : "accepted" };
+        } else {
+            writes++;
+            throw new Error("Unexpected route");
+        }
+        return { data: { code: 0, data, msg: "" }, status: 200, statusText: "OK", headers: {}, config };
+    };
+    try {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={query}>
+                    <App>
+                        <JobDetailModal projectId="work" job={job} onClose={() => {}} />
+                    </App>
+                </QueryClientProvider>,
+            ),
+        );
+        await flush();
+        const modal = document.querySelector(".drama-jobd")!;
+        expect(modal.textContent).not.toContain("核对原请求");
+        task = { ...task, id: "task-current" };
+        await act(async () => {
+            await query.invalidateQueries();
+        });
+        await flush();
+        expect(modal.textContent).toContain("核对原请求");
+        expect(modal.textContent).toContain("核对会找回已受理的任务，或在确认未受理后关闭原请求。不会重新生成或扣费。");
+        expect(checks).toEqual([]);
+        await click("核对原请求", modal);
+        await flush();
+        expect(checks).toEqual([{ expectedTaskId: "task-current" }]);
+        expect(modal.textContent).toContain("核对原请求");
+        await click("核对原请求", modal);
+        await flush();
+        expect(checks).toEqual([{ expectedTaskId: "task-current" }, { expectedTaskId: "task-current" }]);
+        expect(modal.textContent).not.toContain("核对原请求");
+    } finally {
+        await act(async () => root.render(null));
+        apiClient.defaults.adapter = original;
+        useUserStore.setState({ platformIdentity: identity });
+        query.clear();
+    }
+});

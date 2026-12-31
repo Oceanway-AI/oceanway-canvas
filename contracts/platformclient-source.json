@@ -13,5 +13,14 @@
   "verificationScope": "Released rc.12 SDK with public material URLs and delivery readiness. Preserves rc.11 execution budget and binding APIs. Source adoption is separate from same-version runtime and public CDN acceptance.",
   "sourceAdopted": true,
   "unifiedContextAdopted": false,
-  "runtimeAdopted": false
+  "runtimeAdopted": false,
+  "testCandidate": {
+    "version": "v1.0.0-rc.9.0.20261231104434-85bf70a5d37f",
+    "providerCommit": "85bf70a5d37fff81437a99a3372d5862e1d70ff8",
+    "moduleSum": "h1:XKRHQg7jJJHh4Xlcp3gzdwjzt9cY89jlEsXYZniwZIo=",
+    "goModSum": "h1:bNGb+1LnSL/X/hNdSFqXzKE5olaJAhYrJxsEwBSXZZQ=",
+    "manifestSHA256": "40a5b81e98887fed53a4b456003bc6e040268210c13636c6e5060e8c3f12bf49",
+    "contractProviderBase": "550972b3c315503b452fdb84c09d87be3eb06211",
+    "verificationScope": "Drama original admission resolution under the existing production budget. Remote Go pseudo-version for test verification only. The published rc.12 snapshot above remains historical. Deployment and real paid acceptance are tracked separately."
+  }
 }

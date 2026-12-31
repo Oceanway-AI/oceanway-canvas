@@ -697,6 +697,9 @@ type DramaJobAttempt struct {
 
 // DramaJobTaskView 是队列详情里展示的任务快照：只暴露请求参数白名单，不回显渠道配置。
 type DramaJobTaskView struct {
+	// Only unknown admissions can be checked explicitly. This flag never allows a new generation.
+	OriginalQueryPaused bool `json:"originalQueryPaused,omitempty"`
+
 	FailureCode   string            `json:"failureCode,omitempty"`
 	FailureStage  string            `json:"failureStage,omitempty"`
 	SettledPoints string            `json:"settledPoints,omitempty"`

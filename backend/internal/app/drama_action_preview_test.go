@@ -24,6 +24,7 @@ type dramaPreviewProvider struct {
 	changed         atomic.Bool
 	unavailable     atomic.Bool
 	afterBalance    atomic.Value
+	onAdmission     atomic.Value
 }
 
 func newDramaPreviewGateway(t *testing.T, origin, product string) *platformintegration.Gateway {
@@ -61,6 +62,14 @@ func newDramaPreviewFixtureForProduct(t *testing.T, product string, available ..
 		}
 		var data any
 		switch r.URL.Path {
+		case "/internal/products/v1/media-generations/resolve-admission":
+			if handler, ok := provider.onAdmission.Load().(http.HandlerFunc); ok {
+				handler(w, r)
+				return
+			}
+			provider.otherWrites.Add(1)
+			w.WriteHeader(500)
+			return
 		case "/api/platform/v1/me/workspace-selection":
 			data = platformclient.WorkspaceSelection{ActorUserID: 1, State: "unset"}
 		case "/api/platform/v1/me/workspaces":
