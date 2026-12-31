@@ -103,7 +103,7 @@ func TestStudioMediaInitialRejectionRequiresOriginalNoExecutionReceipt(t *testin
 }
 
 func TestStudioMediaCachedUnknownRecoversOriginalFailure(t *testing.T) {
-	for _, mode := range []string{"no_execution", "failed", "failed_discarded", "other_task", "other_request", "wrong_version"} {
+	for _, mode := range []string{"no_execution", "missing_failure_code", "failed", "failed_discarded", "other_task", "other_request", "wrong_version"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newStudioFixture(t)
 			f.catalog = studioRevisionCatalog
@@ -133,8 +133,11 @@ func TestStudioMediaCachedUnknownRecoversOriginalFailure(t *testing.T) {
 					if recovers > 1 {
 						receipt.Status = "FAILURE"
 						switch mode {
-						case "no_execution":
+						case "no_execution", "missing_failure_code":
 							receipt.NoExecution = true
+							if mode == "no_execution" {
+								receipt.FailureCode = "invalid_request"
+							}
 						case "failed_discarded":
 							receipt.TaskAvailable = false
 						case "other_task":

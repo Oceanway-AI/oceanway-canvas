@@ -261,6 +261,8 @@ func studioPiMediaApprovalScenario(t *testing.T, scenario string, usePostgres ..
 				receipt := platformclient.MediaRecovery{Version: "oceanway.media-request.v1", RequestID: strings.TrimPrefix(r.URL.Path, "/internal/relay/media-requests/"), Status: "FAILURE", NoExecution: true}
 				if scenario == "missing_recovery_version" {
 					receipt.Version = ""
+				} else {
+					receipt.FailureCode = "capability_changed"
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": receipt})
 				return
