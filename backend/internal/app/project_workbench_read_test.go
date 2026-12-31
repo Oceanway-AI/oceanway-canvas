@@ -19,7 +19,7 @@ func newProjectWorkbenchReadTestService(t *testing.T) (*Service, *gorm.DB) {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&model.DramaCast{},
+		&model.DramaCast{}, &model.Resource{},
 		&model.Project{}, &model.ProjectUnit{}, &model.CanvasProject{}, &model.CanvasUnitLink{},
 		&model.Asset{}, &model.AssetVersion{}, &model.AssetRepresentation{}, &model.ProjectAssetLink{}, &model.ProjectAssetCandidate{},
 		&model.CharacterVoiceBinding{}, &model.VoiceProfile{},
@@ -45,8 +45,11 @@ func TestProjectUnitWorkspaceResolvesHistoricalVisualAndCurrentCharacterVoice(t 
 		&model.ProjectAssetLink{ID: "link-1", ProjectID: project.ID, AssetID: asset.ID},
 		&model.AssetVersion{ID: "character-v1", AssetID: asset.ID, Version: 1, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: `{}`},
 		&model.AssetVersion{ID: "character-v2", AssetID: asset.ID, Version: 2, Status: model.AssetVersionStatusConfirmed, DefinitionJSON: `{"voiceLanguage":"普通话","voiceAge":"青年男性","voiceTimbre":"略带疲惫和震惊"}`},
-		&model.AssetRepresentation{ID: "representation-v1", TaskID: "visual-v1", AssetVersionID: "character-v1", ResourceID: "character-image-v1", MediaType: "image/png", Role: "primary"},
-		&model.AssetRepresentation{ID: "representation-v2", TaskID: "visual-v2", AssetVersionID: "character-v2", ResourceID: "character-image-v2", MediaType: "image/png", Role: "primary"},
+		&model.Resource{ID: "character-image-v1", UserID: asset.UserID, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady},
+		&model.Resource{ID: "character-image-v2", UserID: asset.UserID, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady},
+		&model.Resource{ID: "voice-sample-1", UserID: asset.UserID, Kind: "audio", MimeType: "audio/wav", Status: model.ResourceStatusReady},
+		&model.AssetRepresentation{ID: "representation-v1", TaskID: "visual-v1", AssetVersionID: "character-v1", ResourceID: "character-image-v1", MediaType: "image", Role: "primary"},
+		&model.AssetRepresentation{ID: "representation-v2", TaskID: "visual-v2", AssetVersionID: "character-v2", ResourceID: "character-image-v2", MediaType: "image", Role: "primary"},
 		&model.VoiceProfile{ID: "voice-1", UserID: "user-1", Name: "张天昊声音", Provider: "custom", VoiceKey: "voice-1", Language: "普通话", Timbre: "青年男声", SampleResourceID: "voice-sample-1", Status: "active", CompatibleModelsJSON: `[]`},
 		&model.CharacterVoiceBinding{ID: "binding-1", AssetVersionID: "character-v2", VoiceProfileID: "voice-1", Instructions: "内心独白语气"},
 		&model.Shot{ID: "shot-1", ProjectID: project.ID, UnitID: unit.ID, Position: 0},
@@ -71,6 +74,9 @@ func TestProjectUnitWorkspaceResolvesHistoricalVisualAndCurrentCharacterVoice(t 
 	}
 	if reference.Asset.Character == nil || reference.Asset.Character.VersionID != "character-v2" || reference.Asset.Character.Voice == nil {
 		t.Fatalf("current character card not resolved: %+v", reference.Asset.Character)
+	}
+	if images := reference.Asset.Character.Representations; len(images) != 1 || images[0].ResourceID != "character-image-v2" {
+		t.Fatalf("current character visual not resolved: %+v", images)
 	}
 	if reference.Asset.Character.Voice.Profile.SampleResourceID != "voice-sample-1" || reference.Asset.Character.Voice.Instructions != "内心独白语气" {
 		t.Fatalf("current character voice not resolved: %+v", reference.Asset.Character.Voice)

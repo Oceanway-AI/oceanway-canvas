@@ -35,6 +35,16 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
         default: { $ref: "#/components/responses/Error" }
+  /workspace/assets/{assetId}/usage:
+    get:
+      summary: 分页查询当前工作区的素材引用
+      parameters:
+        - {"in":"path","name":"assetId","required":true,"schema":{"type":"string"}}
+        - {"in":"query","name":"cursor","schema":{"type":"string"}}
+        - {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"maximum":25,"default":8}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
   /workspace/projects:
     get:
       tags: [ projects ]
@@ -99,6 +109,17 @@ paths:
         content:
           application/json:
             schema: {"type":"object","properties":{"assetId":{"type":"string"},"category":{"type":"string"},"folderId":{"type":"string"},"title":{"type":"string"},"source":{"type":"string"}}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
+  /projects/{id}/assets/{assetId}:
+    delete:
+      summary: 解除项目对素材的引用，保留原素材
+      parameters:
+        - {"$ref":"#/components/parameters/StudioIdentityVersion"}
+        - {"$ref":"#/components/parameters/StudioActorID"}
+        - {"in":"path","name":"id","required":true,"schema":{"type":"string"}}
+        - {"in":"path","name":"assetId","required":true,"schema":{"type":"string"}}
       responses:
         "200": { $ref: "#/components/responses/Envelope" }
         default: { $ref: "#/components/responses/Error" }
@@ -2837,6 +2858,17 @@ paths:
                     type: string
         default:
           $ref: "#/components/responses/Error"
+  /materials/projects:
+    get:
+      summary: 按产品和关键词分页查询有权访问的素材项目
+      parameters:
+        - {"in":"query","name":"app","schema":{"type":"string"}}
+        - {"in":"query","name":"q","schema":{"type":"string"}}
+        - {"in":"query","name":"page","schema":{"type":"integer","minimum":1,"default":1}}
+        - {"in":"query","name":"limit","schema":{"type":"integer","minimum":1,"maximum":100,"default":50}}
+      responses:
+        "200": { $ref: "#/components/responses/Envelope" }
+        default: { $ref: "#/components/responses/Error" }
   /materials/assets:
     get:
       summary: 读取 /materials/assets
