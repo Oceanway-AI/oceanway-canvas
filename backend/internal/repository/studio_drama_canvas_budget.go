@@ -26,9 +26,13 @@ func (r *Repository) WithStudioDramaBudget(owner, projectID string, fn func(*Rep
 	})
 }
 
-// Agent callers take their run lock before this canvas lock, matching existing
-// Agent mutations. Ordinary tasks call it directly under the budget-root lock.
+// Callers already hold the budget root and, for Agent work, the run. Protect
+// the project before its canvas, just as detachment and media admission do.
 func (repo *Repository) LockStudioDramaCanvasAssociation(owner, canvasID, projectID string) error {
+	var project model.Project
+	if err := repo.db.Clauses(clause.Locking{Strength: "SHARE"}).Select("id").First(&project, "id = ? AND user_id = ?", projectID, owner).Error; err != nil {
+		return err
+	}
 	if canvasID != "" {
 		var canvas model.CanvasProject
 		if err := repo.db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&canvas, "id = ? AND user_id = ?", canvasID, owner).Error; err != nil {
@@ -37,10 +41,6 @@ func (repo *Repository) LockStudioDramaCanvasAssociation(owner, canvasID, projec
 		if canvas.ProjectID != projectID || canvas.PlatformWorkspaceID != "" {
 			return ErrTaskStateConflict
 		}
-	}
-	var project model.Project
-	if err := repo.db.Select("id").First(&project, "id = ? AND user_id = ?", projectID, owner).Error; err != nil {
-		return err
 	}
 	var production model.DramaProduction
 	if err := repo.db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&production, "project_id = ? AND user_id = ?", projectID, owner).Error; err != nil {
