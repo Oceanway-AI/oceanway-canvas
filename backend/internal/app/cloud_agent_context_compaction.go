@@ -275,7 +275,7 @@ func cloudAgentFallbackCheckpoint(state *cloudAgentRuntime) agentcontext.Checkpo
 		if asset.VisualIdentity != "inspected" {
 			continue
 		}
-		checkpoint.Decisions = append(checkpoint.Decisions, fmt.Sprintf("已查看过画面 %s（%s），无需重复看图", asset.NodeID, asset.Type))
+		checkpoint.Decisions = append(checkpoint.Decisions, fmt.Sprintf("此前查看过画面 %s（%s），已有观察仅适用于当时版本；缺少细节时可按剩余预算核实", asset.NodeID, asset.Type))
 	}
 	if state.Request.ChannelID == StudioPlatformChannelID {
 		checkpoint.Constraints = append(checkpoint.Constraints, fmt.Sprintf("权限模式：%s。媒体生成按本轮权限执行，Platform 按实际用量计费", state.Request.PermissionMode))

@@ -14,7 +14,7 @@ export const dramaProductModules: readonly DramaProductModule[] = [
     { id: "film", title: "影视制作", summary: "作品与分集", group: "创作", path: "/drama/film", entry: { path: "/projects", label: "进入影视工作台" } },
     { id: "scripts", title: "剧本", summary: "创作与版本", group: "创作", path: "/drama/scripts" },
     { id: "restyle", title: "转绘", summary: "风格与衍生作品", group: "创作", path: "/drama/restyle" },
-    { id: "assets", title: "资产库", summary: "角色、场景与道具", group: "资料", path: "/drama/assets", entry: { path: "/assets", label: "打开现有素材库" } },
+    { id: "assets", title: "素材库", summary: "文件、项目素材与专业资产", group: "资料", path: "/assets" },
     { id: "space", title: "空间", summary: "项目与归属", group: "管理", path: "/drama/space" },
     { id: "team", title: "团队", summary: "成员与协作", group: "管理", path: "/drama/team" },
     { id: "account", title: "账户", summary: "资料与偏好", group: "管理", path: "/drama/account", entry: { path: "/settings?section=profile", label: "打开账户设置" } },
@@ -39,7 +39,7 @@ export function isDramaWorkspacePath(pathname: string, product: AppProduct) {
 
 export function dramaProductModule(pathname: string) {
     const path = pathname.replace(/\/+$/, "");
-    const original = /^\/projects(?:\/|$)/.test(path) ? "film" : path === "/assets" ? "assets" : path === "/settings" ? "account" : undefined;
+    const original = /^\/projects(?:\/|$)/.test(path) ? "film" : ["/assets", "/drama/assets"].includes(path) ? "assets" : path === "/settings" ? "account" : undefined;
     return dramaProductModules.find((module) => module.path === path || module.id === original);
 }
 

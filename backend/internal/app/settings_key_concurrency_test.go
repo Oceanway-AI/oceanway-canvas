@@ -5,12 +5,25 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 )
+
+func checkSettingsKeyFile(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows reports 0666 for writable files even in an owner-only directory.
+	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
+		t.Fatalf("unexpected key file mode: %v", info.Mode())
+	}
+}
 
 func TestSettingsEncryptionKeyPublication(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".settings-key")
@@ -20,10 +33,7 @@ func TestSettingsEncryptionKeyPublication(t *testing.T) {
 		if err != nil || !bytes.Equal(data, key) {
 			t.Fatalf("incomplete temporary key: %v", err)
 		}
-		info, err := os.Stat(temp)
-		if err != nil || info.Mode().Perm() != 0600 {
-			t.Fatalf("temporary permissions: %v", err)
-		}
+		checkSettingsKeyFile(t, temp)
 		if _, err := os.Stat(target); !os.IsNotExist(err) {
 			t.Fatalf("key visible before publication: %v", err)
 		}
@@ -64,10 +74,7 @@ func TestSettingsEncryptionKeyLinkFallback(t *testing.T) {
 			if err != nil || !bytes.Equal(got, key) {
 				t.Fatalf("key changed: %v", err)
 			}
-			info, err := os.Stat(path)
-			if err != nil || info.Mode().Perm() != 0600 {
-				t.Fatalf("permissions: %v", err)
-			}
+			checkSettingsKeyFile(t, path)
 		})
 	}
 }
@@ -101,13 +108,7 @@ func TestSettingsEncryptionKeyConcurrentFirstUse(t *testing.T) {
 	if len(entries) != 1 || entries[0].Name() != ".settings-key" {
 		t.Fatalf("temporary keys leaked: %v", entries)
 	}
-	info, err := entries[0].Info()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0600 {
-		t.Fatalf("key permissions = %o", info.Mode().Perm())
-	}
+	checkSettingsKeyFile(t, filepath.Join(dir, ".settings-key"))
 }
 
 func TestSettingsEncryptionKeyWaitsForLegacyWriter(t *testing.T) {

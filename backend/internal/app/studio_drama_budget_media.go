@@ -329,10 +329,6 @@ func (r *dramaRun) persistAndSendDramaMedia(ctx context.Context, job *model.Dram
 	a := r.platformRun
 	id := studioTaskID(r.project.UserID, fmt.Sprintf("drama:%s:%d:%s", job.ID, job.Attempt, job.TaskID))
 	cmd := platformclient.MediaCommand{ReceiptContract: platformclient.MediaTaskFundingReceiptV1, RequestID: "studio-" + id, ProductTaskID: r.project.ID, Model: sel.Name, VariantID: sel.ID, NativeRequest: body, Consumption: &platformclient.MediaGenerationConstraints{ExpectedPriceVersion: sel.Price.Version, ExpectedCapabilityRevision: media.CapRevision, ExpectedConnectionRevision: media.Connection}}
-	frozen, e := r.s.encryptStudioValue(cmd)
-	if e != nil {
-		return nil, e
-	}
 	input, e := studioPublicTaskInput(sel.Kind, req)
 	if e != nil {
 		return nil, e
@@ -375,7 +371,12 @@ func (r *dramaRun) persistAndSendDramaMedia(ctx context.Context, job *model.Dram
 		if err := bindDramaRunningTask(repo, &bound, id); err != nil {
 			return err
 		}
+		// Keep the local intent hash compatible with already registered children.
 		wire, _ := json.Marshal(cmd)
+		frozen, err := r.s.freezeMediaOrigin(repo, &task, r.project.ID, &cmd)
+		if err != nil {
+			return err
+		}
 		first, err = repo.RegisterStudioGeneration(model.StudioExecution{UserID: task.UserID, TaskID: id, CommandID: cmd.RequestID, State: "generation_v1", IntentHash: fmt.Sprintf("%x", sha256.Sum256(wire)), EnvelopeEncrypted: frozen, AuthorizationEncrypted: a.grant, Released: true}, &task, policy.Task.ActiveTaskLimit)
 		return err
 	})

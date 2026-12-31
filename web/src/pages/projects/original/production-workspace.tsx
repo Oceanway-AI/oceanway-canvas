@@ -65,7 +65,7 @@ export function ProductionHeader({
                           [
                               ["overview", "总览", LayoutDashboard],
                               ["script", "剧本大纲", BookOpen],
-                              ["assets", "资产库", Folder],
+                              ["assets", "作品资产", Folder],
                               ["studio", "分集制作", Film],
                           ] as const
                       ).map(([key, label, Icon]) => (

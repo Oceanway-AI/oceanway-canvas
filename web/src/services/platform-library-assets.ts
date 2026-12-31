@@ -1,4 +1,4 @@
-import { getPlatformMaterials, platformMaterialFileURL, publicPlatformMaterialURL, type PlatformMaterialAsset } from "@/services/api/platform-materials";
+import { getPlatformMaterials, platformMaterialFileURL, publicPlatformMaterialURL, type MaterialFilters, type PlatformMaterialAsset } from "@/services/api/platform-materials";
 import { uploadResourceFile } from "@/services/api/resources";
 import { readUploadImageSize } from "@/lib/canvas/canvas-file-upload";
 import { probeMediaMetadata } from "@/lib/media-metadata";
@@ -22,13 +22,17 @@ export function platformLibraryAsset(item: PlatformMaterialAsset): LibraryAsset 
         updatedAt: item.updated_at,
         metadata: {
             platformMaterial: true,
+            originApp: item.origin_app,
+            originProjectId: item.origin_project_id,
+            starred: item.starred === true,
+            projectIds: (item.projects || []).map((project) => project.project_id),
             platformFileId: item.file.file_id,
             platformFileSHA256: item.file.sha256,
             deliveryState: item.file.delivery_state,
             publicOriginalURL: publicPlatformMaterialURL(item, "original"),
             publicDownloadURL: publicPlatformMaterialURL(item, "download"),
             projectName: (item.projects || [])
-                .map((project) => project.title)
+                .map((project) => [project.title || project.project_id, project.app, project.project_id.slice(0, 8)].filter(Boolean).join(" · "))
                 .filter(Boolean)
                 .join("、"),
         },
@@ -49,8 +53,9 @@ export function platformLibraryAsset(item: PlatformMaterialAsset): LibraryAsset 
 
 type LibraryPage = { assets: LibraryAsset[]; total: number; kindCounts?: Record<string, number>; categoryCounts?: Record<string, number>; folderCounts?: Record<string, number> };
 
-export async function loadPlatformLibraryPage(options: { page: number; pageSize: number; kind?: string; source?: string; query?: string; trash?: boolean; signal?: AbortSignal }): Promise<LibraryPage> {
-    const page = await getPlatformMaterials(options.page, options.query, options.kind, options.signal, { limit: options.pageSize, source: options.source, trash: options.trash });
+export async function loadPlatformLibraryPage(options: MaterialFilters & { page: number; pageSize: number; kind?: string; query?: string; signal?: AbortSignal }): Promise<LibraryPage> {
+    const { page: pageNumber, pageSize, kind, query, signal, ...filters } = options;
+    const page = await getPlatformMaterials(pageNumber, query, kind, signal, { ...filters, limit: pageSize });
     return { assets: page.items.map(platformLibraryAsset), total: Number(page.total) };
 }
 

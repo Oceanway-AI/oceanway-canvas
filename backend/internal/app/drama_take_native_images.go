@@ -139,3 +139,13 @@ func nativeTakeImageOrder(raw json.RawMessage, known map[string]string) []DramaT
 	}
 	return images
 }
+
+func takeInputImages(task repository.DramaTakeTask, legacy map[string]legacyTakeImages) (*[]DramaTakeImage, bool) {
+	if snapshot, ok := legacy[task.ID]; ok {
+		return &snapshot.images, snapshot.unordered
+	}
+	if task.InputJSON == "" {
+		return nil, false
+	}
+	return dramaTakeImages(task.InputJSON), false
+}

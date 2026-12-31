@@ -58,6 +58,8 @@ let root: ReturnType<typeof createRoot>;
 let originalAdapter = apiClient.defaults.adapter;
 let serverDetail: DramaEpisodeDetail;
 const calls: string[] = [];
+const previewReads: string[] = [];
+let previewFailure = "";
 let savedCount = 0;
 let originalCommandID = "";
 let finalResponseBarrier: Promise<void> | null = null;
@@ -87,10 +89,20 @@ beforeEach(async () => {
     setActiveUserScope("export-fixture-user");
     selectWorkspace("workspace-a");
     calls.length = 0;
+    previewReads.length = 0;
+    previewFailure = "";
     savedCount = 0;
     serverDetail = detail();
     originalAdapter = apiClient.defaults.adapter;
     apiClient.defaults.adapter = async (config) => {
+        if (config.method === "post" && config.url === "/resources/access") {
+            const items = JSON.parse(config.data).map(({ resourceId, purpose, variant }: { resourceId: string; purpose: string; variant: string }) => {
+                previewReads.push(`${resourceId}:${purpose}:${variant}`);
+                if (previewFailure) return { error: { code: previewFailure === "materials_forbidden" ? 403 : 503, reason: previewFailure, msg: "preview" } };
+                return { access: { url: `https://example.test/stream/${resourceId}`, actualVariant: "playback" } };
+            });
+            return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data: { items } } };
+        }
         calls.push(`${config.method} ${config.url}`);
         let data: unknown;
         if (config.url === "/dramas/project-a/episodes/episode-a") data = serverDetail;
@@ -282,4 +294,47 @@ test("only the original final command rejection can invalidate registration", as
     await resume();
     expect(read().status).toBe("conflict");
     expect(host.textContent).toContain("下载此导出");
+});
+
+test("new final waits for its authorized playback without requesting a file or reloading", async () => {
+    previewFailure = "materials_variant_not_ready";
+    await render({ ...detail(), episode: { ...detail().episode, finalResourceId: "pending-video", stage: "done" } });
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+    expect(previewReads).toEqual(["pending-video:display:playback"]);
+    expect(host.querySelector("video.cut-original-preview")).toBeNull();
+    previewFailure = "";
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2250));
+    });
+    expect(host.querySelector("video.cut-original-preview")?.getAttribute("src")).toBe("https://example.test/stream/pending-video");
+    expect(previewReads).toEqual(Array(2).fill("pending-video:display:playback"));
+    expect(calls.every((path) => path.startsWith("get "))).toBe(true);
+});
+
+test("final playback treats permission denial as terminal and never falls back to the original", async () => {
+    previewFailure = "materials_forbidden";
+    await render({ ...detail(), episode: { ...detail().episode, finalResourceId: "private-video", stage: "done" } });
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+    });
+    expect(previewReads).toEqual(["private-video:display:playback"]);
+    expect(host.querySelector("video.cut-original-preview")).toBeNull();
+    expect(host.textContent).toContain("无法播放");
+});
+
+test("switching episodes cancels the previous pending playback", async () => {
+    previewFailure = "materials_variant_not_ready";
+    await render({ ...detail(), episode: { ...detail().episode, finalResourceId: "previous-episode-final", stage: "done" } });
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+    previewFailure = "";
+    await render({ ...detail(), episode: { ...detail().episode, id: "next-episode", finalResourceId: "next-episode-final", stage: "done" } });
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+    });
+    expect(previewReads).toEqual(["previous-episode-final:display:playback", "next-episode-final:display:playback"]);
+    expect(host.querySelector("video.cut-original-preview")?.getAttribute("src")).toBe("https://example.test/stream/next-episode-final");
 });

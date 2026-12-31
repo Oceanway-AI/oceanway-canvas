@@ -12,7 +12,7 @@ import (
 )
 
 // The Studio baseline never replays the retired account and commercial migrations.
-const CurrentStudioSchemaVersion int64 = 114
+const CurrentStudioSchemaVersion int64 = 116
 
 var studioMigrations = []migration{
 	{version: 98, name: "studio_platform_identity", checksum: "sha256:studio-platform-identity-v98-20261118"},
@@ -32,6 +32,8 @@ var studioMigrations = []migration{
 	{version: 112, name: "drama_media_retry_policy", checksum: "sha256:drama-media-retry-policy-v112-20261209"},
 	{version: 113, name: "drama_step_execution", checksum: "sha256:drama-step-execution-v113-20261210"},
 	{version: 114, name: "drama_native_assets", checksum: "sha256:drama-native-assets-v114-20261211"},
+	{version: 115, name: "studio_recreations", checksum: "sha256:studio-recreations-v115-20261214"},
+	{version: 116, name: "material_project_sync", checksum: "sha256:material-project-sync-v116-20261215"},
 }
 
 var retiredStudioCommercialColumns = map[string][]string{
@@ -45,6 +47,7 @@ var retiredStudioCommercialColumns = map[string][]string{
 
 func StudioModels() []any {
 	return []any{
+		&model.StudioRecreation{},
 		&model.SuiteAdoption{},
 		&model.SuiteCandidate{}, &model.SuiteOutbox{}, &model.SuiteInbox{},
 		&model.SuiteCanvasBinding{}, &model.SuiteHandoff{}, &model.SuiteEntryTicket{},
@@ -144,6 +147,7 @@ func StudioModels() []any {
 		&model.SkillCurationRootAssignment{},
 		&model.StudioMaterialUpload{},
 		&model.StudioMaterialReference{},
+		&model.StudioMaterialProject{},
 		&model.StudioExecution{},
 		&model.StudioMaterialAuthority{},
 		&model.StudioMediaAction{},
@@ -325,6 +329,22 @@ func MigrateStudioSchema(db *gorm.DB) error {
 						return err
 					}
 				}
+				if status.Current < 115 {
+					if err := tx.AutoMigrate(&model.StudioRecreation{}); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[17]); err != nil {
+						return err
+					}
+				}
+				if status.Current < 116 {
+					if err := migrateMaterialProjectSync(tx); err != nil {
+						return err
+					}
+					if err := recordStudioMigration(tx, studioMigrations[18]); err != nil {
+						return err
+					}
+				}
 				return RequireStudioSchemaVersion(tx)
 			}
 		}
@@ -345,7 +365,7 @@ func MigrateStudioSchema(db *gorm.DB) error {
 		if err := tx.AutoMigrate(StudioModels()...); err != nil {
 			return err
 		}
-		for _, initialize := range []func(*gorm.DB) error{initializeStudioIndexes, migrateSkillCuration, migrateSkillCurationRoots, migrateCanvasAgentActivityIndexes} {
+		for _, initialize := range []func(*gorm.DB) error{initializeStudioIndexes, migrateSkillCuration, migrateSkillCurationRoots, migrateCanvasAgentActivityIndexes, migrateMaterialProjectSync} {
 			if err := initialize(tx); err != nil {
 				return err
 			}

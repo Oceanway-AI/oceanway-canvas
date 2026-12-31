@@ -18,14 +18,33 @@ import (
 )
 
 type dramaPreviewProvider struct {
-	quotes       atomic.Int64
-	otherWrites  atomic.Int64
-	changed      atomic.Bool
-	unavailable  atomic.Bool
-	afterBalance atomic.Value
+	quotes          atomic.Int64
+	transientQuotes atomic.Int64
+	otherWrites     atomic.Int64
+	changed         atomic.Bool
+	unavailable     atomic.Bool
+	afterBalance    atomic.Value
+}
+
+func newDramaPreviewGateway(t *testing.T, origin, product string) *platformintegration.Gateway {
+	t.Helper()
+	env := map[string]string{
+		"STUDIO_PLATFORM_ORIGIN": origin, "STUDIO_PLATFORM_PRODUCT": product, "STUDIO_PLATFORM_PRODUCT_KEY": "fixture-only",
+		"STUDIO_PUBLIC_ORIGIN": "https://studio.example.test", "STUDIO_PLATFORM_SESSION_HOSTS": "studio.example.test", "STUDIO_PLATFORM_ALLOWED_ORIGINS": "https://studio.example.test",
+	}
+	gateway, err := platformintegration.NewGatewayFromEnv(func(key string) string { return env[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gateway
 }
 
 func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*Service, *gorm.DB, platformclient.SessionContext, *dramaPreviewProvider, DramaActionPreviewRequest) {
+	t.Helper()
+	return newDramaPreviewFixtureForProduct(t, model.ProjectHomeStudio, available...)
+}
+
+func newDramaPreviewFixtureForProduct(t *testing.T, product string, available ...platformclient.Model) (*Service, *gorm.DB, platformclient.SessionContext, *dramaPreviewProvider, DramaActionPreviewRequest) {
 	t.Helper()
 	s, db, _, _ := creationTestService(t)
 	if err := db.AutoMigrate(&model.DramaCommand{}, &model.StudioExecution{}); err != nil {
@@ -56,8 +75,12 @@ func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*S
 			provider.afterBalance.Load().(func())()
 			_ = json.NewEncoder(w).Encode(data)
 			return
-		case "/api/platform/v1/products/studio/media/price-preview":
-			provider.quotes.Add(1)
+		case "/api/platform/v1/products/" + product + "/media/price-preview":
+			if provider.quotes.Add(1) <= provider.transientQuotes.Load() {
+				w.WriteHeader(503)
+				_, _ = w.Write([]byte(`{"success":false,"code":"temporarily_unavailable"}`))
+				return
+			}
 			if r.Header.Get("Cookie") != "fixture=preview" || r.Header.Get("X-Platform-Execution-Authorization") != "" {
 				t.Error("quote must use ordinary session, not execution grant")
 			}
@@ -90,11 +113,7 @@ func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*S
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})
 	}))
 	t.Cleanup(server.Close)
-	client, err := platformclient.NewClient(platformclient.Config{Origin: server.URL, Product: "studio", ProductKey: "fixture-only", AllowedSessionHosts: []string{"studio.example.test"}, AllowedOrigins: []string{"https://studio.example.test"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.studioPlatform = &platformintegration.Gateway{Client: client}
+	s.studioPlatform = newDramaPreviewGateway(t, server.URL, product)
 	t.Setenv("STUDIO_NATIVE_WORKSPACE_DRAFTS", "true")
 	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "true")
 	t.Setenv("STUDIO_DRAMA_RUN_BUDGET_ENABLED", "true")
@@ -138,6 +157,9 @@ func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*S
 	settings.Storyboard.SegmentMode = "fixed"
 	settings.Storyboard.SegmentSeconds = 4
 	project := model.Project{ID: "preview-project", UserID: "1", Name: "Synthetic preview", AspectRatio: "16:9"}
+	if product == model.ProjectHomeDrama {
+		project.Type, project.HomeSite = model.ProjectTypeShortDrama, product
+	}
 	production := model.DramaProduction{ProjectID: project.ID, UserID: "1", Status: model.DramaStatusWaiting, Revision: 3, SettingsJSON: encodeDramaSettings(settings), PlanDone: true}
 	cast := model.DramaCast{ID: "preview-cast", ProjectID: project.ID, Kind: "character", Name: "甲", Appearance: "灰色外套", Revision: 2, ImageStatus: model.DramaMediaDraft}
 	for _, entity := range []any{&project, &production} {
@@ -158,7 +180,7 @@ func newDramaPreviewFixture(t *testing.T, available ...platformclient.Model) (*S
 			}
 		}
 	}
-	authority := studioDramaAuthority{BudgetID: "pool-original", MaxPoints: "1000", StartID: "start-original", Payer: "1", Workspace: "personal-1", Product: "studio", Expires: time.Now().Add(time.Hour).Unix(), Media: map[string]studioDramaMediaModel{image.ModelName: imageMedia, video.ModelName: videoMedia}}
+	authority := studioDramaAuthority{BudgetID: "pool-original", MaxPoints: "1000", StartID: "start-original", Payer: "1", Workspace: "personal-1", Product: product, Expires: time.Now().Add(time.Hour).Unix(), Media: map[string]studioDramaMediaModel{image.ModelName: imageMedia, video.ModelName: videoMedia}}
 	envelope, err := s.encryptStudioValue(authority)
 	if err != nil {
 		t.Fatal(err)

@@ -168,6 +168,17 @@ func (s *Service) EnsureSkillPackages() error {
 	return nil
 }
 
+func (s *Service) InstallPrivateArchive(userID string, data []byte, actor *model.User) (*SkillItem, error) {
+	if len(data) == 0 || len(data) > maxSkillPackageBytes {
+		return nil, kernel.BadAuthRequest("无效的技能包")
+	}
+	archive, err := archiveFromZip(data, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.createSkillFromArchive(userID, archive, SkillInstallRequest{Author: actor, IsPrivate: true}, "zip", "", "", "", "", false)
+}
+
 func (s *Service) InstallSkillUpload(userID string, sourceType string, header *multipart.FileHeader, req SkillInstallRequest) (*SkillItem, error) {
 	sourceType = strings.ToLower(strings.TrimSpace(sourceType))
 	if sourceType == "" && header != nil {
@@ -483,6 +494,10 @@ func skillFileMime(filePath string, content []byte) string {
 	if filePath == "SKILL.md" || strings.HasSuffix(strings.ToLower(filePath), ".md") {
 		return "text/markdown; charset=utf-8"
 	}
+	switch strings.ToLower(path.Ext(filePath)) {
+	case ".svml", ".svs", ".svrun":
+		return "text/plain; charset=utf-8"
+	}
 	if detected := mime.TypeByExtension(strings.ToLower(path.Ext(filePath))); detected != "" {
 		return detected
 	}
@@ -502,7 +517,7 @@ func skillFileKind(filePath string) string {
 		return "audio"
 	case ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".sh", ".json", ".yaml", ".yml", ".toml", ".html", ".css":
 		return "code"
-	case ".txt", ".csv":
+	case ".txt", ".csv", ".svml", ".svs", ".svrun":
 		return "text"
 	default:
 		return "binary"

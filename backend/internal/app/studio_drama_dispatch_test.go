@@ -78,21 +78,21 @@ func TestStudioBudgetMediaBindsOriginalCastState(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.Path != "/internal/products/v1/media-generations" {
 			t.Errorf("unexpected provider operation: %s %s", r.Method, r.URL.Path)
 		}
+		var cmd platformclient.MediaCommand
+		if err := json.NewDecoder(r.Body).Decode(&cmd); err != nil || cmd.ProjectID != project || cmd.ProductTaskID != project {
+			t.Errorf("media origin and budget must bind to the same drama project: %v", err)
+		}
 		calls++
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(server.Close)
-	client, err := platformclient.NewClient(platformclient.Config{Origin: server.URL, Product: "studio", ProductKey: "fixture-secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.studioPlatform = &platformintegration.Gateway{Client: client}
+	s.studioPlatform = newDramaPreviewGateway(t, server.URL, model.ProjectHomeDrama)
 	grant, err := s.encryptSettingSecret("exb_" + strings.Repeat("a", 48))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := mustDramaProduction(t, s, project)
-	run := dramaRun{s: s, project: &summary.Project, production: p, settings: parseDramaSettings(p.SettingsJSON), platformRun: &studioDramaAuthority{BudgetID: "fixture-pool", grant: grant}}
+	run := dramaRun{s: s, project: &summary.Project, production: p, settings: parseDramaSettings(p.SettingsJSON), platformRun: &studioDramaAuthority{Product: model.ProjectHomeDrama, BudgetID: "fixture-pool", grant: grant}}
 	selected := platformintegration.ModelSelection{Name: "fixture-image", Kind: "image", NativeEndpoint: platformintegration.NativeEndpoint{ID: "generate"}, Price: platformintegration.PublishedPrice{Version: "p1"}}
 	req := CreateTaskRequest{ProjectID: project, Type: "canvas_image", Model: selected.Name, Prompt: "fixture", Input: map[string]any{"mode": "image", "config": map[string]any{"channelId": StudioPlatformChannelID, "model": selected.Name}}}
 	task, err := run.persistAndSendDramaMedia(t.Context(), &job, req, selected, []byte(`{"prompt":"fixture"}`), studioDramaMediaModel{CapRevision: "c1", Connection: 1})

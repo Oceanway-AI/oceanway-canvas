@@ -1,3 +1,4 @@
+import { assertProjectScope, useWorkspaceProjectScope } from "@/lib/workspace-project-scope";
 import { useEffect, useState } from "react";
 import { App, Button } from "antd";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { insertLibraryAsset } from "@/services/platform-material-selection";
 const categories: AssetCategory[] = ["material", "character", "environment", "prop", "other"];
 export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets }: { onInsert: (payloads: InsertAssetPayload[]) => Promise<unknown>; onManage: () => void; onProjectAssets?: () => void }) {
     const { message } = App.useApp();
+    const scope = useWorkspaceProjectScope();
     const userId = useUserStore((state) => state.user?.id);
     const platform = useUserStore((state) => state.platformIdentity);
     const hydrated = useUserStore((state) => state.hydrated);
@@ -30,7 +32,7 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
         return () => window.clearTimeout(timer);
     }, [input]);
     const query = useInfiniteQuery({
-        queryKey: ["canvas-workspace-assets", userId, platform, category, kind, search],
+        queryKey: ["canvas-workspace-assets", userId, scope, platform, category, kind, search],
         initialPageParam: 1,
         queryFn: ({ signal, pageParam }) =>
             platform
@@ -45,6 +47,7 @@ export function CanvasWorkspaceAssetPanel({ onInsert, onManage, onProjectAssets 
         setInserting(asset.id);
         try {
             const payloads = platform ? [await insertLibraryAsset(asset)] : assetPickerItemsToInsertPayloads([asset.id], [{ id: asset.id, title: asset.title, category: asset.category || "other", kindLabel: asset.kind, asset }]);
+            assertProjectScope(scope);
             await onInsert(payloads);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "插入素材失败");

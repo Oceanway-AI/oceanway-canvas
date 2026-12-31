@@ -1,12 +1,14 @@
+import { ReferenceProjectSelect } from "@/components/assets/reference-project-select";
+import { useWorkspaceProjectScope, assertProjectScope, workspaceProjectScope } from "@/lib/workspace-project-scope";
 import { DramaContentSkeleton } from "@/components/drama/drama-loading";
 import { useDramaApp } from "./feedback-center";
-import { useDeferredValue, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Checkbox, Select } from "antd";
+import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Button, Checkbox } from "antd";
 import { Link2 } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { importDramaCast, listDramas, type DramaCast } from "@/services/api/drama";
+import { importDramaCast, type DramaCast } from "@/services/api/drama";
 import { useDramaCast, useDramaSummary } from "./use-studio";
 import { CAST_KIND_LABEL, MediaThumb } from "../drama-shared";
 import { useUserStore } from "@/stores/use-user-store";
@@ -20,19 +22,18 @@ export function CastProjectImport({ projectId, productionRevision, currentCast, 
     const { message } = useDramaApp();
     const platformIdentity = useUserStore((state) => state.platformIdentity);
     const [readRevision] = useState(productionRevision);
-    const [search, setSearch] = useState("");
-    const query = useDeferredValue(search.trim());
+    const scope = useWorkspaceProjectScope();
     const [sourceProjectId, setSourceProjectId] = useState("");
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [matchByName, setMatchByName] = useState(true);
     const [replaceExisting, setReplaceExisting] = useState(false);
-    const projects = useQuery({ queryKey: ["dramas", "cast-import", query], queryFn: ({ signal }) => listDramas({ page: 1, pageSize: 100, q: query || undefined }, signal) });
     const sourceSummary = useDramaSummary(sourceProjectId);
     const source = useDramaCast(sourceProjectId, sourceSummary.data);
     const bases = useMemo(() => source.data?.cast.filter((item) => !item.parentId) || [], [source.data]);
     const picked = bases.filter((item) => selected.has(item.id));
     const importAssets = useMutation({
         mutationFn: async () => {
+            assertProjectScope(scope);
             const input = { sourceProjectId, castIds: picked.map((item) => item.id), matchByName, replaceExisting };
             if (!platformIdentity) return importDramaCast(projectId, input);
             if (readRevision === undefined) throw new Error("目标作品读取版本尚未就绪，请重新打开");
@@ -42,6 +43,7 @@ export function CastProjectImport({ projectId, productionRevision, currentCast, 
             return { imported: result.imported, skipped: result.skipped };
         },
         onSuccess: (result) => {
+            if (scope !== workspaceProjectScope()) return;
             onImported();
             if (!result) {
                 message.success("关联操作已完成，正在回读资产");
@@ -103,27 +105,7 @@ export function CastProjectImport({ projectId, productionRevision, currentCast, 
                     />
                 ) : null}
                 <p className="drama-editor-note">选择第一季或其他作品的角色、场景、道具；角色造型会一并带入。参考图直接复用，不重新生成。新作品可独立编辑，原作品保持不变。</p>
-                <Select
-                    aria-label="素材来源作品"
-                    placeholder="选择来源作品，可输入作品名搜索"
-                    showSearch
-                    filterOption={false}
-                    onSearch={setSearch}
-                    value={sourceProjectId || undefined}
-                    onChange={changeSource}
-                    loading={projects.isFetching}
-                    disabled={importAssets.isPending}
-                    options={projects.data?.items.filter((item) => item.project.id !== projectId).map((item) => ({ value: item.project.id, label: item.project.name }))}
-                />
-                {projects.isError ? (
-                    <p role="alert">
-                        读取作品失败。
-                        <Button size="small" onClick={() => void projects.refetch()}>
-                            重试
-                        </Button>
-                    </p>
-                ) : null}
-                {projects.data?.hasMore ? <small className="drama-editor-note">作品较多，请输入名称缩小范围。</small> : null}
+                <ReferenceProjectSelect exclude={projectId} value={sourceProjectId} onChange={changeSource} disabled={importAssets.isPending} />
                 {sourceProjectId ? (
                     <>
                         {source.isPending ? (

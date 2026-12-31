@@ -29,6 +29,7 @@ const StudioProjectDetailPage = lazy(() => import("@/pages/studio/project-detail
 const SharedCanvasPage = lazy(() => import("@/pages/canvas/shared"));
 const ArkPortraitResultPage = lazy(() => import("@/pages/ark-portrait-result"));
 const CreatePage = workspaceRoutePages.create;
+const ViralRecreationPage = workspaceRoutePages.viralRecreation;
 const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
@@ -46,12 +47,17 @@ const SettingsPage = workspaceRoutePages.settings;
 const TestVoiceRecording = lazy(() => import("@/pages/test-voice-recording"));
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
 
+function DramaAssetsAlias() {
+    const { search, hash } = useLocation();
+    return <Navigate replace to={{ pathname: "/assets", search, hash }} />;
+}
+
 function deferred(element: ReactNode, fallback: ReactNode = appProduct === "drama" ? <DramaRouteSkeleton /> : <WorkspaceRouteLoader />) {
     return <Suspense fallback={fallback}>{element}</Suspense>;
 }
 
 // Old bookmarks reopen the original project without issuing a generation command.
-function RetiredProjectGeneration({ commerce = false }: { commerce?: boolean }) {
+function ProjectRedirect({ commerce = false }: { commerce?: boolean }) {
     const id = encodeURIComponent(useParams().projectId!);
     return <Navigate replace to={commerce ? `/ecommerce?project=${id}` : `/projects/${id}`} />;
 }
@@ -117,15 +123,16 @@ export const router = createBrowserRouter(
             element: <AuthenticatedWorkspaceLayout />,
             errorElement: <RouteErrorPage />,
             children: [
+                ...(appProduct === "studio" ? [{ path: "/viral-recreation", element: deferred(<ViralRecreationPage />) }] : []),
                 { path: "/", element: <ProductHome product={appProduct}>{deferred(<CreatePage />)}</ProductHome> },
                 { path: "/create", element: deferred(<CreatePage />) },
                 { path: "/drama/film", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
                 { path: "/drama/space", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectsPage />)}</RequireFeature> : <Navigate to="/" replace /> },
-                { path: "/drama/assets", element: appProduct === "drama" ? <RequireAuth>{deferred(<AssetsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
+                { path: "/drama/assets", element: appProduct === "drama" ? <DramaAssetsAlias /> : <Navigate to="/" replace /> },
                 { path: "/drama/account", element: appProduct === "drama" ? <RequireAuth>{deferred(<SettingsPage />)}</RequireAuth> : <Navigate to="/" replace /> },
                 { path: "/drama/*", element: appProduct === "drama" ? <RequireFeature feature="shortDramaEnabled">{deferred(<DramaProductPage />)}</RequireFeature> : <Navigate to="/" replace /> },
-                { path: "/projects/:projectId/generate", element: <RetiredProjectGeneration /> },
-                { path: "/ecommerce/:projectId/generate", element: <RetiredProjectGeneration commerce /> },
+                { path: "/projects/:projectId/generate", element: <ProjectRedirect /> },
+                { path: "/ecommerce/:projectId/generate", element: <ProjectRedirect commerce /> },
                 {
                     path: "/ecommerce",
                     element: <RequireAuth>{appProduct === "commerce" ? <RequireFeature feature="ecommerceEnabled">{deferred(<EcommercePage />)}</RequireFeature> : <Navigate to="/projects" replace />}</RequireAuth>,
@@ -201,7 +208,7 @@ export const router = createBrowserRouter(
                             ) : appProduct === "drama" ? (
                                 <RequireFeature feature="shortDramaEnabled">{deferred(<ProjectDetailPage />, <StudioOpening />)}</RequireFeature>
                             ) : (
-                                <Navigate to="/ecommerce" replace />
+                                <ProjectRedirect commerce />
                             )}
                         </RequireAuth>
                     ),

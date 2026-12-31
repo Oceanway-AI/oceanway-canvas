@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { apiClient } from "@/services/api/request";
-import { getPlatformMaterialAccess, type PlatformMaterialAsset } from "@/services/api/platform-materials";
-import { saveAdoptedLibraryAsset } from "@/services/platform-material-selection";
+import { workspaceProjectScope } from "@/lib/workspace-project-scope";
+import { loadPlatformLibraryPage, platformLibraryAsset } from "@/services/platform-library-assets";
+import { getMaterialProjects, patchPlatformMaterial, getPlatformMaterialAccess, type PlatformMaterialAsset } from "@/services/api/platform-materials";
+import { resolvePickedFile, saveAdoptedLibraryAsset } from "@/services/platform-material-selection";
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import type { Asset } from "@/stores/use-asset-store";
 
@@ -116,4 +118,61 @@ test.each([false, true])("missing image dimensions read the authorized original 
     } finally {
         globalThis.Image = originalImage;
     }
+});
+
+const material = {
+    asset_id: "file-A",
+    title: "主角立绘",
+    kind: "image",
+    source_type: "generation",
+    state: "ready",
+    origin_app: "drama",
+    version: { version_id: "v2" },
+    file: { file_id: "f", byte_length: "120", content_type: "image/png", delivery_state: "ready" },
+    projects: [
+        { title: "同名作品", app: "drama", project_id: "film-45" },
+        { title: "同名作品", app: "studio", project_id: "other-12" },
+    ],
+} as unknown as PlatformMaterialAsset;
+
+test("authorized library uses paired project identity, scope filters, explicit favorite and no adoption on reads", async () => {
+    const calls: string[] = [];
+    apiClient.defaults.adapter = async (config) => {
+        calls.push(config.method + " " + config.url);
+        if (config.url === "/materials/assets") expect(config.params).toMatchObject({ page: 2, limit: 20, project_app: "drama", project_id: "film-45", origin_app: "drama", usage: "origin", source_type: "generation", starred: true, sort: "recent" });
+        if (config.url === "/materials/projects") expect(config.params).toMatchObject({ q: "同名作品", page: 1 });
+        if (config.method === "patch") expect(JSON.parse(config.data)).toEqual({ starred: true });
+        const data = config.url === "/materials/projects" ? { items: material.projects, total: "2" } : config.method === "patch" ? material : { items: [material], total: "1" };
+        return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
+    };
+    const projects = await getMaterialProjects("同名作品", 1);
+    expect(projects.items).toHaveLength(2);
+    const { assets } = await loadPlatformLibraryPage({ page: 2, pageSize: 20, project: projects.items[0], originApp: "drama", usage: "origin", source: "generation", starred: true, sort: "recent" });
+    expect(assets[0].metadata?.projectName).toContain("drama · film-45");
+    expect(assets[0].metadata?.projectName).toContain("studio · other-12");
+    await expect(loadPlatformLibraryPage({ page: 1, pageSize: 20, project: { app: "", project_id: "film-45" } })).rejects.toThrow("完整");
+    expect(calls).toEqual(["get /materials/projects", "get /materials/assets"]);
+    await patchPlatformMaterial("file-A", { starred: true });
+    expect(calls.at(-1)).toBe("patch /materials/assets/file-A");
+});
+
+test("file selection binds exactly the chosen version, reuses the matching creative asset, and guards stale scopes", async () => {
+    const chosen = platformLibraryAsset(material) as Asset;
+    const calls: string[] = [];
+    apiClient.defaults.adapter = async (config) => {
+        calls.push(config.method + " " + config.url);
+        if (config.url === "/resources/adopt") expect(JSON.parse(config.data)).toEqual({ assetId: "file-A", versionId: "v2" });
+        const data =
+            config.url === "/resources/adopt"
+                ? { resource: { id: "bound", status: "ready", kind: "image", provider: "platform", width: 80, height: 60 } }
+                : { asset: { id: "platform-bound", title: "人工改名", kind: "image", data: { storageKey: "resource:bound", width: 80, height: 60 } } };
+        return { config, status: 200, statusText: "OK", headers: {}, data: { code: 0, data } };
+    };
+    const scope = workspaceProjectScope();
+    await expect(resolvePickedFile(chosen, "old-workspace")).rejects.toThrow("空间已切换");
+    await expect(resolvePickedFile({ ...chosen, metadata: { ...chosen.metadata, deliveryState: "pending" } }, scope)).rejects.toThrow("尚未就绪");
+    expect(calls).toHaveLength(0);
+    const asset = await resolvePickedFile(chosen, scope);
+    expect(asset).toMatchObject({ id: "platform-bound", title: "人工改名", data: { storageKey: "resource:bound" } });
+    expect(calls).toEqual(["post /resources/adopt", "get /assets/platform-bound", "get /assets/platform-bound"]);
 });

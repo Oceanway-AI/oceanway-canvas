@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { freeCanvasUsePath, materialFocusNode, materialUsePath } from "@/lib/material-usage";
+import type { WorkspaceProjectSummary } from "@/services/api/workspace-projects";
 import { suiteSourceReturnURL } from "@/lib/suite-canvas-host";
 import type { SuiteSnapshot } from "@/services/api/suite";
 
@@ -13,6 +15,22 @@ const source: SuiteSnapshot = {
     sourceUrl: `${origin}/dev/drama/device/projects/film-1?manual=1`,
 };
 describe("TC-DR-LAUNCH-03/05 native shared canvas routing", () => {
+    test("material focus follows a standalone or attached canvas only in its current work", () => {
+        const work: WorkspaceProjectSummary = { id: "work", name: "同名", type: "short-drama", homeSite: "drama", mainCanvasId: "main", status: "active", revision: 1, updatedAt: "" };
+        for (const canvasId of ["main", "aux"]) {
+            const path = materialUsePath(work, { kind: "canvas", canvasId, nodeId: "手工+1", segmentIndex: 0 });
+            const url = new URL(path, origin);
+            expect(url.pathname).toBe("/canvas/" + canvasId);
+            expect(materialFocusNode(url.searchParams, work.id)).toBe("手工+1");
+            expect(materialFocusNode(url.searchParams, "")).toBeNull();
+            expect(materialFocusNode(url.searchParams, "different")).toBeNull();
+        }
+        const free = new URL(freeCanvasUsePath("free", "手工+1"), origin);
+        expect(materialFocusNode(free.searchParams, "")).toBe("手工+1");
+        expect(materialFocusNode(free.searchParams, work.id)).toBeNull();
+        free.searchParams.set("drama", "other");
+        expect(materialFocusNode(free.searchParams, "")).toBeNull();
+    });
     test("return resolves the original episode and segment without changing project or canvas", () => {
         const result = new URL(suiteSourceReturnURL(source, new URLSearchParams("dramaFocus=segment:ep2:3")));
         expect(result.pathname).toBe("/dev/drama/device/projects/film-1/e/ep2");

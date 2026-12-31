@@ -40,6 +40,7 @@ func clientConfigFromEnv(getenv func(string) string) (platformclient.Config, err
 	return platformclient.Config{
 		Origin: origin, Product: product, ProductKey: key,
 		AllowedSessionHosts: hosts, AllowedOrigins: origins,
+		HTTPClient: &http.Client{Transport: sdkReadTransport{base: http.DefaultTransport, origin: origin, product: product}},
 	}, nil
 }
 

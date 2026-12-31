@@ -302,11 +302,11 @@ func TestDramaCastImportCopiesGraphAndIsolatesEdits(t *testing.T) {
 		}
 	}
 	copied := bySource[base.ID]
-	if copied.Category != base.Category || copied.ImageResourceID != base.ImageResourceID || copied.ImageStylePrompt != base.ImageStylePrompt || copied.VoiceSampleResourceID != base.VoiceSampleResourceID || copied.VoiceProfileID == "" || !copied.Locked {
+	if copied.AssetID == "" || copied.AssetID == base.AssetID || copied.Category != base.Category || copied.ImageResourceID != base.ImageResourceID || copied.ImageStylePrompt != base.ImageStylePrompt || copied.VoiceSampleResourceID != base.VoiceSampleResourceID || copied.VoiceProfileID == "" || !copied.Locked {
 		t.Fatalf("base lost metadata: %+v", copied)
 	}
 	copiedLook := bySource[look.ID]
-	if copiedLook.ParentID != copied.ID || copiedLook.LookFromChapter != 0 || copiedLook.LookToChapter != 0 || copiedLook.ImageResourceID != look.ImageResourceID {
+	if copiedLook.AssetID == "" || copiedLook.AssetID == look.AssetID || copiedLook.AssetID == copied.AssetID || copiedLook.ParentID != copied.ID || copiedLook.LookFromChapter != 0 || copiedLook.LookToChapter != 0 || copiedLook.ImageResourceID != look.ImageResourceID {
 		t.Fatalf("bad remapped look: %+v", copiedLook)
 	}
 	if bySource[prop.ID].ImageStatus != model.DramaMediaDraft {

@@ -98,23 +98,24 @@ beforeEach(() => {
         const path = config.url || "";
         let data: unknown;
         if (config.method === "get") {
+            const nextAction = { action: "storyboards", reason: "准备分镜", nextEpisodeId: "e" };
             if (path.endsWith("/cast")) data = { cast: [{ id: "cast-a", kind: "character", name: "角色", appearance: castAppearance, imageResourceId: castImage, description: "", category: "", revision: castRevision }] };
             else if (path.endsWith("/episodes/e"))
                 data = { episode: { id: "e", revision: episodeRevision }, shots: [{ id: "shot-a", segmentIndex: 0, imagePrompt: "", videoPrompt: "" }], segments: [{ id: "seg-a", index: 0, revision: segmentRevision, videoPrompt: "旧稿" }] };
             else
                 data = {
                     project: { id: "p" },
-                    production: { status: "waiting", stage: "produce", settings: {}, nextAction: { action: "storyboards", reason: "准备分镜", nextEpisodeId: "e" } },
-                    episodes: [{ id: "e", number: 1, stats: {}, nextAction: { action: "storyboards", reason: "准备分镜" } }],
+                    production: { status: "waiting", stage: "produce", settings: {}, nextAction },
+                    episodes: [{ id: "e", number: 1, stats: {}, nextAction }],
                     jobCounts: {},
                     inbox: [],
                     workflow: {
                         phase: "prompts",
                         phaseLabel: "分镜与提示词",
-                        primaryAction: { action: "storyboards", reason: "准备分镜", nextEpisodeId: "e" },
+                        primaryAction: nextAction,
                         progress: 25,
-                        totalEpisodes: 1,
                         completedEpisodes: 0,
+                        totalEpisodes: 1,
                         runningJobs: 0,
                         queuedJobs: 0,
                         failedItems: 0,

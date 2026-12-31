@@ -64,6 +64,11 @@ func RegisterAssetLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		if _, paged := c.GetQuery("page"); paged || hasUserAssetPageFilters(c) {
+			referenceProject, scoped := c.GetQuery("referenceProjectId")
+			if scoped && (strings.TrimSpace(referenceProject) == "" || len(referenceProject) > 80) {
+				failService(c, service.BadAuthRequest("请选择有效的项目"))
+				return
+			}
 			site := c.DefaultQuery("site", "current")
 			if site != "current" && site != "all" {
 				failService(c, service.BadAuthRequest("素材范围无效"))
@@ -83,8 +88,8 @@ func RegisterAssetLibraryRoutes(r *gin.RouterGroup, svc *service.Service) {
 				folderID = &value
 			}
 			assets, pageErr := svc.UserAssetsPage(user.ID, page, pageSize, service.UserAssetPageFilter{
-				HomeSite: homeSite,
-				Kind:     c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
+				HomeSite: homeSite, ReferenceProjectID: referenceProject,
+				Kind: c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
 				Uncategorized: c.Query("uncategorized") == "1", Status: c.Query("status"), Query: c.Query("q"),
 			})
 			if pageErr != nil {
@@ -389,7 +394,7 @@ func RegisterCanvasDataRoutes(r *gin.RouterGroup, svc *service.Service) {
 }
 
 func hasUserAssetPageFilters(c *gin.Context) bool {
-	for _, key := range []string{"pageSize", "kind", "category", "folderId", "uncategorized", "status", "q", "site"} {
+	for _, key := range []string{"pageSize", "kind", "category", "folderId", "uncategorized", "status", "q", "site", "referenceProjectId"} {
 		if _, present := c.GetQuery(key); present {
 			return true
 		}

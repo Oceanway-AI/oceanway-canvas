@@ -204,8 +204,11 @@ type cloudAgentRuntime struct {
 	StepLimits cloudAgentStepLimits `json:"-"`
 	// ImageInspectCounts 记录本轮内每张图的观察次数，用于回执标注重复观察；不阻止补充观察。
 	ImageInspectCounts map[string]int `json:"imageInspectCounts,omitempty"`
-	// ImageInspectionReads 以“节点 + 资源 + 画布 revision”为 key，记录同一图片是否在本轮交付过。
+	// ImageInspectionReads 以节点及不可变资源版本（含取帧位置）记录本轮实际附图。
 	ImageInspectionReads map[string]int `json:"imageInspectionReads,omitempty"`
+	// The bounded visual index survives compaction even if model-generated
+	// summaries omit timing or mistake an attachment for a confirmed fact.
+	ImageViews []cloudAgentViewRecord `json:"imageViews,omitempty"`
 	// ImageInspectCalls 记录本轮附送的图片数，批量调用按图片逐张计入总预算。
 	ImageInspectCalls int `json:"imageInspectCalls,omitempty"`
 	// ReadToolCalls 记录本轮会读取运行时只读快照的工具调用次数。除了同参缓存护栏，
@@ -222,7 +225,7 @@ type cloudAgentRuntime struct {
 	// 它必须进检查点，不能标 `json:"-"`：一次 advanceCloudAgent 只执行一个工具调用
 	// （advanceCloudAgentTool 执行完就 return，下一批调用走下一次转移），而每次转移都
 	// 从 StateJSON 重新解码（cloudAgentDecode）。进程内字段在下一个调用到来时必然为空，
-	// 缓冲就白缓冲了。载荷只有回执与签名链接，几十字节级。
+	// 缓冲就白缓冲了。载荷只有回执和素材引用。
 	PendingImageInspections []cloudAgentImageInspection `json:"pendingImageInspections,omitempty"`
 	// 以下三个字段属于"超预算时压缩成检查点后继续本轮"（见 cloud_agent_context_compaction.go）。
 	// ContextCompactionCount 是本轮已经压过几次：压完仍然超阈值时不能无限暂停。

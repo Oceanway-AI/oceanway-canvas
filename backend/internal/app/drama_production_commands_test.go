@@ -16,7 +16,12 @@ import (
 
 func newDramaProductionCommandFixture(t *testing.T) (*Service, *gorm.DB, platformclient.SessionContext, *dramaPreviewProvider, DramaActionPreviewRequest) {
 	t.Helper()
-	s, db, session, provider, req := newDramaPreviewFixture(t)
+	return newDramaProductionCommandFixtureForProduct(t, model.ProjectHomeStudio)
+}
+
+func newDramaProductionCommandFixtureForProduct(t *testing.T, product string) (*Service, *gorm.DB, platformclient.SessionContext, *dramaPreviewProvider, DramaActionPreviewRequest) {
+	t.Helper()
+	s, db, session, provider, req := newDramaPreviewFixtureForProduct(t, product)
 	testdb.UseRedis(t)
 	var err error
 	s.coordinator, err = platform.NewCoordinator()
@@ -104,8 +109,8 @@ func TestStudioDramaReleaseSelectedScopeAndReplay(t *testing.T) {
 }
 
 func TestStudioDramaReleaseWorkerReplayOneLogicalVideo(t *testing.T) {
-	s, _, _, _, input := newDramaProductionCommandFixture(t)
-	providerService, _, session, provider := newDramaCommandTestService(t)
+	s, _, _, _, input := newDramaProductionCommandFixtureForProduct(t, model.ProjectHomeDrama)
+	providerService, _, session, provider := newDramaCommandTestServiceForProduct(t, model.ProjectHomeDrama)
 	s.studioPlatform = providerService.studioPlatform
 	provider.mediaKind.Store("video")
 	provider.budget.Store(platformclient.RunBudgetBalance{ID: "pool-original", ObjectID: "preview-project", StartCommandID: "start-original", MaxPoints: "1000", RemainingPoints: "1000", HeldPoints: "0", SpentPoints: "0"})

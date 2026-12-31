@@ -10,6 +10,13 @@ import (
 func registerStudioProjectReads(api *gin.RouterGroup, svc *service.Service) {
 	registerProjectUnitRoutes(api, svc)
 	registerProjectAssetLinkRoute(api, svc)
+	api.DELETE("/projects/:id/assets/:assetId", dramaRoute(svc, 0, func(c *gin.Context, user string) (any, error) {
+		err := svc.RemoveWorkspaceReference(user, c.Param("id"), c.Param("assetId"))
+		if service.IsProjectNotFound(err) {
+			return nil, service.NotFound("项目或素材不存在或无权访问")
+		}
+		return gin.H{"id": c.Param("assetId")}, err
+	}))
 	api.GET("/projects", dramaRoute(svc, 0, func(c *gin.Context, user string) (any, error) {
 		rawPage, hasPage := c.GetQuery("page")
 		rawSize, hasSize := c.GetQuery("pageSize")

@@ -246,7 +246,14 @@ func TestStudioOriginalDramaStart(t *testing.T) {
 func TestStudioNativePaidAdmission(t *testing.T) {
 	t.Setenv("STUDIO_NATIVE_WORKSPACE_DRAFTS", "true")
 	t.Setenv("STUDIO_NATIVE_PAID_GENERATION", "true")
-	f := newStudioFixture(t)
+	// Use the same product identity as the work owner. The material origin
+	// guard rejects a Studio credential for a Drama or Commerce project.
+	for _, product := range []string{model.ProjectHomeCommerce, model.ProjectHomeDrama} {
+		t.Run(product, func(t *testing.T) { testNativePaidAdmission(t, product) })
+	}
+}
+func testNativePaidAdmission(t *testing.T, product string) {
+	f := newStudioFixtureWithProduct(t, "", product)
 	f.catalog = studioGenerationCatalog
 	const alice, bob = "platform_session=alice", "platform_session=bob"
 	parseID := func(path, body string, drama bool) string {
@@ -266,8 +273,12 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 		}
 		return wire.Data.ID
 	}
-	d := parseID("/api/dramas", `{"name":"原文","sourceFormat":"script","chapters":[{"title":"一","text":"夜幕降临。"}]}`, true)
-	e := parseID("/api/ecommerce/projects", `{}`, false)
+	projectID := ""
+	if product == model.ProjectHomeDrama {
+		projectID = parseID("/api/dramas", `{"name":"原文","sourceFormat":"script","chapters":[{"title":"一","text":"夜幕降临。"}]}`, true)
+	} else {
+		projectID = parseID("/api/ecommerce/projects", `{}`, false)
+	}
 	f.request(t, "GET", "/api/model-catalog", alice, "", 200)
 	posts, estimates := 0, 0
 	f.execution = func(w http.ResponseWriter, r *http.Request) {
@@ -289,16 +300,17 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 		posts++
 		_ = json.NewEncoder(w).Encode(map[string]any{"request_id": cmd.RequestID, "task_id": "platform-" + cmd.RequestID, "revision": 1, "execution_state": "running", "outputs": []any{}, "retry_after_ms": 2500})
 	}
-	for _, item := range []struct{ source, id string }{{"studio-native-commerce", e}, {"studio-native-drama", d}} {
+	source := "studio-native-" + product
+	{
 		var req map[string]any
 		_ = json.Unmarshal([]byte(studioGenerationInput), &req)
-		req["commandId"], req["projectId"] = "paid-"+item.id, item.id
-		req["input"].(map[string]any)["metadata"] = map[string]any{"source": item.source}
+		req["commandId"], req["projectId"] = "paid-"+projectID, projectID
+		req["input"].(map[string]any)["metadata"] = map[string]any{"source": source}
 		opts := req["platform"].(map[string]any)
 		opts["expectedUserId"], opts["variantId"] = "101", "generate"
 		delete(opts, "walletMaxPoints")
 		body := func() string { b, _ := json.Marshal(req); return string(b) }
-		f.request(t, "POST", "/api/tasks", alice, strings.Replace(body(), item.source, "create-page", 1), 400)
+		f.request(t, "POST", "/api/tasks", alice, strings.Replace(body(), source, "create-page", 1), 400)
 		w := f.request(t, "POST", "/api/tasks/estimate", alice, body(), 200)
 		if !strings.Contains(w.Body.String(), `"points":"2.75"`) {
 			t.Fatal(w.Body.String())
@@ -334,7 +346,7 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 		w = f.request(t, "POST", "/api/tasks", alice, body(), 200)
 		var result struct{ Data model.Task }
 		_ = json.Unmarshal(w.Body.Bytes(), &result)
-		if result.Data.ID == "" || result.Data.ProjectID != item.id {
+		if result.Data.ID == "" || result.Data.ProjectID != projectID {
 			t.Fatal("missing project task")
 		}
 		f.request(t, "POST", "/api/tasks", alice, body(), 200)
@@ -342,8 +354,11 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 			t.Fatal("duplicate generation")
 		}
 	}
-	if estimates != 2 || posts != 2 {
+	if estimates != 1 || posts != 1 {
 		t.Fatalf("estimates %d, posts %d", estimates, posts)
+	}
+	if product != model.ProjectHomeDrama {
+		return
 	}
 	f.catalog = `{"success":true,"data":{"items":[{"model_name":"writer","model_type":"text","invocation_status":"published_text","supported_protocols":["openai-chat"],"price":{"status":"available","version":"p1"}}]}}`
 	issues, texts := 0, 0
@@ -354,7 +369,7 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 			var in map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			issues++
-			_ = json.NewEncoder(w).Encode(map[string]any{"authorization_id": "exa_native_fixture", "product": "studio", "task_reference": in["task_reference"], "expires_at": time.Now().Add(time.Hour).Unix()})
+			_ = json.NewEncoder(w).Encode(map[string]any{"authorization_id": "exa_native_fixture", "product": product, "task_reference": in["task_reference"], "expires_at": time.Now().Add(time.Hour).Unix()})
 		case r.URL.Path == "/internal/relay/chat/completions":
 			texts++
 			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"分镜一：雨夜。"}}]}`))
@@ -365,12 +380,12 @@ func TestStudioNativePaidAdmission(t *testing.T) {
 			w.WriteHeader(404)
 		}
 	}
-	textBody := `{"commandId":"native-text-command","projectId":"` + d + `","type":"canvas_text","operation":"text","prompt":"生成分镜","model":"writer","platform":{"expectedUserId":"101","expectedPriceVersion":"p1","nativePaidConfirmed":true},"input":{"mode":"text","config":{"channelId":"oceanway-platform","model":"writer"},"metadata":{"source":"studio-native-drama"}}}`
+	textBody := `{"commandId":"native-text-command","projectId":"` + projectID + `","type":"canvas_text","operation":"text","prompt":"生成分镜","model":"writer","platform":{"expectedUserId":"101","expectedPriceVersion":"p1","nativePaidConfirmed":true},"input":{"mode":"text","config":{"channelId":"oceanway-platform","model":"writer"},"metadata":{"source":"studio-native-drama"}}}`
 	f.request(t, "POST", "/api/tasks", alice, strings.Replace(textBody, `"nativePaidConfirmed":true`, `"nativePaidConfirmed":false`, 1), 400)
 	w := f.request(t, "POST", "/api/tasks", alice, textBody, 200)
 	var reply struct{ Data model.Task }
 	_ = json.Unmarshal(w.Body.Bytes(), &reply)
-	if reply.Data.ID == "" || reply.Data.ProjectID != d {
+	if reply.Data.ID == "" || reply.Data.ProjectID != projectID {
 		t.Fatal("text project not bound")
 	}
 	f.request(t, "POST", "/api/tasks", alice, textBody, 200)

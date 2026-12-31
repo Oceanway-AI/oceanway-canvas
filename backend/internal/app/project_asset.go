@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/repository"
 )
 
 // 资产来源：媒体导入合成/画布产物自动同步。画布产物用 canvas 以便素材面板分组。
@@ -98,9 +99,13 @@ func (s *Service) ProjectAssets(userID string, projectID string) ([]ProjectAsset
 	if err != nil {
 		return nil, err
 	}
+	images, err := s.repo.CurrentVisualImages(userID, assets)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]ProjectAssetSummary, 0, len(assets))
 	for _, asset := range assets {
-		summary, summaryErr := s.projectAssetSummary(userID, projectID, &asset)
+		summary, summaryErr := s.projectAssetSummaryWithImage(userID, projectID, &asset, images[asset.ID])
 		if summaryErr != nil {
 			return nil, summaryErr
 		}
@@ -110,16 +115,33 @@ func (s *Service) ProjectAssets(userID string, projectID string) ([]ProjectAsset
 }
 
 func (s *Service) LinkProjectAsset(userID string, projectID string, req LinkProjectAssetRequest) (ProjectAssetSummary, error) {
-	project, err := s.repo.ProjectForUser(userID, projectID)
-	if err != nil {
-		return ProjectAssetSummary{}, err
-	}
+	var summary ProjectAssetSummary
+	err := s.repo.Transaction(func(repo *repository.Repository) error {
+		project, err := repo.LockProjectForUser(userID, projectID)
+		if err != nil {
+			return err
+		}
+		if project.Status == model.ProjectStatusArchived {
+			return BadAuthRequest("已归档项目不能添加素材")
+		}
+		writer := &Service{repo: repo}
+		summary, err = writer.linkProjectReference(userID, project, req)
+		return err
+	})
+	return summary, err
+}
+
+func (s *Service) linkProjectReference(userID string, project *model.Project, req LinkProjectAssetRequest) (ProjectAssetSummary, error) {
+	projectID := project.ID
 	assetID := strings.TrimSpace(req.AssetID)
+	if assetID == "" {
+		return ProjectAssetSummary{}, BadAuthRequest("请选择素材")
+	}
 	source := strings.TrimSpace(req.Source)
 	if source != AssetSourceCanvas {
 		source = AssetSourceUploaded
 	}
-	asset, err := s.repo.AssetForUser(userID, assetID)
+	asset, err := s.repo.LockReferenceAsset(userID, assetID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return ProjectAssetSummary{}, err
 	}
@@ -243,60 +265,82 @@ func mediaTitleFallback(resource *model.Resource) string {
 	return base
 }
 
-func (s *Service) UnlinkProjectAsset(userID string, projectID string, assetID string) error {
-	if _, err := s.repo.ProjectForUser(userID, projectID); err != nil {
-		return err
-	}
-	asset, err := s.repo.AssetForUser(userID, assetID)
-	if err != nil {
-		return err
-	}
-	if asset.Category == model.AssetCategoryCharacter {
-		canvases, canvasErr := s.repo.ProjectCanvasDocuments(userID, projectID)
-		if canvasErr != nil {
-			return canvasErr
-		}
-		for _, canvas := range canvases {
-			referenced, parseErr := canvasReferencesCharacterAsset(canvas.PayloadJSON, assetID)
-			if parseErr != nil {
-				return BadAuthRequest("画布数据格式错误，无法确认角色引用")
-			}
-			if referenced {
-				return BadAuthRequest("角色仍被项目画布引用，请先删除对应角色卡节点")
-			}
-		}
-	}
-	references, err := s.repo.ProjectAssetShotReferenceCount(projectID, assetID)
-	if err != nil {
-		return err
-	}
-	if references > 0 {
-		return BadAuthRequest("素材仍被项目镜头引用，请先解除镜头用途")
-	}
-	if err := s.repo.DeleteProjectAssetLink(projectID, assetID); err != nil {
-		return err
-	}
-	return s.repo.BumpProjectRevision(projectID)
+// RemoveWorkspaceReference is the only detach operation exposed by Studio.
+// Professional project links are edited by their own domain commands.
+func (s *Service) RemoveWorkspaceReference(userID, projectID, assetID string) error {
+	return s.unlinkProjectAsset(userID, projectID, assetID, true)
 }
 
-func canvasReferencesCharacterAsset(payloadJSON string, assetID string) (bool, error) {
-	var payload struct {
-		Nodes []struct {
-			Metadata struct {
-				WorkflowKind     string `json:"workflowKind"`
-				CharacterAssetID string `json:"characterAssetId"`
-			} `json:"metadata"`
-		} `json:"nodes"`
-	}
+func (s *Service) UnlinkProjectAsset(userID, projectID, assetID string) error {
+	return s.unlinkProjectAsset(userID, projectID, assetID, false)
+}
+
+func (s *Service) unlinkProjectAsset(userID, projectID, assetID string, workspaceOnly bool) error {
+	return s.repo.Transaction(func(repo *repository.Repository) error {
+		project, err := repo.LockProjectForUser(userID, projectID)
+		if err != nil {
+			return err
+		}
+		if project.Status == model.ProjectStatusArchived || workspaceOnly && (project.Type != model.ProjectTypeGeneral || project.HomeSite != model.ProjectHomeStudio) {
+			return BadAuthRequest("此处只允许从可编辑的通用项目移出素材")
+		}
+		if _, err := repo.LockReferenceAsset(userID, assetID); err != nil {
+			return err
+		}
+		linked, err := repo.ProjectAssetLinked(projectID, assetID)
+		if err != nil || !linked {
+			return err
+		}
+		canvases, err := repo.LockProjectCanvasDocuments(userID, projectID)
+		if err != nil {
+			return err
+		}
+		for _, canvas := range canvases {
+			nodes, err := canvasAssetNodes(canvas.PayloadJSON, assetID)
+			if err != nil {
+				return BadAuthRequest("画布数据无法读取，请先核对画布引用")
+			}
+			if len(nodes) > 0 {
+				return BadAuthRequest(fmt.Sprintf("画布「%s」正在使用此素材，请先解除节点引用", canvas.Title))
+			}
+		}
+		references, err := repo.ProjectAssetShotReferenceCount(projectID, assetID)
+		if err != nil {
+			return err
+		}
+		if references > 0 {
+			return BadAuthRequest("素材仍被项目镜头引用，请先解除镜头用途")
+		}
+		if err := repo.DeleteProjectAssetLink(projectID, assetID); err != nil {
+			return err
+		}
+		return repo.BumpProjectRevision(projectID)
+	})
+}
+
+type materialCanvasDocument struct {
+	Nodes []struct {
+		ID       string `json:"id"`
+		Metadata struct {
+			AssetID          string `json:"assetId"`
+			CharacterAssetID string `json:"characterAssetId"`
+			AssetVersionID   string `json:"assetVersionId"`
+		} `json:"metadata"`
+	} `json:"nodes"`
+}
+
+func canvasAssetNodes(payloadJSON, assetID string) ([]string, error) {
+	var payload materialCanvasDocument
 	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
-		return false, err
+		return nil, err
 	}
+	var ids []string
 	for _, node := range payload.Nodes {
-		if node.Metadata.WorkflowKind == "character" && node.Metadata.CharacterAssetID == assetID {
-			return true, nil
+		if node.Metadata.AssetID == assetID || node.Metadata.CharacterAssetID == assetID {
+			ids = append(ids, node.ID)
 		}
 	}
-	return false, nil
+	return ids, nil
 }
 
 func (s *Service) UpdateProjectAsset(userID string, projectID string, assetID string, req UpdateProjectAssetRequest) (ProjectAssetSummary, error) {
@@ -577,6 +621,13 @@ func assignableAssetCategory(next model.AssetCategory, current model.AssetCatego
 }
 
 func (s *Service) projectAssetSummary(userID string, projectID string, asset *model.Asset) (ProjectAssetSummary, error) {
+	images, err := s.repo.CurrentVisualImages(userID, []model.Asset{*asset})
+	if err != nil {
+		return ProjectAssetSummary{}, err
+	}
+	return s.projectAssetSummaryWithImage(userID, projectID, asset, images[asset.ID])
+}
+func (s *Service) projectAssetSummaryWithImage(userID, projectID string, asset *model.Asset, image repository.VisualImage) (ProjectAssetSummary, error) {
 	versions, err := s.repo.AssetVersions(asset.ID)
 	if err != nil {
 		return ProjectAssetSummary{}, err
@@ -614,6 +665,14 @@ func (s *Service) projectAssetSummary(userID string, projectID string, asset *mo
 					status = "ready"
 				}
 				summary.Visual = &ProjectAssetVisualSummary{Definition: definition, Status: status}
+				if asset.Kind == "entity" {
+					summary.StorageKey = ""
+					if image.ImageID != "" && image.VersionID == version.ID {
+						summary.StorageKey = "resource:" + image.ImageID
+						summary.Visual.Status = "ready"
+						summary.Visual.Width, summary.Visual.Height = image.Width, image.Height
+					}
+				}
 			}
 			break
 		}

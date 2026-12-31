@@ -676,7 +676,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     if (isCurrent(session)) setTasks((current) => ({ ...current, [id]: materialized }));
                 })
                 .catch((cause) => {
-                    if (isCurrent(session)) setStage(`第 ${taskIds.indexOf(id) + 1} 张图片保存至资产库失败：${errorText(cause)}`);
+                    if (isCurrent(session)) setStage(`第 ${taskIds.indexOf(id) + 1} 张图片保存至素材库失败：${errorText(cause)}`);
                     materializing.current.delete(id);
                 });
         }
@@ -1706,7 +1706,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
             setEcommerceActiveProject(scope, destination.id);
             navigate(`/ecommerce?project=${encodeURIComponent(destination.id)}`, { replace: true });
             sessionStorage.removeItem(receiptKey);
-            setStage(target ? "已为这轮历史图片提交新任务，历史轮次参数保持不变" : "已在当前项目提交这张图片的新任务，原作品仍保留在资产库与任务历史中");
+            setStage(target ? "已为这轮历史图片提交新任务，历史轮次参数保持不变" : "已在当前项目提交这张图片的新任务，原作品仍保留在素材库与任务历史中");
         } finally {
             if (receipt?.submitting && !receipt.taskId && !localStorage.getItem(nativePendingKey({ kind: "commerce", owner: scope, id: originalProject.id }))) sessionStorage.removeItem(receiptKey);
             session.endSubmission();
@@ -1796,7 +1796,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
             setPlan(next);
             setDraft((current) => ({ ...current, count: source.count, skus: source.skus }));
             setSelectedExportIds((current) => new Set([...current].filter((id) => id !== image.id)));
-            message.success("已从结果区移除，原图保留在资产库与创作历史");
+            message.success("已从结果区移除，原图保留在素材库与创作历史");
         } catch (cause) {
             if (isCurrent(session)) message.error(errorText(cause));
         } finally {
@@ -1959,7 +1959,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const total = plan?.images.length || requestedCount;
     // The next paid analysis starts from the user's follow-up action, never
     // automatically after the last image or when reopening a completed project.
-    const stage = submitted > 0 && completed === total ? `全部完成 · ${completed} 张图片已保存到资产库` : stageMessage;
+    const stage = submitted > 0 && completed === total ? `全部完成 · ${completed} 张图片已保存到素材库` : stageMessage;
     // Failed analysis used to render as plain grey text under the greeting; show
     // it as an error with a retry so the user knows what to do next.
     const failure = /^(商品分析未完成|分析结果读取失败|方向推荐提交或保存未完成|策划提交或保存未完成|暂时无法查询分析进度)[：:]\s*(.*)$/s.exec(stageMessage);
@@ -2217,11 +2217,11 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     onRefresh={() => void requestCreativeDirections(Boolean(plan && completed === total))}
                 />
             ) : roundDelivered && directionsStatus !== "loading" ? (
-                // 一轮的终点：交付动作集中在这里，不用再去右侧或资产库找下一步。
+                // 一轮的终点：交付动作集中在这里，不用再去右侧或素材库找下一步。
                 <section className="commerce-delivery" aria-label="本轮交付">
                     <header>
                         <strong>本轮 {completed} 张已全部完成</strong>
-                        <p>已保存到资产库。可以直接导出交付，也可以做成商品视频，或为这件商品继续下一组。</p>
+                        <p>已保存到素材库。可以直接导出交付，也可以做成商品视频，或为这件商品继续下一组。</p>
                     </header>
                     <div className="commerce-delivery-actions">
                         <Button type="primary" icon={<ArrowDownToLine size={14} />} disabled={busy || !exportItems.length} onClick={() => runExport("zip")}>
@@ -2241,7 +2241,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             推荐下一组视觉方向
                         </Button>
                         <Button type="text" onClick={() => navigate("/assets")}>
-                            去资产库
+                            去素材库
                         </Button>
                     </div>
                 </section>

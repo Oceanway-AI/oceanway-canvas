@@ -20,7 +20,7 @@ import { useRef, useState } from "react";
 import { resourceStorageLabel, resourceStorageLocation, resourceStorageTitle } from "@/lib/canvas/resource-storage-status";
 import { type LibraryAsset, assetKindIcons } from "./asset-library-format";
 import { isKnownAssetKind } from "./asset-library-cards";
-import { assetDownloadLabel, assetKindLabel, assetProjectLabel, assetSizeLabel, formatAssetClock, formatAssetDateTime } from "./asset-library-format";
+import { assetDownloadLabel, assetKindLabel, assetProjectLabel, assetSourceLabel, entityImageLabel, assetSizeLabel, formatAssetClock, formatAssetDateTime } from "./asset-library-format";
 
 export function AssetsBatchBar({
     count,
@@ -126,8 +126,8 @@ export function AssetsEmptyState({ onNew, onImport, onGoCanvas, uploadOnly = fal
                         <span className="assets-empty-card-icon">
                             <FileUp />
                         </span>
-                        <strong>{sharedFiles ? "从共享文件库采用" : "导入素材包"}</strong>
-                        <span>{sharedFiles ? "选择已有图片、视频或音频，整理为创作素材。" : "从素材压缩包一键恢复旧资产，继续创作。"}</span>
+                        <strong>{sharedFiles ? "浏览全部文件" : "导入素材包"}</strong>
+                        <span>{sharedFiles ? "从文件菜单将图片、视频或音频加入专业资产。" : "从素材压缩包一键恢复旧资产，继续创作。"}</span>
                     </button>
                 ) : null}
                 <button type="button" className="assets-empty-card" onClick={onGoCanvas}>
@@ -310,7 +310,13 @@ export function AssetDrawer({
                     </div>
                     {asset.kind === "entity" && (asset.category === "environment" || asset.category === "prop") ? (
                         <div className="asset-archive-preview-note">
-                            <p>{String(asset.data.definition.description || "待生成图片")}</p>
+                            {asset.data.coverStorageKey && (
+                                <div className="aspect-video w-full overflow-hidden rounded-lg">
+                                    <CharacterAssetCover asset={asset} size="hero" />
+                                </div>
+                            )}
+                            <p>{entityImageLabel(asset.data.visualStatus)}</p>
+                            {asset.data.definition.description ? <p>{String(asset.data.definition.description)}</p> : null}
                             <p>{String(asset.data.definition.prompt || "")}</p>
                         </div>
                     ) : asset.kind === "entity" ? (
@@ -573,7 +579,7 @@ export function assetArchiveFacts(asset: LibraryAsset, audioSampleRate?: number)
         facts.push({ label: "格式", value: mediaFormatLabel(asset.data.mimeType) || "未知" });
         facts.push({ label: "存储", value: asset.metadata?.platformMaterial ? "OceanWay" : resourceStorageLabel(asset.data.storageKey) });
     }
-    if (asset.kind !== "entity" || asset.source) facts.push({ label: "来源", value: asset.source || "未标注" });
+    facts.push({ label: "来源", value: assetSourceLabel(asset) });
     facts.push({ label: "创建", value: formatAssetDateTime(asset.createdAt) });
     facts.push({ label: "更新", value: formatAssetDateTime(asset.updatedAt) });
     return facts;

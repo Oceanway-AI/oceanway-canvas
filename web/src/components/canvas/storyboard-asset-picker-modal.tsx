@@ -147,7 +147,7 @@ export function StoryboardAssetPickerModal({
                     onClose={() => setLibraryOpen(false)}
                     onInsert={async (payloads) => {
                         if (payloads.some((payload) => payload.kind === "text")) throw new Error("镜头关联请选择角色、图片、视频或音频；文本请连接到分镜设定入口");
-                        const imported = await onImport(payloads);
+                        const imported = await onImport(payloads.map((payload) => (payload.kind === "character" ? { ...payload, versionPolicy: "pinned" as const } : payload)));
                         const additions = imported.flatMap((node) => {
                             const binding = bindingForConnectedNode(node);
                             return binding ? [binding] : [];

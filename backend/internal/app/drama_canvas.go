@@ -299,12 +299,7 @@ func (s *Service) DramaTakes(userID, projectID, ownerID, kind string) (map[strin
 			Prompt: truncateRunes(take.Prompt, 300), DurationMs: take.DurationMs, ContentDurationMs: take.ContentDurationMs, Source: dramaTakeSource(take, task.ProjectID, project.ID),
 			CreatedAt: take.CreatedAt.Format(time.RFC3339), Model: task.Model,
 		}
-		if snapshot, ok := legacy[take.TaskID]; ok {
-			view.ReferenceImages = &snapshot.images
-			view.ReferenceImageOrderUnknown = snapshot.unordered
-		} else if task.InputJSON != "" {
-			view.ReferenceImages = dramaTakeImages(task.InputJSON)
-		}
+		view.ReferenceImages, view.ReferenceImageOrderUnknown = takeInputImages(task, legacy)
 		// 同一资源可能有多条版本记录（例如重复采用），只把最新一条标为当前。
 		if !currentMarked && current != "" && take.ResourceID == current && take.ContentDurationMs == currentContentMs {
 			view.Current, currentMarked = true, true

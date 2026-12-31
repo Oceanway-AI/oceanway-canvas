@@ -270,7 +270,7 @@ func TestDramaPromptSlotFollowsAcceptedJob(t *testing.T) {
 }
 
 func TestStudioDramaEpisodeAssetsLegacyQueuedAndFinalSubmission(t *testing.T) {
-	s, db, _, _, _ := newDramaPreviewFixture(t)
+	s, db, _, _, _ := newDramaPreviewFixtureForProduct(t, model.ProjectHomeDrama)
 	seedEpisodeAssetGate(t, s, db)
 	if err := db.Model(&model.DramaProduction{}).Where("project_id = ?", "preview-project").Update("status", model.DramaStatusRunning).Error; err != nil {
 		t.Fatal(err)
@@ -306,13 +306,12 @@ func TestStudioDramaEpisodeAssetsLegacyQueuedAndFinalSubmission(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(503) }))
 	defer server.Close()
-	client, err := platformclient.NewClient(platformclient.Config{Origin: server.URL, Product: "studio", ProductKey: "fixture"})
+	s.studioPlatform = newDramaPreviewGateway(t, server.URL, model.ProjectHomeDrama)
+	grant, err := s.encryptSettingSecret("exb_" + strings.Repeat("a", 48))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.studioPlatform = &platformintegration.Gateway{Client: client}
-	grant, _ := s.encryptSettingSecret("exb_" + strings.Repeat("a", 48))
-	run.platformRun = &studioDramaAuthority{BudgetID: "gate-pool", grant: grant}
+	run.platformRun = &studioDramaAuthority{Product: model.ProjectHomeDrama, BudgetID: "gate-pool", grant: grant}
 	selected := platformintegration.ModelSelection{Name: "fixture-video", Kind: "video", NativeEndpoint: platformintegration.NativeEndpoint{ID: "generate"}, Price: platformintegration.PublishedPrice{Version: "p1"}}
 	req := CreateTaskRequest{ProjectID: project.ID, Type: "canvas_video", Model: selected.Name, Prompt: "fixture", Input: map[string]any{"mode": "video", "config": map[string]any{"channelId": StudioPlatformChannelID, "model": selected.Name}}}
 	_, err = run.persistAndSendDramaMedia(t.Context(), &job, req, selected, []byte(`{"prompt":"fixture"}`), studioDramaMediaModel{})
@@ -327,7 +326,7 @@ func TestStudioDramaEpisodeAssetsLegacyQueuedAndFinalSubmission(t *testing.T) {
 	id := studioTaskID(project.UserID, fmt.Sprintf("drama:%s:%d:%s", job.ID, job.Attempt, job.TaskID))
 	cmd := platformclient.MediaCommand{ReceiptContract: platformclient.MediaTaskFundingReceiptV1, RequestID: "studio-" + id, ProductTaskID: project.ID, Model: selected.Name, VariantID: selected.ID, NativeRequest: []byte(`{"prompt":"fixture"}`), Consumption: &platformclient.MediaGenerationConstraints{ExpectedPriceVersion: "p1"}}
 	wire, _ := json.Marshal(cmd)
-	priorTask := &model.Task{ID: id, UserID: project.UserID, ProjectID: project.ID, Type: "canvas_video", Status: model.TaskStatusRunning, PlatformGenerationRequest: cmd.RequestID}
+	priorTask := &model.Task{ID: id, UserID: project.UserID, ProjectID: project.ID, PlatformProduct: model.ProjectHomeDrama, Type: "canvas_video", Status: model.TaskStatusRunning, PlatformGenerationRequest: cmd.RequestID}
 	if first, err := s.repo.RegisterStudioGeneration(model.StudioExecution{UserID: project.UserID, TaskID: id, CommandID: cmd.RequestID, State: "generation_v1", IntentHash: fmt.Sprintf("%x", sha256.Sum256(wire))}, priorTask); err != nil || !first {
 		t.Fatalf("seed original: %v %v", first, err)
 	}

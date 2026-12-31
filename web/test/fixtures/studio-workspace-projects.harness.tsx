@@ -26,7 +26,9 @@ for (const [key, value] of Object.entries({
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
 let siteRequests: Array<{ site: string; path: string }> = [];
+const siteLinks = await import("@/lib/site-url");
 mock.module("@/lib/site-url", () => ({
+    ...siteLinks,
     siteURL: async (site: string, path: string) => {
         siteRequests.push({ site, path });
         return `https://${site}.example.test${path}`;
@@ -126,7 +128,11 @@ beforeEach(() => {
         const body = config.data ? (JSON.parse(String(config.data)) as Record<string, unknown>) : {};
         requests.push({ method: config.method || "", path: config.url || "", data: body });
         let data: unknown;
-        if (config.url === "/workspace/projects" && config.method === "get") data = { items: [general, drama] };
+        if (config.url === "/materials/assets" && config.method === "get") {
+            expect(config.params).toMatchObject({ project_id: general.id, project_app: general.homeSite });
+            if (config.params.source_type) expect(config.params).toMatchObject({ source_type: "generation", usage: "origin" });
+            data = { items: [], total: "0" };
+        } else if (config.url === "/workspace/projects" && config.method === "get") data = { items: [general, drama] };
         else if (config.url === "/workspace/projects" && config.method === "post") {
             detail = { project: { ...general, id: "created-project", name: String(body.name), mainCanvasId: undefined }, content: [], materials: [], canvases: [], canvasUnitLinks: [] };
             data = detail.project;
@@ -140,7 +146,24 @@ beforeEach(() => {
             data = { asset: detail.materials[0] };
         } else if (config.url === `/workspace/projects/${general.id}/canvases` && config.method === "post") {
             data = { id: "canvas-aux", projectId: general.id, title: body.title, role: body.role, revision: 1, updatedAt };
-        } else throw new Error(`Unexpected request ${config.method} ${config.url}`);
+        } else if (config.url === "/sites") data = { studio: "https://studio.example/dev", drama: "https://drama.example/drama", commerce: "https://commerce.example" };
+        else if (config.url === "/workspace/assets/asset-existing/usage")
+            data = {
+                items: [
+                    { project: general, linked: true, locations: [{ kind: "canvas", canvasId: "canvas-aux", nodeId: "manual" }] },
+                    {
+                        project: drama,
+                        linked: true,
+                        locations: [
+                            { kind: "history", episodeId: "e1", episodeNumber: 1, segmentId: "seg2", segmentIndex: 1, version: 3, position: 2 },
+                            { kind: "cast", castId: "look", name: "日装" },
+                        ],
+                        incomplete: true,
+                    },
+                    { project: { ...drama, id: "ref" }, linked: true, locations: [] },
+                ],
+            };
+        else throw new Error(`Unexpected request ${config.method} ${config.url}`);
         return { config, headers: {}, status: 200, statusText: "OK", data: { code: 0, data } };
     };
 });
@@ -180,10 +203,28 @@ test("project content, existing material references and auxiliary canvases use t
     await input("内容正文", "新的文案");
     await click(button("保存内容"));
     expect(host.querySelector('[data-content-id="content-one"]')?.textContent).toContain("创作说明");
-    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.startsWith("素材"))!);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.startsWith("项目素材"))!);
+    const selectView = (label: string) => click([...host.querySelectorAll<HTMLElement>("label")].find((item) => item.textContent?.startsWith(label))!);
+    expect(host.textContent).toContain("暂无已同步文件");
+    await selectView("生成结果");
+    expect(host.textContent).toContain("暂无本项目生成的文件");
+    expect(requests.filter((r) => r.path === "/materials/assets").map((r) => r.method)).toEqual(["get", "get"]);
+    await selectView("项目引用");
     await click(button("添加项目素材"));
     await click(button("选择已有素材"));
     expect(host.querySelector('[data-material-id="asset-existing"]')).not.toBeNull();
+    expect(requests.some((r) => r.path.endsWith("/usage"))).toBe(false);
+    await click(button("使用位置"));
+    await flush();
+    expect(document.body.textContent).toContain("仅作参考");
+    expect(document.body.textContent).toContain("部分历史或关联记录无法核实");
+    expect(document.body.textContent).toContain("第 1 集 · 第 2 段 · 视频 V3 · 参考图 2");
+    const urls = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')).map((a) => a.href);
+    expect(urls).toContain("https://studio.example/dev/canvas/canvas-aux?projectId=project-general&focusNode=manual");
+    expect(urls).toContain("https://drama.example/drama/projects/project-film?view=cast&cast=look");
+    expect(urls).toContain("https://drama.example/drama/projects/project-film/e/e1?tab=board&layout=console&segmentId=seg2&segment=1");
+    expect(requests.filter((r) => r.path.endsWith("/usage")).map((r) => r.method)).toEqual(["get"]);
+    await click(document.querySelector<HTMLButtonElement>(".ant-modal-close")!);
     await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.startsWith("画布"))!);
     expect(host.querySelector('[data-canvas-id="canvas-main"]')).not.toBeNull();
     await click(button("新建辅助画布"));

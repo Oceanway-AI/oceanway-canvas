@@ -69,7 +69,7 @@ export function startEcommerceDownload(items: EcommerceExportItem[]): boolean {
 async function imageBlob(assetId: string): Promise<Blob> {
     if (!useAssetStore.getState().assets.some((item) => item.id === assetId)) await loadAssetsForUse([assetId]);
     const asset = useAssetStore.getState().assets.find((item) => item.id === assetId && item.kind === "image");
-    if (!asset || asset.kind !== "image") throw new Error("图片尚未保存到资产库，请稍后重试");
+    if (!asset || asset.kind !== "image") throw new Error("图片尚未保存到素材库，请稍后重试");
     if (asset.data.storageKey) {
         const stored = await getResourceBlob(asset.data.storageKey, "ecommerce-export");
         if (stored) return stored;

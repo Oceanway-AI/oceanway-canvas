@@ -402,6 +402,13 @@ func (s *Service) StudioMaterialAssets(ctx context.Context, userID string, sessi
 	return page, result.Response, nil
 }
 
+func (s *Service) StudioMaterialProjects(ctx context.Context, session platformclient.SessionContext, query platformclient.ProjectQuery) (platformclient.Page[platformclient.Project], *platformclient.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	result, err := s.studioGateway(ctx).Client.CurrentMaterials(session).Projects(ctx, query)
+	return result.Data, result.Response, studioMaterialError(err)
+}
+
 func (s *Service) StudioPatchMaterial(ctx context.Context, session platformclient.SessionContext, id string, patch platformclient.AssetPatch) (platformclient.Asset, *platformclient.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

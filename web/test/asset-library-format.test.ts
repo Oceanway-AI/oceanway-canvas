@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { assetProjectLabel, assetSizeLabel } from "@/pages/assets/asset-library-format";
+import { assetProjectLabel, assetSizeLabel, entityImageLabel } from "@/pages/assets/asset-library-format";
 import type { Asset } from "@/stores/use-asset-store";
 
 describe("asset library format", () => {
@@ -17,8 +17,11 @@ describe("asset library format", () => {
 
     it("labels drama assets by the project recorded in metadata", () => {
         const base: Asset = { id: "drama-res", kind: "video", title: "短剧视频", coverUrl: "", tags: [], createdAt: "", updatedAt: "", data: { url: "", storageKey: "resource:res", width: 0, height: 0, bytes: 1, mimeType: "video/mp4" } };
-        expect(assetProjectLabel(base)).toBe("未关联项目");
-        expect(assetProjectLabel({ ...base, metadata: { projectIds: ["prj-1"] } })).toBe("已关联项目");
-        expect(assetProjectLabel({ ...base, metadata: { projectIds: ["prj-1"], projectName: "斗破" } })).toBe("斗破");
+        expect(assetProjectLabel(base)).toBe("查看使用位置");
+        expect(assetProjectLabel({ ...base, metadata: { projectIds: ["prj-1"] } })).toBe("已关联 1 个项目");
+        expect(assetProjectLabel({ ...base, metadata: { projectIds: ["prj-1"], projectName: "斗破" } })).toBe("斗破 · prj-1");
+        expect(entityImageLabel("ready")).toBe("图片已就绪");
+        expect(entityImageLabel("missing")).toBe("暂无图片");
+        expect(entityImageLabel("failed")).toBe("图片生成失败");
     });
 });
