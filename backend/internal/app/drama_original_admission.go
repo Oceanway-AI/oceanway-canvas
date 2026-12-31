@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -34,12 +33,20 @@ func pausedDramaAdmission(t *model.Task) bool {
 
 // Only an explicit new user command may replace these durable pre-admission
 // refusals. They have no native task and do not synthesize a release receipt.
-func dramaAdmissionAllowsManualRetry(t *model.Task) bool {
+func dramaAdmissionRefusalCode(t *model.Task) string {
 	if t.Status != model.TaskStatusFailed || !unacceptedDramaMedia(t) {
-		return false
+		return ""
 	}
 	d := taskExecutionDiagnostic(t)
-	return d != nil && d.DiagnosticID == t.ID && d.Phase == "admission_rejected" && d.SubmissionOutcome == "rejected" && !d.TaskSubmitted && (d.Code == "admission_closed" || d.Code == "run_quote_unavailable")
+	if d == nil || d.DiagnosticID != t.ID || d.Phase != "admission_rejected" || d.SubmissionOutcome != "rejected" || d.TaskSubmitted {
+		return ""
+	}
+	return d.Code
+}
+
+func dramaAdmissionAllowsManualRetry(t *model.Task) bool {
+	code := dramaAdmissionRefusalCode(t)
+	return code == "admission_closed" || code == "run_quote_unavailable"
 }
 
 type dramaAdmission struct {
@@ -47,10 +54,15 @@ type dramaAdmission struct {
 	project, job, id string
 	command          platformclient.MediaCommand
 	auth             platformclient.MediaGenerationAuth
-	task             model.Task
+	expires          int64
 	lease            time.Time
 	root, child      model.StudioExecution
 	attempt          int
+}
+
+type dramaAdmissionResult struct {
+	providerID string
+	refusal    *platformclient.MediaFailure
 }
 
 func admissionChanged() error {
@@ -59,7 +71,7 @@ func admissionChanged() error {
 
 // Validate the current binding twice, before the call and on receipt. A
 // reassigned job, replaced grant or expired lease makes a late reply inert.
-func (s *Service) withDramaAdmission(ctx context.Context, a *dramaAdmission, save func(*repository.Repository) error) error {
+func (s *Service) updateDramaAdmission(ctx context.Context, a *dramaAdmission, result *dramaAdmissionResult) error {
 	release, err := s.lockDramaSchedule(a.project)
 	if err != nil {
 		return err
@@ -72,7 +84,7 @@ func (s *Service) withDramaAdmission(ctx context.Context, a *dramaAdmission, sav
 		}
 		var budget studioDramaAuthority
 		if root.State != "drama" || root.Released || s.decryptStudioValue(root.EnvelopeEncrypted, &budget) != nil ||
-			budget.BudgetID == "" || budget.StartID == "" || root.CommandID != "drama:"+budget.StartID || budget.Expires <= time.Now().Unix() ||
+			budget.BudgetID == "" || budget.StartID == "" || root.CommandID != "drama:"+budget.StartID || budget.Expires <= 0 ||
 			budget.Payer != a.scope.Owner || budget.Product != a.scope.Product || budget.Workspace != a.scope.Workspace {
 			return Forbidden("原作品预算授权与当前身份或空间不符")
 		}
@@ -109,15 +121,27 @@ func (s *Service) withDramaAdmission(ctx context.Context, a *dramaAdmission, sav
 			return admissionChanged()
 		}
 		now := time.Now().UTC()
-		if save != nil {
+		if result != nil {
 			if *root != a.root || *child != a.child || job.Attempt != a.attempt || t.Model != a.command.Model ||
 				t.NextPollAt == nil || !t.NextPollAt.Equal(a.lease) || !a.lease.After(now) {
 				return admissionChanged()
 			}
+			if result.providerID != "" {
+				return repo.ResumeOriginalDramaMediaRead(t, job.ID, result.providerID)
+			}
 			if e = repo.SetDramaAdmissionLease(t, nil); e != nil {
 				return e
 			}
-			return save(repo)
+			if result.refusal == nil {
+				return nil
+			}
+			if result.refusal.Code == "run_budget_exhausted" {
+				if e = repo.UpdateDramaProduction(a.project, map[string]any{"status": model.DramaStatusWaiting, "pause_reason": "run_budget_exhausted"}); e != nil {
+					return e
+				}
+			}
+			message, diagnostic := studioAdmissionRejectionDiagnostic(t.ID, *result.refusal)
+			return repo.RejectStudioGeneration(t, message, diagnostic)
 		}
 		if t.NextPollAt != nil && t.NextPollAt.After(now) {
 			return admissionChanged()
@@ -140,7 +164,7 @@ func (s *Service) withDramaAdmission(ctx context.Context, a *dramaAdmission, sav
 			return admissionChanged()
 		}
 		a.auth = platformclient.MediaGenerationAuth{Execution: &platformclient.ExecutionContext{Authorization: grant}}
-		a.task = *t
+		a.expires = budget.Expires
 		a.root, a.child, a.attempt = *root, *child, job.Attempt
 		a.lease = now.Add(30 * time.Second).Truncate(time.Microsecond)
 		return repo.SetDramaAdmissionLease(t, &a.lease)
@@ -168,36 +192,32 @@ func (s *Service) ReconcileOriginalDramaMedia(ctx context.Context, session platf
 		return "", Forbidden("原请求所属站点不符")
 	}
 	a := dramaAdmission{scope: scope, project: project, job: job, id: id}
-	if e = s.withDramaAdmission(ctx, &a, nil); e != nil {
+	if e = s.updateDramaAdmission(ctx, &a, nil); e != nil {
 		return "", e
 	}
 	call, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	g, err := s.studioGateway(ctx).Client.ResolveDramaMediaAdmission(call, a.auth, a.command)
-	if err == nil && g.RequestID == a.command.RequestID && g.Revision > 0 {
-		e = s.projectStudioGenerationWith(ctx, &a.task, a.auth, g, &platformclient.Response{Header: make(http.Header)}, func(task *model.Task, receipt string) error {
-			return s.withDramaAdmission(ctx, &a, func(repo *repository.Repository) error {
-				if err := repo.LimitRecoveredDramaJobToOriginal(project, job, id); err != nil {
-					return err
-				}
-				return repo.SaveStudioGenerationProjection(task, receipt)
-			})
-		})
-		if e != nil {
-			return "", e
-		}
-		return "accepted", nil
+	client := s.studioGateway(ctx).Client
+	var g platformclient.MediaGeneration
+	var err error
+	// An expired original grant can only query its own historical receipt.
+	// Platform checks revocation and ownership. Never renew or fall back to a session.
+	if a.expires <= time.Now().Unix() {
+		g, err = client.GetMediaGeneration(call, a.auth, a.command.RequestID)
+	} else {
+		g, err = client.ResolveDramaMediaAdmission(call, a.auth, a.command)
 	}
-	if refusal := studioAdmissionRefusal(a.command.RequestID, err); refusal != nil {
-		message, diagnostic := studioAdmissionRejectionDiagnostic(a.id, *refusal)
-		e = s.withDramaAdmission(ctx, &a, func(repo *repository.Repository) error {
-			return repo.RejectStudioGeneration(&a.task, message, diagnostic)
-		})
-		if e != nil {
-			return "", e
-		}
-		return "rejected", nil
+	result := dramaAdmissionResult{refusal: studioAdmissionRefusal(a.command.RequestID, err)}
+	state := "unresolved"
+	switch {
+	case err == nil && g.RequestID == a.command.RequestID && g.TaskID != "" && g.Revision > 0:
+		// Never adopt outputs here. The normal GET path owns projection and settlement.
+		state, result.providerID = "accepted", g.TaskID
+	case result.refusal != nil:
+		state = "rejected"
 	}
-	// Keep the paused diagnostic, the request ID and all funding facts unchanged.
-	return "unresolved", s.withDramaAdmission(ctx, &a, func(*repository.Repository) error { return nil })
+	if e = s.updateDramaAdmission(ctx, &a, &result); e != nil {
+		return "", e
+	}
+	return state, nil
 }

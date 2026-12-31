@@ -47,7 +47,9 @@ func pausedDramaFixture(t *testing.T, responder http.HandlerFunc) (*Service, *go
 	want, _ := json.Marshal(cmd)
 	provider.onAdmission.Store(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, _ := io.ReadAll(r.Body)
-		if r.Method != "POST" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Platform-Execution-Authorization") != "exb_"+strings.Repeat("a", 48) || r.Header.Get("X-Platform-Run-Max-Points") != "auto" || string(want) != string(got) {
+		resolve := r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/resolve-admission") && r.Header.Get("X-Platform-Run-Max-Points") == "auto" && string(want) == string(got)
+		read := r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/"+cmd.RequestID) && len(got) == 0
+		if (!resolve && !read) || r.Header.Get("Cookie") != "" || r.Header.Get("X-Platform-Execution-Authorization") != "exb_"+strings.Repeat("a", 48) {
 			t.Error("unexpected authority or changed request")
 		}
 		responder(w, r)
@@ -190,11 +192,11 @@ func TestOriginalDramaAdmissionRestartAndUnknown(t *testing.T) {
 			if *job.RetryLimit != job.AutoRetry {
 				t.Fatal("recovered attempt could schedule another paid generation")
 			}
-			if state != "accepted" || task.ProviderRequestID != "original-native" || task.PlatformRevision != 1 || task.ExecutionDiagnosticJSON != "" || task.Status != model.TaskStatusRunning {
-				t.Fatal("original receipt not projected")
+			if state != "accepted" || task.ProviderRequestID != "original-native" || task.PlatformRevision != 0 || task.ResultJSON != "" || task.ExecutionDiagnosticJSON != "" || task.Status != model.TaskStatusRunning {
+				t.Fatal("expected original identity only until the next GET")
 			}
-			if _, e := s.storedStudioGenerationReceipt(t.Context(), task); e != nil {
-				t.Fatal(e)
+			if ex, e := s.repo.StudioExecution("1", admissionTask); e != nil || ex.ResponseEncrypted != "" {
+				t.Fatal("recovery prematurely stored receipt")
 			}
 			if claimed, e := s.repo.ClaimStudioGenerationRead(task, time.Now()); e != nil || !claimed {
 				t.Fatal("original polling not restored")
@@ -207,12 +209,13 @@ func TestOriginalDramaAdmissionRestartAndUnknown(t *testing.T) {
 }
 
 func TestOriginalDramaAdmissionBinding(t *testing.T) {
-	for _, scenario := range []string{"other task", "other owner", "other workspace", "expired grant", "released root", "replaced grant", "missing origin", "legacy command", "changed command", "already accepted", "job replaced during call", "late lease", "new receipt during call"} {
+	for _, scenario := range []string{"other task", "other owner", "other workspace", "released root", "replaced grant", "missing origin", "legacy command", "changed command", "already accepted", "job replaced during call", "late lease", "new receipt during call"} {
 		t.Run(scenario, func(t *testing.T) {
 			var calls atomic.Int64
-			var db *gorm.DB
-			s, database, session, provider := pausedDramaFixture(t, func(w http.ResponseWriter, r *http.Request) {
+			var bound atomic.Pointer[gorm.DB]
+			s, db, session, provider := pausedDramaFixture(t, func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
+				db := bound.Load()
 				var e error
 				switch scenario {
 				case "job replaced during call":
@@ -230,7 +233,7 @@ func TestOriginalDramaAdmissionBinding(t *testing.T) {
 				w.WriteHeader(409)
 				io.WriteString(w, `{"error":{"request_id":"studio-original-task","stage":"admission_rejected","code":"admission_closed"}}`)
 			})
-			db = database
+			bound.Store(db)
 			update := func(id, field string, value any) {
 				t.Helper()
 				if err := db.Model(&model.StudioExecution{}).Where("task_id=?", id).Update(field, value).Error; err != nil {
@@ -244,16 +247,12 @@ func TestOriginalDramaAdmissionBinding(t *testing.T) {
 				taskID = "not-current"
 			case "other owner":
 				owner = "2"
-			case "other workspace", "expired grant":
+			case "other workspace":
 				root, e := s.readStudioDramaAuthority("1", admissionProject)
 				if e != nil {
 					t.Fatal(e)
 				}
-				if scenario == "expired grant" {
-					root.Expires = time.Now().Add(-time.Hour).Unix()
-				} else {
-					root.Workspace = "other"
-				}
+				root.Workspace = "other"
 				value, e := s.encryptStudioValue(root)
 				if e != nil {
 					t.Fatal(e)
@@ -338,6 +337,140 @@ func TestOriginalDramaAdmissionOrdinaryRejection(t *testing.T) {
 			stored, e := s.repo.Task(admissionTask)
 			if e != nil || stored.Status != model.TaskStatusFailed || taskExecutionDiagnostic(stored).Code != code || dramaAdmissionAllowsManualRetry(stored) != (code != "insufficient_quota") || provider.otherWrites.Load() != 0 {
 				t.Fatal("incorrect admission result")
+			}
+		})
+	}
+}
+
+func TestOriginalDramaAdmissionSavedReceiptOnlyResumesGET(t *testing.T) {
+	const saved = `{"request_id":"studio-original-task","task_id":"original-native","revision":4,"execution_state":"succeeded","funds_state":"settled","settled_points":"25","outputs":[{"index":0,"kind":"image","content_state":"available","preview_state":"available","material_state":"saved","asset_id":"asset_1","version_id":"version_1","file_id":"file_1","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bytes":12,"mime_type":"image/png","owner":{"kind":"account","id":"1"},"width":24,"height":13}]}`
+	for _, mode := range []string{"current", "late", "expired", "expired_missing", "expired_revoked"} {
+		t.Run(mode, func(t *testing.T) {
+			var calls atomic.Int64
+			var bound atomic.Pointer[gorm.DB]
+			expired := strings.HasPrefix(mode, "expired")
+			s, db, session, provider := pausedDramaFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				n := calls.Add(1)
+				if (expired || n > 1) != (r.Method == http.MethodGet) {
+					t.Errorf("unexpected request method %s for %s", r.Method, mode)
+				}
+				if n > 2 {
+					t.Error("unexpected follow-up query")
+				}
+				switch mode {
+				case "late":
+					if e := bound.Load().Model(&model.Task{}).Where("id=?", admissionTask).Update("next_poll_at", time.Now().Add(time.Minute)).Error; e != nil {
+						t.Error(e)
+					}
+				case "expired_missing":
+					w.WriteHeader(404)
+					io.WriteString(w, `{"error":{"code":"request_not_found"}}`)
+					return
+				case "expired_revoked":
+					w.WriteHeader(403)
+					io.WriteString(w, `{"error":{"code":"permission_denied"}}`)
+					return
+				}
+				io.WriteString(w, saved)
+			})
+			bound.Store(db)
+			if e := db.AutoMigrate(&model.StudioMaterialReference{}); e != nil {
+				t.Fatal(e)
+			}
+			if expired {
+				root, e := s.readStudioDramaAuthority("1", admissionProject)
+				if e != nil {
+					t.Fatal(e)
+				}
+				root.Expires = time.Now().Add(-time.Hour).Unix()
+				envelope, e := s.encryptStudioValue(root)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = db.Model(&model.StudioExecution{}).Where("task_id=?", admissionProject).Update("envelope_encrypted", envelope).Error; e != nil {
+					t.Fatal(e)
+				}
+			}
+			state, err := s.ReconcileOriginalDramaMedia(t.Context(), session, "1", admissionProject, admissionJob, admissionTask)
+			for _, table := range []any{&model.Resource{}, &model.StudioMaterialReference{}} {
+				var count int64
+				if e := db.Model(table).Count(&count).Error; e != nil || count != 0 {
+					t.Fatalf("material write before projection: %T count=%d err=%v", table, count, e)
+				}
+			}
+			if calls.Load() != 1 || provider.otherWrites.Load() != 0 || provider.bindingReads.Load() != 0 {
+				t.Fatalf("unexpected external call: %d %d", calls.Load(), provider.otherWrites.Load())
+			}
+			task, e := s.repo.Task(admissionTask)
+			if e != nil || task.ResultJSON != "" || task.Status != model.TaskStatusRunning || task.PlatformRevision != 0 {
+				t.Fatal("early receipt projection")
+			}
+			job, e := s.repo.DramaJob(admissionProject, admissionJob)
+			if e != nil || job.RetryLimit == nil {
+				t.Fatal("missing job")
+			}
+			if mode == "late" || mode == "expired_missing" || mode == "expired_revoked" {
+				if (mode == "late") != (err != nil) || (mode != "late" && state != "unresolved") || !pausedDramaAdmission(task) || *job.RetryLimit != 3 {
+					t.Fatalf("invalid reply changed paused task: %s %v", state, err)
+				}
+				return
+			}
+			if err != nil || state != "accepted" || task.ProviderRequestID != "original-native" || task.ExecutionDiagnosticJSON != "" || *job.RetryLimit != 0 {
+				t.Fatalf("original task not resumed: %s %v", state, err)
+			}
+			root, e := s.readStudioDramaAuthority("1", admissionProject)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = (&dramaRun{s: s, platformRun: root}).readOriginalMedia(task); e != nil {
+				t.Fatal(e)
+			}
+			stored, e := s.repo.Task(admissionTask)
+			if e != nil || stored.PlatformRevision != 4 || stored.Status != model.TaskStatusSucceeded || calls.Load() != 2 || provider.otherWrites.Load() != 0 || provider.bindingReads.Load() != 1 {
+				t.Fatalf("existing original GET did not resume normal projection: revision=%d status=%s reads=%d binding=%d unexpected=%d", stored.PlatformRevision, stored.Status, calls.Load(), provider.bindingReads.Load(), provider.otherWrites.Load())
+			}
+			if view := dramaJobTaskView(stored, nil); view.SettledPoints != "25" || view.FundsState != "settled" {
+				t.Fatalf("original settlement missing after GET: %q %q", view.SettledPoints, view.FundsState)
+			}
+			// Use the production resolver for native outputs, then verify both
+			// the ready local resource and its immutable Platform reference.
+			resourceID := dramaTaskResource(stored)
+			resource, e := s.repo.ResourceForUser("1", resourceID)
+			if e != nil || resource.Status != model.ResourceStatusReady {
+				t.Fatalf("recovered original not ready: %v", e)
+			}
+			ref, e := s.repo.StudioMaterialReference("1", resourceID)
+			if e != nil || ref.BindingID != "binding_1" || ref.AssetID != "asset_1" || ref.VersionID != "version_1" {
+				t.Fatalf("original version not bound: %v", e)
+			}
+		})
+	}
+}
+
+func TestOriginalDramaAdmissionPermanentRefusal(t *testing.T) {
+	for _, code := range []string{"run_budget_exhausted", "invalid_request", "future_refusal"} {
+		t.Run(code, func(t *testing.T) {
+			s, _, session, provider := pausedDramaFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(403)
+				fmt.Fprintf(w, `{"error":{"request_id":"studio-original-task","stage":"admission_rejected","code":%q}}`, code)
+			})
+			state, e := s.ReconcileOriginalDramaMedia(t.Context(), session, "1", admissionProject, admissionJob, admissionTask)
+			if e != nil || state != "rejected" {
+				t.Fatalf("rejection %s %v", state, e)
+			}
+			p := mustDramaProduction(t, s, admissionProject)
+			if (p.PauseReason == "run_budget_exhausted") != (code == "run_budget_exhausted") || p.Status != model.DramaStatusWaiting {
+				t.Fatal("incorrect production state")
+			}
+			job, e := s.repo.DramaJob(admissionProject, admissionJob)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = (&dramaRun{s: s}).syncRunningJob(job); e != nil {
+				t.Fatal(e)
+			}
+			if _, mode, err := s.inspectOriginalDramaRetry(s.repo, "1", job); err == nil || mode != "" || provider.otherWrites.Load() != 0 {
+				t.Fatalf("permanent refusal could be retried as %q: %v", mode, err)
 			}
 		})
 	}

@@ -402,6 +402,14 @@ func (s *Service) inspectOriginalDramaRetry(repo *repository.Repository, owner s
 		if studioMediaFailureAllowsNewRequest(task) || dramaAdmissionAllowsManualRetry(task) {
 			return task, "regenerate", nil
 		}
+		// A durable refusal has no native execution for recovery. Do not put
+		// the original back into polling or infer permission to replace it.
+		if code := dramaAdmissionRefusalCode(task); code != "" {
+			if code == "run_budget_exhausted" {
+				return nil, "", dramaRunBudgetExhaustedError()
+			}
+			return nil, "", NewAppError(409, "平台已拒绝原请求，请核对失败原因，不能恢复或重试该请求")
+		}
 		unknown = true
 	}
 	if task.MediaRecoveryJSON != "" {

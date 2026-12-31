@@ -122,10 +122,6 @@ func studioGenerationAsset(o platformclient.MediaGenerationOutput) platformclien
 }
 
 func (s *Service) projectStudioGeneration(ctx context.Context, task *model.Task, auth platformclient.MediaGenerationAuth, g platformclient.MediaGeneration, response *platformclient.Response) error {
-	return s.projectStudioGenerationWith(ctx, task, auth, g, response, s.repo.SaveStudioGenerationProjection)
-}
-
-func (s *Service) projectStudioGenerationWith(ctx context.Context, task *model.Task, auth platformclient.MediaGenerationAuth, g platformclient.MediaGeneration, response *platformclient.Response, save func(*model.Task, string) error) error {
 	ctx, siteErr := s.taskSiteContext(ctx, task)
 	if siteErr != nil {
 		return siteErr
@@ -271,7 +267,7 @@ func (s *Service) projectStudioGenerationWith(ctx context.Context, task *model.T
 	if err != nil {
 		return err
 	}
-	return save(task, raw)
+	return s.repo.SaveStudioGenerationProjection(task, raw)
 }
 
 // An acknowledged final receipt contains all original file identities. Recover
@@ -461,7 +457,7 @@ func studioAdmissionRefusal(request string, err error) *platformclient.MediaFail
 
 func (s *Service) studioGenerationRejection(task *model.Task, e error) (bool, error) {
 	f := studioAdmissionRefusal(task.PlatformGenerationRequest, e)
-	if f == nil {
+	if f == nil || task.ProviderRequestID != "" || task.PlatformRevision != 0 {
 		return false, nil
 	}
 	if f.Code == "run_budget_exhausted" {
@@ -487,6 +483,7 @@ func studioAdmissionRejectionDiagnostic(taskID string, f platformclient.MediaFai
 	messages := map[string]string{
 		"admission_closed":              "平台已确认原请求未受理。请核对费用后再决定是否重新生成。",
 		"run_quote_unavailable":         "平台未取得模型报价，原请求未受理。请核对费用后再决定是否重新生成。",
+		"run_budget_exhausted":          "整剧预算不足，原任务与结果已保留。",
 		"insufficient_quota":            "可用额度不足，请核对余额或已批准的额度。",
 		"active_task_limit":             "同时生成的任务已达上限。",
 		"archive_capacity_insufficient": "素材空间容量不足。",

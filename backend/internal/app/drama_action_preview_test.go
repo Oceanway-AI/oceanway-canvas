@@ -25,6 +25,7 @@ type dramaPreviewProvider struct {
 	unavailable     atomic.Bool
 	afterBalance    atomic.Value
 	onAdmission     atomic.Value
+	bindingReads    atomic.Int64
 }
 
 func newDramaPreviewGateway(t *testing.T, origin, product string) *platformintegration.Gateway {
@@ -62,7 +63,17 @@ func newDramaPreviewFixtureForProduct(t *testing.T, product string, available ..
 		}
 		var data any
 		switch r.URL.Path {
-		case "/internal/products/v1/media-generations/resolve-admission":
+		case "/internal/materials/bindings":
+			if provider.onAdmission.Load() == nil || r.Method != http.MethodGet || r.URL.Query().Get("command_id") == "" {
+				provider.otherWrites.Add(1)
+				w.WriteHeader(500)
+				return
+			}
+			provider.bindingReads.Add(1)
+			id := studioMaterialResourceID("1", platformclient.Asset{AssetID: "asset_1", Version: platformclient.AssetVersion{VersionID: "version_1"}})
+			_ = json.NewEncoder(w).Encode(platformclient.Binding{BindingID: "binding_1", AssetID: "asset_1", VersionID: "version_1", TargetApp: product, TargetType: "resource", TargetID: id, Slot: "original", State: "active"})
+			return
+		case "/internal/products/v1/media-generations/resolve-admission", "/internal/products/v1/media-generations/studio-original-task":
 			if handler, ok := provider.onAdmission.Load().(http.HandlerFunc); ok {
 				handler(w, r)
 				return

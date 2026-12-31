@@ -66,11 +66,21 @@ func (r *Repository) SetDramaAdmissionLease(task *model.Task, until *time.Time) 
 	return r.db.Model(task).Update("next_poll_at", until).Error
 }
 
-// LimitRecoveredDramaJobToOriginal prevents a subsequent terminal failure of
-// this recovered attempt from scheduling a paid replacement. It leaves the
-// original receipt, archive recovery and all other jobs' retry policies alone.
-func (r *Repository) LimitRecoveredDramaJobToOriginal(projectID, jobID, taskID string) error {
+// ResumeOriginalDramaMediaRead runs in the same transaction as the second
+// job/authority check. Keep revision zero so even an unchanged original receipt
+// is projected by the ordinary GET, never by the admission resolver.
+func (r *Repository) ResumeOriginalDramaMediaRead(task *model.Task, jobID, providerID string) error {
+	w := r.db.Model(&model.Task{}).
+		Where("id=? AND user_id=? AND project_id=? AND status=? AND platform_generation_request=? AND platform_revision=0 AND provider_request_id='' AND next_poll_at=?", task.ID, task.UserID, task.ProjectID, model.TaskStatusRunning, task.PlatformGenerationRequest, task.NextPollAt).
+		Updates(map[string]any{"provider_request_id": providerID, "stage": "正在同步原生成请求", "execution_diagnostic_json": "", "next_poll_at": nil})
+	if w.Error != nil {
+		return w.Error
+	}
+	if w.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	// Only this recovered attempt loses the ability to start paid replacements.
 	return r.db.Model(&model.DramaJob{}).
-		Where("project_id=? AND id=? AND task_id=? AND status=? AND retry_limit > auto_retry", projectID, jobID, taskID, model.DramaJobRunning).
+		Where("project_id=? AND id=? AND task_id=? AND status=? AND retry_limit > auto_retry", task.ProjectID, jobID, task.ID, model.DramaJobRunning).
 		Update("retry_limit", gorm.Expr("auto_retry")).Error
 }
