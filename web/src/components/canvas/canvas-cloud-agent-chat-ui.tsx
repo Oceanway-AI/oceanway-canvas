@@ -510,8 +510,8 @@ export const AgentChatMessage = memo(function AgentChatMessage({
         );
     }
     if (item.role === "tool") {
-        const proposal=objectField(objectField(item.detail,"result"),"proposal");
-        if(proposal && objectField(item.detail,"toolName")==="recreate_video")return <RecreationProposalCard proposal={proposal}/>;
+        const proposal = objectField(objectField(item.detail, "result"), "proposal");
+        if (proposal && objectField(item.detail, "toolName") === "recreate_video") return <RecreationProposalCard proposal={proposal} />;
         if (objectField(item.detail, "status") === "pending") return <AgentPendingToolCard summary={item.text} detail={item.detail} theme={theme} onReject={() => onRejectTool?.(item.id)} onApprove={() => onApproveTool?.(item.id)} />;
         return (
             <div className="flex min-w-0 items-start">
@@ -945,7 +945,7 @@ export function AgentToolCard({
 }) {
     const state = toolCardState(title, text, detail);
     const toolName = agentToolName(title, detail);
-    const proposal=objectField(objectField(detail,"result"),"proposal");
+    const proposal = objectField(objectField(detail, "result"), "proposal");
     const category = agentToolCategory(toolName, detail);
     const categoryLabel = agentToolCategoryLabel(toolName, category);
     const summary = friendlyAgentToolSummary(toolName, text, detail);

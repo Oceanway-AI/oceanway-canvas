@@ -17,7 +17,8 @@ export function StyleEditor({ value, onClose, onSave, report }: { value: Recreat
             confirmLoading={saving}
             onOk={() => {
                 setSaving(true);
-                void api.saveStyle(style, value.version)
+                void api
+                    .saveStyle(style, value.version)
                     .then(onSave)
                     .catch(report)
                     .finally(() => setSaving(false));

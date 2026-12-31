@@ -188,7 +188,7 @@ function RecreationWorkspace({ owner }: { owner: string }) {
         queryFn: ({ pageParam, signal }) => api.runs({ offset: pageParam, limit: 50, state: runFilter, model: runModel, mode: runMode, from: dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : undefined, favorites, downloaded }, signal),
         getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.items.length : undefined),
         enabled: ready,
-        refetchInterval: (q) => !runDetailId && draft.activeTab === "runs" && q.state.data?.pages.some(p => p.items.some(r => ["submitting","queued","running"].includes(r.state))) ? 5000 : false,
+        refetchInterval: (q) => (!runDetailId && draft.activeTab === "runs" && q.state.data?.pages.some((p) => p.items.some((r) => ["submitting", "queued", "running"].includes(r.state))) ? 5000 : false),
     });
     const allRuns = runs.data?.pages.flatMap((p) => p.items) ?? [];
     const filteredRuns = allRuns;
@@ -459,7 +459,15 @@ function RecreationWorkspace({ owner }: { owner: string }) {
                     </div>
                     <div className="vr-section vr-model-section">
                         <label className="vr-section-title">图片模型</label>
-                        <ModelPicker config={effective} value={effective.imageModels.find(m=>modelOptionName(m)===(input.imageModel||"gpt-image-2.6-flare"))??input.imageModel??"gpt-image-2.6-flare"} capability="image" fullWidth showSelectedPrice={false} showOptionPrices onChange={value=>setInput({imageModel:modelOptionName(value)})}/>
+                        <ModelPicker
+                            config={effective}
+                            value={effective.imageModels.find((m) => modelOptionName(m) === (input.imageModel || "gpt-image-2.6-flare")) ?? input.imageModel ?? "gpt-image-2.6-flare"}
+                            capability="image"
+                            fullWidth
+                            showSelectedPrice={false}
+                            showOptionPrices
+                            onChange={(value) => setInput({ imageModel: modelOptionName(value) })}
+                        />
                     </div>
                     <Segmented
                         block
@@ -552,14 +560,32 @@ function RecreationWorkspace({ owner }: { owner: string }) {
                                 }}
                             />
                         </div>
-                        <Button type="link" size="small" icon={<WandSparkles size={14}/>} disabled={Boolean(busy)||!selectedVideo.data||!input.referenceImages.length} onClick={async()=>{
-                            setBusy("正在对照原片和图片优化要求");
-                            try {
-                                const text=await api.optimize(request);assertOwner();
-                                if (draftRef.current.input.commandId!==input.commandId) {setNotice("输入已改变，已保留当前编辑");return}
-                                setUndo(draftRef.current);setInput({prompt:text,promptEnabled:true});setNotice("已根据参考视频和图片优化，可继续修改");
-                            }catch(e){report(e)}finally{setBusy("")}
-                        }}>AI 优化提示词</Button>
+                        <Button
+                            type="link"
+                            size="small"
+                            icon={<WandSparkles size={14} />}
+                            disabled={Boolean(busy) || !selectedVideo.data || !input.referenceImages.length}
+                            onClick={async () => {
+                                setBusy("正在对照原片和图片优化要求");
+                                try {
+                                    const text = await api.optimize(request);
+                                    assertOwner();
+                                    if (draftRef.current.input.commandId !== input.commandId) {
+                                        setNotice("输入已改变，已保留当前编辑");
+                                        return;
+                                    }
+                                    setUndo(draftRef.current);
+                                    setInput({ prompt: text, promptEnabled: true });
+                                    setNotice("已根据参考视频和图片优化，可继续修改");
+                                } catch (e) {
+                                    report(e);
+                                } finally {
+                                    setBusy("");
+                                }
+                            }}
+                        >
+                            AI 优化提示词
+                        </Button>
                         {input.promptEnabled && (
                             <>
                                 <ReferencePrompt input={input} video={selectedVideo.data} onChange={(prompt) => setInput({ prompt })} />
@@ -938,17 +964,25 @@ function RecreationWorkspace({ owner }: { owner: string }) {
                 <RunDetail
                     key={freshRun.taskId}
                     run={freshRun}
-                    onRevision={newRun=>{setRunDetail(newRun);void runs.refetch()}}
+                    onRevision={(newRun) => {
+                        setRunDetail(newRun);
+                        void runs.refetch();
+                    }}
                     currentModel={input.model}
                     modelLabel={modelLabel(freshRun.executionModel?.model ?? freshRun.inputSnapshot.model)}
-                    onClose={() => {setRunDetail(undefined);void runs.refetch()}}
+                    onClose={() => {
+                        setRunDetail(undefined);
+                        void runs.refetch();
+                    }}
                     onEdit={(historical) => restoreRun(freshRun, historical)}
-                    onRefresh={() => {void runs.refetch();void detailQuery.refetch()}}
+                    onRefresh={() => {
+                        void runs.refetch();
+                        void detailQuery.refetch();
+                    }}
                     report={report}
                 />
             )}
             {runDetailId && detailQuery.isError && <Alert type="error" showIcon message="作品详情读取失败" description={detailQuery.error.message} closable onClose={() => setRunDetail(undefined)} />}
-
         </div>
     );
 }
