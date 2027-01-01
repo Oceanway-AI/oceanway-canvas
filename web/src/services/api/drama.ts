@@ -388,6 +388,7 @@ export type DramaJob = {
 };
 
 export type DramaJobTask = {
+    originalQueryPaused?: boolean;
     /** Safe original failure facts, independent of settlement and retry permissions. */
     failureCode?: string;
     failureStage?: string;
@@ -782,6 +783,10 @@ export function listDramaJobs(projectId: string, options: { limit?: number; curs
 
 export function getDramaJob(projectId: string, jobId: string, signal?: AbortSignal) {
     return http.get<DramaJobDetail>(`${base(projectId)}/jobs/${encodeURIComponent(jobId)}`, { signal });
+}
+
+export function reconcileOriginalDramaMedia(projectId: string, jobId: string, expectedTaskId: string) {
+    return http.post<{ state: "accepted" | "rejected" | "unresolved" }>(`${base(projectId)}/jobs/${encodeURIComponent(jobId)}/reconcile-original`, { expectedTaskId });
 }
 
 export function cancelDramaJob(projectId: string, jobId: string) {

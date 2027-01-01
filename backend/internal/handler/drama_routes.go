@@ -243,6 +243,19 @@ func registerDramaExecutionRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		return svc.RetryFailedDrama(userID, c.Param("id"), c.Param("scope"))
 	}))
+	if svc.UsesPlatformIdentity() {
+		r.POST("/dramas/:id/jobs/:jobId/reconcile-original", dramaRoute(svc, 4<<10, func(c *gin.Context, userID string) (any, error) {
+			var req struct {
+				ExpectedTaskID string `json:"expectedTaskId"`
+			}
+			if err := bindDramaJSON(c, &req); err != nil {
+				return nil, err
+			}
+			state, err := svc.ReconcileOriginalDramaMedia(c.Request.Context(), platformintegration.Session(c.Request), userID, c.Param("id"), c.Param("jobId"), req.ExpectedTaskID)
+			c.Header("Cache-Control", "private, no-store")
+			return gin.H{"state": state}, err
+		}))
+	}
 	r.POST("/dramas/:id/jobs/:jobId/cancel", dramaRoute(svc, 4<<10, func(c *gin.Context, userID string) (any, error) {
 		if c.GetHeader(dramaEditorContractHeader) == "1" {
 			var req service.CancelDramaJobCommandRequest

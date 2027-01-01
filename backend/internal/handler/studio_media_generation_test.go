@@ -256,8 +256,8 @@ func studioMediaGenerationSlots(t *testing.T, syncReady, loseBinding, browserRea
 }
 
 func TestStudioMediaGenerationConfirmsOnlyMatchingRejection(t *testing.T) {
-	for _, match := range []bool{true, false} {
-		t.Run(map[bool]string{true: "matching", false: "different_request"}[match], func(t *testing.T) {
+	for _, scenario := range []string{"matching", "different_request", "conflicting_envelope", "mixed_task"} {
+		t.Run(scenario, func(t *testing.T) {
 			f := newStudioFixture(t)
 			f.catalog = studioGenerationCatalog
 			n := 0
@@ -266,12 +266,21 @@ func TestStudioMediaGenerationConfirmsOnlyMatchingRejection(t *testing.T) {
 				var cmd platformclient.MediaCommand
 				_ = json.NewDecoder(r.Body).Decode(&cmd)
 				ref := cmd.RequestID
-				if !match {
+				if scenario == "different_request" {
 					ref = "different"
 				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusPaymentRequired)
-				_ = json.NewEncoder(w).Encode(map[string]any{"request_id": ref, "error": map[string]string{"code": "insufficient_quota", "message": "Payment Required", "stage": "admission_rejected", "request_id": ref}})
+				// Platform emits only an error envelope. Extra task or conflicting
+				// identity fields cannot serve as proof of non-execution.
+				body := map[string]any{"error": map[string]string{"code": "insufficient_quota", "message": "Payment Required", "stage": "admission_rejected", "request_id": ref}}
+				switch scenario {
+				case "conflicting_envelope":
+					body["request_id"] = "different"
+				case "mixed_task":
+					body["task_id"] = "already-accepted"
+				}
+				_ = json.NewEncoder(w).Encode(body)
 			}
 			w := f.request(t, "POST", "/api/tasks", "platform_session=alice", studioGenerationInput, 200)
 			var result struct{ Data model.Task }
@@ -279,7 +288,7 @@ func TestStudioMediaGenerationConfirmsOnlyMatchingRejection(t *testing.T) {
 			if n != 1 || result.Data.PlatformGenerationRequest != "original-v1" || result.Data.Diagnostic == nil {
 				t.Fatalf("wrong original %+v", result.Data)
 			}
-			if match {
+			if scenario == "matching" {
 				if result.Data.Status != model.TaskStatusFailed || !strings.Contains(result.Data.Error, "额度") {
 					t.Fatalf("rejection not actionable %+v", result.Data)
 				}
@@ -359,7 +368,8 @@ func TestStudioMediaGenerationOriginalReadRecoversConfirmedRejection(t *testing.
 		}
 		reads++
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(409)
+		// The original GET replays a durable refusal as a structured 404.
+		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "price_changed", "message": "price changed", "stage": "admission_rejected", "request_id": "original-v1"}})
 	}
 	auth := "platform_session=alice"

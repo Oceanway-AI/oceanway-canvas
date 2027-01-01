@@ -208,7 +208,7 @@ func testStudioPiRuntimeToolRoundTrip(t *testing.T, media bool) {
 			w.WriteHeader(503)
 		case strings.HasPrefix(r.URL.Path, "/internal/relay/media-requests/"):
 			mediaRecovers++
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.MediaRecovery{Version: "oceanway.media-request.v1", RequestID: strings.TrimPrefix(r.URL.Path, "/internal/relay/media-requests/"), Status: "FAILURE", NoExecution: true}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.MediaRecovery{Version: "oceanway.media-request.v1", RequestID: strings.TrimPrefix(r.URL.Path, "/internal/relay/media-requests/"), Status: "FAILURE", NoExecution: true, FailureCode: "consumption_storage_unavailable"}})
 		case rejectedID != "" && r.URL.Path == "/internal/relay/text-requests/"+rejectedID:
 			rejectionReads++
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": platformclient.TextRecovery{Version: "oceanway.text-request.v1", RequestID: rejectedID, TaskID: "text_fixture", Protocol: "openai-chat", Fingerprint: rejectedFingerprint, Status: "failed", Failure: &platformclient.TextFailure{NoExecution: true, RetryAllowed: true}}})

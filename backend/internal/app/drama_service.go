@@ -830,7 +830,8 @@ func dramaModelLabels(models DramaModels) map[string]string {
 
 func dramaJobTaskView(task *model.Task, labels map[string]string) *DramaJobTaskView {
 	view := &DramaJobTaskView{
-		ID: task.ID, Status: string(task.Status), Stage: task.Stage, Operation: task.Operation, Model: task.Model,
+		OriginalQueryPaused: pausedDramaAdmission(task),
+		ID:                  task.ID, Status: string(task.Status), Stage: task.Stage, Operation: task.Operation, Model: task.Model,
 		ModelLabel: firstNonEmpty(labels["l:"+task.LogicalModelID], labels["m:"+task.Model], task.Model),
 		Prompt:     truncateRunes(task.Prompt, 6000), Params: map[string]string{}, Error: task.Error, MediaStage: task.MediaStage,
 		CreatedAt: task.CreatedAt.Format(time.RFC3339),

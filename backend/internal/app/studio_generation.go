@@ -446,13 +446,21 @@ func (s *Service) sendStudioGeneration(ctx context.Context, task *model.Task, au
 	return s.repo.MarkStudioGenerationUnknown(task, studioMediaSubmissionDiagnostic(g.Response, false, task.ID))
 }
 
-func (s *Service) studioGenerationRejection(task *model.Task, e error) (bool, error) {
+func studioAdmissionRefusal(request string, err error) *platformclient.MediaFailure {
 	var failure *platformclient.MediaGenerationError
-	if !errors.As(e, &failure) || !failure.RejectedBeforeDispatch || failure.Failure == nil {
+	if !errors.As(err, &failure) || !failure.RejectedBeforeDispatch || failure.RequestID != request || failure.Failure == nil ||
+		failure.Failure.RequestID != request || failure.Failure.Stage != "admission_rejected" {
+		return nil
+	}
+	return failure.Failure
+}
+
+func (s *Service) studioGenerationRejection(task *model.Task, e error) (bool, error) {
+	f := studioAdmissionRefusal(task.PlatformGenerationRequest, e)
+	if f == nil || task.ProviderRequestID != "" || task.PlatformRevision != 0 {
 		return false, nil
 	}
-	f := *failure.Failure
-	if f.Code == "run_budget_exhausted" && failure.RequestID == task.PlatformGenerationRequest {
+	if f.Code == "run_budget_exhausted" {
 		ex, err := s.repo.StudioExecution(task.UserID, task.ID)
 		if err != nil {
 			return true, err
@@ -467,10 +475,24 @@ func (s *Service) studioGenerationRejection(task *model.Task, e error) (bool, er
 			return true, err
 		}
 	}
-	messages := map[string]string{"insufficient_quota": "可用额度不足，请核对余额或已批准的额度。", "active_task_limit": "同时生成的任务已达上限。", "archive_capacity_insufficient": "素材空间容量不足。", "price_changed": "模型价格已更新，请刷新目录后确认。", "capability_changed": "模型能力已更新，请刷新目录后确认。", "invalid_request": "生成参数无效，请核对所选模型和输入。"}
+	message, diagnostic := studioAdmissionRejectionDiagnostic(task.ID, *f)
+	return true, s.repo.RejectStudioGeneration(task, message, diagnostic)
+}
+
+func studioAdmissionRejectionDiagnostic(taskID string, f platformclient.MediaFailure) (string, string) {
+	messages := map[string]string{
+		"admission_closed":              "平台已确认原请求未受理。请核对费用后再决定是否重新生成。",
+		"run_quote_unavailable":         "平台未取得模型报价，原请求未受理。请核对费用后再决定是否重新生成。",
+		"run_budget_exhausted":          "整剧预算不足，原任务与结果已保留。",
+		"insufficient_quota":            "可用额度不足，请核对余额或已批准的额度。",
+		"active_task_limit":             "同时生成的任务已达上限。",
+		"archive_capacity_insufficient": "素材空间容量不足。",
+		"price_changed":                 "模型价格已更新，请刷新目录后确认。",
+		"capability_changed":            "模型能力已更新，请刷新目录后确认。",
+		"invalid_request":               "生成参数无效，请核对所选模型和输入。",
+	}
 	if message := messages[f.Code]; message != "" {
 		f.Message = message
 	}
-	message, diagnostic := studioMediaFailureDiagnostic(task.ID, &f, false)
-	return true, s.repo.RejectStudioGeneration(task, message, diagnostic)
+	return studioMediaFailureDiagnostic(taskID, &f, false)
 }

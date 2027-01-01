@@ -1,13 +1,13 @@
 import { DramaContentSkeleton } from "@/components/drama/drama-loading";
 import { useDramaApp } from "./feedback-center";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { Button } from "antd";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AlertCircle, CheckCircle2, Clock3, Copy, Crosshair, Loader2, XCircle } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { getDramaJob, type DramaJob, type DramaJobAttempt, type DramaJobTask } from "@/services/api/drama";
+import { getDramaJob, reconcileOriginalDramaMedia, type DramaJob, type DramaJobAttempt, type DramaJobTask } from "@/services/api/drama";
 
 import { MediaThumb, useResourceMediaUrl } from "../drama-shared";
 import { dramaFundsState, dramaSettledPoints } from "@/lib/drama/funds-display";
@@ -23,6 +23,7 @@ const FAILURE_STAGE_LABEL: Record<string, string> = {
     input_preparation: "准备参考素材",
     input_preparation_failed: "准备参考素材",
     admission: "请求检查",
+    admission_rejected: "平台未受理",
     dispatch: "派发请求",
     result_capture: "获取生成结果",
     archive: "保存生成结果",
@@ -142,6 +143,25 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
     });
     const detail = query.data;
     const current = detail?.job || job;
+    const task = detail?.attempts[0]?.task;
+    const { message } = useDramaApp();
+    const cache = useQueryClient();
+    const reconcile = useMutation({
+        mutationFn: ({ jobId, taskId }: { jobId: string; taskId: string }) => reconcileOriginalDramaMedia(projectId, jobId, taskId),
+        retry: false,
+        networkMode: "always",
+        onSuccess: ({ state }) => {
+            if (state === "rejected") message.info("平台已确认原请求未受理，未发起新生成。");
+            else if (state === "accepted") message.success("已找回原请求，继续同步原任务。");
+            else message.warning("暂未查到明确回执，已保留原任务并暂停自动查询。");
+        },
+        onError: (error) => {
+            message.error(dramaFeedback(error, "原请求核对未完成，请刷新查看任务状态。"));
+        },
+        onSettled: async (_, __, { jobId }) => {
+            await Promise.all([cache.invalidateQueries({ queryKey: dramaKeys.resource(projectId, "job", jobId) }), cache.invalidateQueries({ queryKey: dramaKeys.jobs(projectId) })]);
+        },
+    });
     const status = current && jobStatus(current);
     const location = current && jobLocationLabel(current);
     const resultFailed = status === "failed" && detail?.attempts[0]?.task?.status === "succeeded";
@@ -210,6 +230,14 @@ export function JobDetailModal({ projectId, job, onClose, onLocate }: { projectI
                                     <br />
                                     {failure}
                                 </p>
+                            </div>
+                        )}
+                        {platformIdentity && current.status === "running" && task?.originalQueryPaused && task.status === "running" && task.id && task.id === current.taskId && (
+                            <div className="flex flex-wrap items-center gap-2 text-sm">
+                                <p>自动查询已暂停。核对会找回已受理的任务，或在确认未受理后关闭原请求。不会重新生成或扣费。</p>
+                                <Button size="small" loading={reconcile.isPending} onClick={() => reconcile.mutate({ jobId: current.id, taskId: task.id })}>
+                                    核对原请求
+                                </Button>
                             </div>
                         )}
                         {waiting && <p className="text-sm">{waiting}</p>}
